@@ -1,0 +1,136 @@
+import type { AnimSpec, LoopSpec, Unit } from './types'
+
+/** How one unit (letter, word, line or layer) is displaced from its rest position. */
+export interface UnitState {
+  dx: number; dy: number; sx: number; sy: number; rot: number; op: number; blur: number
+  /** Hides everything outside the line box, so the unit can rise out of its baseline. */
+  clip: boolean
+  /** Visible part from the left, 0..1. */
+  reveal: number
+  /** Outline drawn so far, 0..1. The fill follows at the end. */
+  draw: number
+  /** Seed for a substitute letter, or 0 for the real one. */
+  glyph: number
+  color: string | null
+}
+const REST: UnitState = { dx: 0, dy: 0, sx: 1, sy: 1, rot: 0, op: 1, blur: 0, clip: false, reveal: 1, draw: 1, glyph: 0, color: null }
+
+export interface Ctx {
+  i: number; n: number; w: number; h: number
+  /** Position of the unit's centre relative to the layer's centre. */
+  cx: number; cy: number
+  t: number
+}
+
+/** Stable pseudo-random number in 0..1. */
+export function rand(a: number, b = 0): number {
+  const s = Math.sin(a * 127.1 + b * 311.7 + 74.7) * 43758.5453
+  return s - Math.floor(s)
+}
+const sr = (a: number, b: number) => rand(a, b) * 2 - 1
+const fade = (p: number, by = 0.4) => Math.min(1, Math.max(0, p / by))
+
+export interface InOutPreset {
+  id: string; name: string; defaults: Omit<AnimSpec, 'preset' | 'order'>
+  /** p runs from 0 (hidden) to 1 (at rest) and may overshoot. raw is the same without easing. */
+  fn: (p: number, raw: number, c: Ctx) => Partial<UnitState>
+}
+const io = (id: string, name: string, unit: Unit, duration: number, stagger: number, ease: string, fn: InOutPreset['fn']): InOutPreset =>
+  ({ id, name, defaults: { unit, duration, stagger, ease }, fn })
+
+export const IN_OUT: InOutPreset[] = [
+  io('fade', 'Fade', 'char', 0.5, 0.03, 'easeOut', (p) => ({ op: p })),
+  io('type', 'Typewriter', 'char', 0.01, 0.06, 'hold', (_p, raw) => ({ op: raw >= 1 ? 1 : 0 })),
+  io('rise', 'Mask rise', 'char', 0.7, 0.03, 'expoOut', (p, _r, c) => ({ dy: (1 - p) * c.h * 1.05, clip: true })),
+  io('fall', 'Mask fall', 'char', 0.7, 0.03, 'expoOut', (p, _r, c) => ({ dy: (p - 1) * c.h * 1.05, clip: true })),
+  io('up', 'Slide up', 'word', 0.6, 0.07, 'easeOut', (p, _r, c) => ({ dy: (1 - p) * c.h * 0.7, op: fade(p, 0.8) })),
+  io('left', 'Slide left', 'line', 0.7, 0.1, 'expoOut', (p, _r, c) => ({ dx: (1 - p) * (c.w * 0.35 + c.h), op: fade(p, 0.8) })),
+  io('right', 'Slide right', 'line', 0.7, 0.1, 'expoOut', (p, _r, c) => ({ dx: (p - 1) * (c.w * 0.35 + c.h), op: fade(p, 0.8) })),
+  io('pop', 'Pop', 'char', 0.5, 0.04, 'backOut', (p, r) => ({ sx: p, sy: p, op: fade(r, 0.2) })),
+  io('elastic', 'Elastic', 'char', 1, 0.05, 'elasticOut', (p, r) => ({ sx: p, sy: p, op: fade(r, 0.1) })),
+  io('drop', 'Drop', 'char', 0.9, 0.05, 'bounceOut', (p, r, c) => ({ dy: (p - 1) * c.h * 2, op: fade(r, 0.15) })),
+  io('slam', 'Slam', 'word', 0.35, 0.22, 'easeIn', (p, r) => ({ sx: 1 + (1 - p) * 3, sy: 1 + (1 - p) * 3, op: fade(r, 0.7), blur: (1 - p) * 8 })),
+  io('blur', 'Focus', 'char', 0.8, 0.03, 'easeOut', (p) => ({ op: p, blur: (1 - p) * 24, sx: 1 + (1 - p) * 0.25, sy: 1 + (1 - p) * 0.25 })),
+  io('flip', 'Flip', 'char', 0.6, 0.04, 'backOut', (p, r) => ({ sy: Math.max(0, Math.sin((p * Math.PI) / 2)), op: fade(r, 0.2) })),
+  io('door', 'Door', 'char', 0.6, 0.04, 'easeOut', (p) => ({ sx: Math.max(0, Math.sin((p * Math.PI) / 2)), op: fade(p, 0.2) })),
+  io('spin', 'Spin', 'char', 0.8, 0.04, 'backOut', (p, r) => ({ rot: (1 - p) * -180, sx: p, sy: p, op: fade(r, 0.2) })),
+  io('swing', 'Swing in', 'word', 0.8, 0.08, 'backOut', (p, r, c) => ({ rot: (1 - p) * 35, dy: (1 - p) * c.h * 0.6, op: fade(r, 0.3) })),
+  io('scatter', 'Scatter', 'char', 1, 0.02, 'expoOut', (p, _r, c) => ({
+    dx: sr(c.i, 1) * c.h * 6 * (1 - p), dy: sr(c.i, 2) * c.h * 4 * (1 - p), rot: sr(c.i, 3) * 200 * (1 - p), op: fade(p, 0.6),
+  })),
+  io('spread', 'Spread', 'char', 1, 0, 'expoOut', (p, _r, c) => ({ dx: c.cx * (1 - p) * 1.2, op: p })),
+  io('gather', 'Unfold', 'char', 0.9, 0, 'expoOut', (p, _r, c) => ({ dx: -c.cx * (1 - p), op: fade(p, 0.5) })),
+  io('stretch', 'Stretch', 'char', 0.6, 0.04, 'backOut', (p, r, c) => ({ sy: 1 + (1 - p) * 2, sx: 1 - (1 - p) * 0.6, dy: (p - 1) * c.h, op: fade(r, 0.3) })),
+  io('scramble', 'Decode', 'char', 0.7, 0.05, 'linear', (p, _r, c) => ({ op: p > 0 ? 1 : 0, glyph: p < 1 ? 1 + Math.floor(c.t * 24) + c.i * 31 : 0 })),
+  io('glitch', 'Glitch', 'char', 0.6, 0.01, 'linear', (p, _r, c) => {
+    if (p >= 1) return {}
+    const f = Math.floor(c.t * 18)
+    return { op: rand(c.i, f) < p + 0.15 && p > 0 ? 1 : 0, dx: sr(f, 5) * c.h * 0.5 * (1 - p), sx: 1 + rand(f, c.i) * (1 - p) }
+  }),
+  io('wipe', 'Wipe', 'line', 0.7, 0.12, 'expoInOut', (p) => ({ reveal: p })),
+  io('draw', 'Draw outline', 'char', 1.4, 0.06, 'easeInOut', (p) => ({ draw: p })),
+]
+
+export interface LoopPreset {
+  id: string; name: string; defaults: Omit<LoopSpec, 'preset' | 'color'>
+  /** ph is the phase in turns. life is the part of the layer that has passed, 0..1. a is the amount. */
+  fn: (ph: number, a: number, c: Ctx, life: number, color: string) => Partial<UnitState>
+}
+const TAU = Math.PI * 2
+const lp = (id: string, name: string, unit: Unit, speed: number, stagger: number, fn: LoopPreset['fn']): LoopPreset =>
+  ({ id, name, defaults: { unit, speed, stagger, amount: 1 }, fn })
+
+export const LOOPS: LoopPreset[] = [
+  lp('wave', 'Wave', 'char', 0.8, 0.06, (ph, a, c) => ({ dy: Math.sin(ph * TAU) * c.h * 0.16 * a })),
+  lp('float', 'Float', 'layer', 0.3, 0, (ph, a, c) => ({ dy: Math.sin(ph * TAU) * c.h * 0.08 * a, rot: Math.sin(ph * TAU * 0.7) * 1.2 * a })),
+  lp('pulse', 'Pulse', 'layer', 1, 0, (ph, a) => ({ sx: 1 + Math.sin(ph * TAU) * 0.06 * a, sy: 1 + Math.sin(ph * TAU) * 0.06 * a })),
+  lp('beat', 'Beat', 'word', 2, 0, (ph, a) => {
+    const k = 1 + 0.22 * a * Math.exp(-5 * (ph - Math.floor(ph)))
+    return { sx: k, sy: k }
+  }),
+  lp('shake', 'Shake', 'layer', 14, 0, (ph, a, c) => ({ dx: sr(Math.floor(ph), 1) * c.h * 0.05 * a, dy: sr(Math.floor(ph), 2) * c.h * 0.05 * a, rot: sr(Math.floor(ph), 3) * a })),
+  lp('boil', 'Boil', 'char', 8, 0, (ph, a, c) => ({
+    dx: sr(c.i, Math.floor(ph)) * c.h * 0.03 * a, dy: sr(c.i + 50, Math.floor(ph)) * c.h * 0.03 * a, rot: sr(c.i + 99, Math.floor(ph)) * 4 * a,
+  })),
+  lp('sway', 'Sway', 'char', 0.6, 0.05, (ph, a) => ({ rot: Math.sin(ph * TAU) * 12 * a })),
+  lp('turn', 'Turn', 'char', 0.4, 0.05, (ph, a) => ({ sx: 1 - a + a * Math.cos(ph * TAU) })),
+  lp('jump', 'Jump', 'char', 0.8, 0.08, (ph, a, c) => {
+    const q = (ph - Math.floor(ph)) * 2.5
+    return { dy: q < 1 ? -Math.sin(q * Math.PI) * c.h * 0.4 * a : 0 }
+  }),
+  lp('flicker', 'Flicker', 'char', 12, 0, (ph, a, c) => ({ op: rand(c.i, Math.floor(ph)) < 0.14 * a ? 0.15 : 1 })),
+  lp('blink', 'Blink', 'layer', 1.5, 0, (ph) => ({ op: ph - Math.floor(ph) < 0.5 ? 1 : 0 })),
+  lp('rainbow', 'Rainbow', 'char', 0.3, 0.04, (ph) => ({ color: `hsl(${(((ph % 1) + 1) % 1) * 360} 90% 62%)` })),
+  lp('karaoke', 'Karaoke', 'char', 1, 0, (_ph, _a, c, life, color) => ({ color: c.i / c.n < life ? color : null })),
+]
+
+export const inOutPreset = (id: string) => IN_OUT.find((p) => p.id === id)
+export const loopPreset = (id: string) => LOOPS.find((p) => p.id === id)
+export const makeAnim = (id: string): AnimSpec => ({ preset: id, order: 'forward', ...inOutPreset(id)!.defaults })
+export const makeLoop = (id: string): LoopSpec => ({ preset: id, color: '#ffd23f', ...loopPreset(id)!.defaults })
+
+/** Position in the stagger sequence of unit i of n. */
+export function rank(order: AnimSpec['order'], i: number, n: number): number {
+  if (order === 'reverse') return n - 1 - i
+  if (order === 'center') return Math.abs(i - (n - 1) / 2) * 2
+  if (order === 'random') {
+    const me = rand(i, 9)
+    let r = 0
+    for (let k = 0; k < n; k++) if (rand(k, 9) < me) r++
+    return r
+  }
+  return i
+}
+
+export const specLength = (s: AnimSpec | null, n: number) => (s ? s.duration + s.stagger * Math.max(0, n - 1) : 0)
+
+/** Unit progress before easing: 0 hidden, 1 at rest. `squeeze` shortens animations that do not fit in the layer. */
+export function progress(spec: AnimSpec, phase: 'in' | 'out', i: number, n: number, t: number, length: number, squeeze: number): number {
+  const at = rank(spec.order, i, n) * spec.stagger * squeeze
+  const dur = Math.max(1e-4, spec.duration * squeeze)
+  const t0 = phase === 'in' ? at : length - specLength(spec, n) * squeeze + at
+  const p = Math.min(1, Math.max(0, (t - t0) / dur))
+  return phase === 'in' ? p : 1 - p
+}
+
+export const state = (part: Partial<UnitState>): UnitState => ({ ...REST, ...part })
