@@ -1,0 +1,255 @@
+import { easing } from './easing'
+import { propAt } from './keyframes'
+import { inOutPreset, loopPreset, progress, rand, specLength, state, type Ctx, type UnitState } from './presets'
+import type { Layer, Paint, Project, ShapeLayer, TextLayer, Unit } from './types'
+
+type C2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
+export type Images = Map<string, CanvasImageSource>
+export interface Box { x: number; y: number; w: number; h: number }
+type Index = Record<Unit, number>
+interface Run { text: string; x: number; y: number; w: number; idx: Index }
+interface Layout { runs: Record<Unit, Run[]>; groups: Record<Unit, Box[]> }
+
+const RANK: Unit[] = ['char', 'word', 'line', 'layer']
+const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+export const graphemes = (s: string) => Array.from(segmenter.segment(s), (g) => g.segment)
+
+export const fontOf = (l: TextLayer) => `${l.italic ? 'italic ' : ''}${l.weight} ${l.size}px "${l.font}", "Noto Sans KR", sans-serif`
+
+let layouts = new Map<string, Layout>()
+export const clearLayouts = () => { layouts = new Map() }
+
+function layoutText(ctx: C2D, l: TextLayer, tracking: number): Layout {
+  const key = [l.text, l.font, l.size, l.weight, l.italic, l.align, l.lineHeight, tracking].join('|')
+  const hit = layouts.get(key)
+  if (hit) return hit
+  if (layouts.size > 400) layouts.clear()
+  ctx.save()
+  ctx.font = fontOf(l)
+  ctx.letterSpacing = `${tracking}px`
+  const width = (s: string) => (s ? ctx.measureText(s).width : 0)
+  const lines = l.text.split('\n')
+  const lh = l.size * l.lineHeight
+  const widths = lines.map((s) => Math.max(0, width(s) - (s ? tracking : 0)))
+  const W = Math.max(1, ...widths), H = lh * lines.length
+  // The layer's origin is the edge the text is aligned to, so that edge stays put when the text changes.
+  const left = l.align === 'left' ? 0 : l.align === 'right' ? -W : -W / 2
+  const out: Layout = { runs: { char: [], word: [], line: [], layer: [] }, groups: { char: [], word: [], line: [], layer: [{ x: left, y: -H / 2, w: W, h: H }] } }
+  lines.forEach((line, li) => {
+    const x0 = l.align === 'left' ? 0 : l.align === 'right' ? -widths[li] : -widths[li] / 2
+    const top = -H / 2 + li * lh, y = top + lh / 2 + l.size * 0.35
+    out.groups.line.push({ x: x0, y: top, w: widths[li], h: lh })
+    const add = (unit: 'char' | 'word', text: string, before: string) => {
+      const x = x0 + width(before), w = Math.max(1, width(before + text) - width(before) - tracking)
+      const idx = { char: out.groups.char.length, word: out.groups.word.length, line: li, layer: 0 }
+      if (unit === 'char') idx.word = wordAt
+      out.groups[unit].push({ x, y: top, w, h: lh })
+      out.runs[unit].push({ text, x, y, w, idx })
+    }
+    let wordAt = 0, before = ''
+    for (const part of line.split(/(\s+)/)) {
+      if (part.trim()) {
+        wordAt = out.groups.word.length
+        let b = before
+        for (const g of graphemes(part)) { add('char', g, b); b += g }
+        add('word', part, before)
+      }
+      before += part
+    }
+    const run = { text: line, x: x0, y, w: widths[li], idx: { char: 0, word: 0, line: li, layer: 0 } }
+    out.runs.line.push(run)
+    out.runs.layer.push(run)
+  })
+  ctx.restore()
+  layouts.set(key, out)
+  return out
+}
+
+function measureCtx(): C2D {
+  scratch ??= new OffscreenCanvas(1, 1).getContext('2d')!
+  return scratch
+}
+let scratch: C2D | null = null
+
+/** Bounds of the layer's content around its own origin, before its transform. */
+export function layerBox(l: Layer, t = 0): Box {
+  if (l.type === 'text') return layoutText(measureCtx(), l, propAt(l, 'tracking', t)).groups.layer[0]
+  return { x: -l.w / 2, y: -l.h / 2, w: l.w, h: l.h }
+}
+
+function gradient(ctx: C2D, angle: number, b: Box, c1: string, c2: string) {
+  const a = (angle * Math.PI) / 180, dx = Math.cos(a), dy = Math.sin(a)
+  const r = (Math.abs(dx) * b.w + Math.abs(dy) * b.h) / 2, x = b.x + b.w / 2, y = b.y + b.h / 2
+  const g = ctx.createLinearGradient(x - dx * r, y - dy * r, x + dx * r, y + dy * r)
+  g.addColorStop(0, c1)
+  g.addColorStop(1, c2)
+  return g
+}
+const paint = (ctx: C2D, p: Paint, b: Box) => (p.color2 ? gradient(ctx, p.angle, b, p.color, p.color2) : p.color)
+
+interface Mod { unit: Unit; states: UnitState[] }
+
+function modsOf(l: Layer, t: number, groups: Record<Unit, Box[]>): Mod[] {
+  const length = l.end - l.start
+  const count = (u: Unit) => groups[u].length
+  const total = specLength(l.in, l.in ? count(l.in.unit) : 0) + specLength(l.out, l.out ? count(l.out.unit) : 0)
+  const squeeze = total > length ? length / total : 1
+  const whole = groups.layer[0]
+  const each = (unit: Unit, fn: (c: Ctx) => Partial<UnitState>): Mod => ({
+    unit,
+    states: groups[unit].map((g, i) => state(fn({
+      i, n: groups[unit].length, w: g.w, h: g.h, t, cx: g.x + g.w / 2 - whole.x - whole.w / 2, cy: g.y + g.h / 2 - whole.y - whole.h / 2,
+    }))),
+  })
+  const mods: Mod[] = []
+  for (const phase of ['in', 'out'] as const) {
+    const spec = l[phase], preset = spec && inOutPreset(spec.preset)
+    if (!spec || !preset) continue
+    const ease = easing(spec.ease)
+    const mod = each(spec.unit, (c) => {
+      const raw = progress(spec, phase, c.i, c.n, t, length, squeeze)
+      return raw >= 1 ? {} : preset.fn(ease(raw), raw, c)
+    })
+    mods.push(mod)
+  }
+  const loop = l.loop, lpDef = loop && loopPreset(loop.preset)
+  if (loop && lpDef) mods.push(each(loop.unit, (c) => lpDef.fn(t * loop.speed - c.i * loop.stagger, loop.amount, c, (t / length) * loop.speed, loop.color)))
+  return mods
+}
+
+const LATIN = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&@$+=/<>'
+function substitute(ch: string, seed: number): string {
+  if (/[\uac00-\ud7a3]/.test(ch)) return String.fromCharCode(0xac00 + Math.floor(rand(seed, 3) * 11172))
+  return LATIN[Math.floor(rand(seed, 3) * LATIN.length)]
+}
+
+function shapePath(ctx: C2D, l: ShapeLayer) {
+  const { w, h } = l
+  ctx.beginPath()
+  if (l.shape === 'rect') ctx.roundRect(-w / 2, -h / 2, w, h, Math.min(l.radius, w / 2, h / 2))
+  else if (l.shape === 'ellipse') ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2)
+  else if (l.shape === 'line') { ctx.moveTo(-w / 2, 0); ctx.lineTo(w / 2, 0) }
+  else {
+    const n = l.shape === 'triangle' ? 3 : Math.max(3, Math.round(l.points))
+    const star = l.shape === 'star', steps = star ? n * 2 : n
+    for (let i = 0; i < steps; i++) {
+      const a = (i / steps) * Math.PI * 2 - Math.PI / 2, r = star && i % 2 ? 0.45 : 1
+      ctx.lineTo((Math.cos(a) * r * w) / 2, (Math.sin(a) * r * h) / 2)
+    }
+    ctx.closePath()
+  }
+}
+
+/** Applies each modifier around the centre of its unit. Returns false when nothing would be visible. */
+function applyMods(ctx: C2D, mods: Mod[], idx: Index, groups: Record<Unit, Box[]>, px: number, blur: number) {
+  let color: string | null = null, draw = 1, glyph = 0, sharp = blur
+  for (const m of mods) {
+    const s = m.states[idx[m.unit]], g = groups[m.unit][idx[m.unit]]
+    if (!s || s.op <= 0 || s.reveal <= 0 || s.sx === 0 || s.sy === 0 || s.draw <= 0) return null
+    ctx.globalAlpha *= Math.min(1, s.op)
+    const pad = g.h * 0.5
+    if (s.clip) { ctx.beginPath(); ctx.rect(g.x - pad, g.y, g.w + pad * 2, g.h); ctx.clip() }
+    if (s.reveal < 1) { ctx.beginPath(); ctx.rect(g.x - pad, g.y - pad, pad * 2 * s.reveal + g.w * s.reveal, g.h + pad * 2); ctx.clip() }
+    if (s.dx || s.dy || s.rot || s.sx !== 1 || s.sy !== 1) {
+      const x = g.x + g.w / 2, y = g.y + g.h / 2
+      ctx.translate(x + s.dx, y + s.dy)
+      if (s.rot) ctx.rotate((s.rot * Math.PI) / 180)
+      ctx.scale(s.sx, s.sy)
+      ctx.translate(-x, -y)
+    }
+    sharp += s.blur
+    color = s.color ?? color
+    draw = Math.min(draw, s.draw)
+    glyph = s.glyph || glyph
+  }
+  if (sharp > 0.05) ctx.filter = `blur(${sharp * px}px)`
+  return { color, draw, glyph }
+}
+
+function drawLayer(ctx: C2D, l: Layer, time: number, project: Project, px: number, images: Images) {
+  if (!l.visible || time < l.start || time >= l.end) return
+  const t = time - l.start
+  const opacity = propAt(l, 'opacity', t), scale = propAt(l, 'scale', t)
+  if (opacity <= 0 || scale === 0) return
+  ctx.save()
+  ctx.translate(project.width / 2 + propAt(l, 'x', t), project.height / 2 + propAt(l, 'y', t))
+  ctx.rotate((propAt(l, 'rotation', t) * Math.PI) / 180)
+  ctx.scale(scale, scale)
+  ctx.globalAlpha = Math.min(1, opacity)
+  ctx.globalCompositeOperation = l.blend
+  ctx.lineJoin = 'round'
+  if (l.shadow) {
+    // Canvas shadows ignore the transform, so they are scaled by hand.
+    ctx.shadowColor = l.shadow.color
+    ctx.shadowBlur = l.shadow.blur * px
+    ctx.shadowOffsetX = l.shadow.x * px
+    ctx.shadowOffsetY = l.shadow.y * px
+  }
+  const blur = Math.max(0, propAt(l, 'blur', t))
+
+  /** Fill and stroke with support for the self-drawing outline. */
+  const ink = (box: Box, base: Paint | null, stroke: string, strokeWidth: number, length: number, color: string | null, draw: number, op: (kind: 'fill' | 'stroke') => void) => {
+    const fill = color ?? (base ? paint(ctx, base, box) : null)
+    if (draw < 1) {
+      ctx.save()
+      ctx.strokeStyle = strokeWidth > 0 ? stroke : fill ?? stroke
+      ctx.lineWidth = strokeWidth > 0 ? strokeWidth : Math.max(1.5, box.h * 0.012)
+      ctx.setLineDash([length * draw, length])
+      op('stroke')
+      ctx.restore()
+      const rest = Math.max(0, (draw - 0.7) / 0.3)
+      if (!rest || !fill) return
+      ctx.globalAlpha *= rest
+      ctx.fillStyle = fill
+      op('fill')
+      return
+    }
+    if (strokeWidth > 0) { ctx.strokeStyle = stroke; ctx.lineWidth = strokeWidth; op('stroke') }
+    if (fill) { ctx.fillStyle = fill; op('fill') }
+  }
+
+  if (l.type === 'text') {
+    const tracking = propAt(l, 'tracking', t)
+    const { runs, groups } = layoutText(ctx, l, tracking)
+    const mods = modsOf(l, t, groups)
+    const finest = RANK.find((u) => mods.some((m) => m.unit === u)) ?? 'line'
+    ctx.font = fontOf(l)
+    ctx.letterSpacing = `${tracking}px`
+    for (const r of runs[finest]) {
+      ctx.save()
+      const s = applyMods(ctx, mods, r.idx, groups, px, blur)
+      if (s) {
+        const text = s.glyph ? graphemes(r.text).map((c, i) => (c.trim() ? substitute(c, s.glyph + i) : c)).join('') : r.text
+        const x = s.glyph ? r.x + (r.w - ctx.measureText(text).width) / 2 : r.x
+        // The stroke sits outside the letters: it is drawn at double width and the fill covers the inner half.
+        ink(groups.layer[0], l.fill, l.stroke, l.strokeWidth * 2, l.size * 5, s.color, s.draw, (k) => (k === 'fill' ? ctx.fillText(text, x, r.y) : ctx.strokeText(text, x, r.y)))
+      }
+      ctx.restore()
+    }
+  } else {
+    const box = layerBox(l)
+    const groups = { char: [box], word: [box], line: [box], layer: [box] }
+    const s = applyMods(ctx, modsOf(l, t, groups), { char: 0, word: 0, line: 0, layer: 0 }, groups, px, blur)
+    if (s && l.type === 'image') {
+      const img = images.get(l.asset)
+      if (img) ctx.drawImage(img, box.x, box.y, box.w, box.h)
+    } else if (s && l.type === 'shape') {
+      shapePath(ctx, l)
+      ink(box, l.shape === 'line' ? null : l.fill, l.stroke, l.strokeWidth, (l.w + l.h) * 2.2, s.color, s.draw, (k) => (k === 'fill' ? ctx.fill() : ctx.stroke()))
+    }
+  }
+  ctx.restore()
+}
+
+/** Draws one frame. Everything depends only on the arguments, so preview and export match. `px` is device pixels per project pixel. */
+export function renderFrame(ctx: C2D, project: Project, time: number, px: number, images: Images) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+  ctx.setTransform(px, 0, 0, px, 0, 0)
+  const bg = project.background, box = { x: 0, y: 0, w: project.width, h: project.height }
+  if (bg.type !== 'transparent') {
+    ctx.fillStyle = bg.type === 'gradient' ? gradient(ctx, bg.angle, box, bg.color, bg.color2) : bg.color
+    ctx.fillRect(0, 0, box.w, box.h)
+  }
+  for (const l of project.layers) drawLayer(ctx, l, time, project, px, images)
+}
