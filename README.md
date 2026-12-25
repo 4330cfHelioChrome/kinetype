@@ -57,7 +57,7 @@ npm install
 ## Publishing
 
 - **Web:** every push to `main` deploys. Settings > Pages > Source must be "GitHub Actions".
-- **Desktop:** raise `version` in `package.json`, then push a tag with the same number, for example `v0.2.0`.
+- **Desktop:** raise `version` in `package.json`, then open Actions > Release desktop edition > Run workflow. Pushing a tag with the same number, for example `v0.2.0`, does the same.
 
 ## License
 
