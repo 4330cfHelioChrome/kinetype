@@ -1,0 +1,35 @@
+# Kinetype design
+
+## Intent
+An editor dedicated to typography and motion graphics that is easy to use. It must serve three uses equally: music-synced lyric videos, quick preset-based intros, and hand-keyframed work.
+
+## Goals
+- One click gives a good-looking result (templates, presets).
+- The same project can be refined by hand (keyframes, custom Bezier curves).
+- Music sync: waveform, beat detection, snapping, LRC/SRT import, tap-to-time lyrics.
+- Web edition on GitHub Pages: no install, no server, export up to 1080p.
+- Desktop edition on GitHub Releases: the same editor plus the features below.
+
+## Non-goals
+Footage editing, 3D scenes, accounts, cloud storage, collaboration.
+
+## Desktop-only features
+4K export, H.264/ProRes 4444/WebM alpha/PNG sequence through FFmpeg, motion blur, installed system fonts, CSV batch rendering.
+
+## Approaches
+1. **One TypeScript/React editor shared by the web and Electron (chosen).** One engine, identical output in both editions. Cost: larger desktop download.
+2. Tauri shell. Smaller download, but uses a different browser engine per OS, so text rendering and codecs would differ.
+3. Separate native desktop app. Best performance, but everything is built twice.
+
+## Look
+Same visual language as Starblast Ship Studio: near-black panels, square corners, hairline borders, IBM Plex Sans, a text menu bar, tabbed panes, dense property fields, a status bar.
+
+## Architecture
+- `src/engine`: pure logic. `renderFrame(ctx, project, time)` draws any frame; preview and export both call it.
+- `src/export`: WebCodecs (web), FFmpeg over IPC (desktop), GIF, PNG.
+- `src/ui`: React editor.
+- `electron`: desktop shell. The page can only write to paths the user picked in a system dialog.
+- A project is one JSON file (`.kinetype`) with its images, audio and fonts embedded.
+
+## Delivery
+Push to `main` deploys the web edition. Pushing a `v*` tag builds Windows, macOS and Linux installers and attaches them to a release.
