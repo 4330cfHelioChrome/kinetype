@@ -3,6 +3,7 @@
   "productName": "Kinetype",
   "version": "0.1.0",
   "description": "Typography and motion graphics editor",
+  "license": "MIT",
   "author": "4330cfHelioChrome",
   "homepage": "https://github.com/4330cfHelioChrome/kinetype",
   "private": true,
