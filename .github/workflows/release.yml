@@ -1,24 +1,34 @@
-# Push a tag such as v0.1.0 to build the desktop edition. The tag must match the version in package.json.
+# Builds the desktop edition and publishes it as a release. Two ways to start it:
+# - Actions > Release desktop edition > Run workflow (branch main). It uses the version in package.json and creates the tag.
+# - Push a tag such as v0.1.0. It must match the version in package.json.
 # The release stays a draft until every system has been built, so nobody sees one with missing files.
 name: Release desktop edition
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 permissions:
   contents: write
 env:
   GH_TOKEN: ${{ github.token }}
-  TAG: ${{ github.ref_name }}
 jobs:
   draft:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.make.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          [ "$TAG" = "v$(node -p "require('./package.json').version")" ] || { echo "The tag does not match package.json."; exit 1; }
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --verify-tag --title "Kinetype $TAG" --notes-file .github/release-notes.md
+      - id: make
+        run: |
+          TAG="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" != "$TAG" ]; then echo "The tag does not match package.json ($TAG)."; exit 1; fi
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then echo "$TAG is already released. Raise the version in package.json."; exit 1; fi
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Kinetype $TAG" --notes-file .github/release-notes.md
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
   build:
     needs: draft
+    env:
+      TAG: ${{ needs.draft.outputs.tag }}
     strategy:
       fail-fast: false
       matrix:
@@ -38,7 +48,9 @@ jobs:
           shopt -s nullglob
           gh release upload "$TAG" release/*.exe release/*.dmg release/*.AppImage --clobber
   publish:
-    needs: build
+    needs: [draft, build]
+    env:
+      TAG: ${{ needs.draft.outputs.tag }}
     runs-on: ubuntu-latest
     steps:
       - run: gh release edit "$TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"
