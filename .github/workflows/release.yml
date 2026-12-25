@@ -1,0 +1,44 @@
+# Push a tag such as v0.1.0 to build the desktop edition. The tag must match the version in package.json.
+# The release stays a draft until every system has been built, so nobody sees one with missing files.
+name: Release desktop edition
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+env:
+  GH_TOKEN: ${{ github.token }}
+  TAG: ${{ github.ref_name }}
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          [ "$TAG" = "v$(node -p "require('./package.json').version")" ] || { echo "The tag does not match package.json."; exit 1; }
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --verify-tag --title "Kinetype $TAG" --notes-file .github/release-notes.md
+  build:
+    needs: draft
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - shell: bash
+        run: |
+          shopt -s nullglob
+          gh release upload "$TAG" release/*.exe release/*.dmg release/*.AppImage --clobber
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release edit "$TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"
