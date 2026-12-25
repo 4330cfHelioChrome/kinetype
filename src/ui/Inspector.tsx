@@ -1,0 +1,204 @@
+import { useEffect, useState } from 'react'
+import { pickAudio, pickFont, setPresetTab } from '../actions'
+import { desktop, systemFonts } from '../desktop'
+import { keyAt, propAt, toggleKey, withProp } from '../engine/keyframes'
+import { IN_OUT, LOOPS, makeAnim, makeLoop } from '../engine/presets'
+import { layerBox } from '../engine/render'
+import type { AnimProp, AnimSpec, Layer, Paint, Project, TextLayer } from '../engine/types'
+import { KOREAN_FONTS, LATIN_FONTS } from '../fonts'
+import { seek, usePlayer } from '../player'
+import { get, select, update, updateLayers, useStore } from '../store'
+import { Ease } from './Curve'
+import { Check, Color, Num, Pick, Section, Seg } from './fields'
+
+const UNITS: [string, string][] = [['char', 'Letter'], ['word', 'Word'], ['line', 'Line'], ['layer', 'Whole']]
+const SIZES: [string, string][] = [['1920x1080', '16:9 landscape'], ['1080x1920', '9:16 vertical'], ['1080x1080', '1:1 square'], ['1080x1350', '4:5 portrait'], ['3840x2160', '4K landscape'], ['2160x3840', '4K vertical']]
+
+export function Inspector() {
+  const selected = useStore((s) => s.selected), project = useStore((s) => s.project)
+  const layer = project.layers.find((l) => l.id === selected[0])
+  return <div className="props">{layer ? <LayerProps key={layer.id} layer={layer} count={selected.length} project={project} /> : <ProjectProps p={project} />}</div>
+}
+
+function ProjectProps({ p }: { p: Project }) {
+  const set = (o: Partial<Project>, tag = '') => update((q) => ({ ...q, ...o }), tag)
+  const size = `${p.width}x${p.height}`, bg = p.background, setBg = (o: Partial<Project['background']>) => set({ background: { ...bg, ...o } }, 'bg')
+  const a = p.audio, setA = (o: object) => a && set({ audio: { ...a, ...o } }, 'audio' + Object.keys(o))
+  return (
+    <>
+      <div className="who"><b>Project</b><span>Click a layer to edit it</span></div>
+      <Section title="Canvas">
+        <label className="fld wide"><span>Name</span><input type="text" value={p.name} onChange={(e) => set({ name: e.target.value }, 'name')} /></label>
+        <Pick label="Format" wide value={SIZES.some(([v]) => v === size) ? size : 'custom'} options={[...SIZES, ['custom', 'Custom size']]}
+          onChange={(v) => { const [w, h] = v.split('x').map(Number); if (h) set({ width: w, height: h }) }} />
+        <Num label="Width" value={p.width} min={16} max={4096} onChange={(v) => set({ width: Math.round(v) }, 'w')} />
+        <Num label="Height" value={p.height} min={16} max={4096} onChange={(v) => set({ height: Math.round(v) }, 'h')} />
+        <Pick label="Frames per second" value={String(p.fps)} options={['24', '25', '30', '50', '60'].map((f) => [f, f])} onChange={(v) => set({ fps: Number(v) })} />
+        <Num label="Duration (s)" value={p.duration} step={0.1} min={0.1} max={1200} onChange={(v) => set({ duration: v }, 'dur')} />
+      </Section>
+      <Section title="Background">
+        <div className="wide"><Seg label="Background type" value={bg.type} onChange={(type) => setBg({ type })} options={[['solid', 'Solid'], ['gradient', 'Gradient'], ['transparent', 'None']]} /></div>
+        {bg.type !== 'transparent' && <Color label="Color" value={bg.color} onChange={(color) => setBg({ color })} />}
+        {bg.type === 'gradient' && <><Color label="Second color" value={bg.color2} onChange={(color2) => setBg({ color2 })} /><Num label="Angle (°)" value={bg.angle} step={5} onChange={(angle) => setBg({ angle })} /></>}
+        {bg.type === 'transparent' && <p className="note wide">Kept in PNG and WebM{desktop ? ', ProRes' : ''}. MP4 and GIF use black.</p>}
+      </Section>
+      <Section title="Music">
+        {a ? <>
+          <p className="note wide">{p.assets[a.asset]?.name}</p>
+          <Num label="Starts at (s)" value={a.start} step={0.05} min={0} onChange={(start) => setA({ start })} />
+          <Num label="Skip intro (s)" value={a.trim} step={0.1} min={0} onChange={(trim) => setA({ trim })} />
+          <Num label="Volume" value={a.volume} step={0.05} min={0} max={2} onChange={(volume) => setA({ volume })} />
+          <Num label="Fade out (s)" value={a.fadeOut} step={0.1} min={0} onChange={(fadeOut) => setA({ fadeOut })} />
+          <div className="row wide"><button type="button" onClick={() => void pickAudio()}>Replace</button><button type="button" onClick={() => set({ audio: null })}>Remove</button></div>
+        </> : <div className="row wide"><button type="button" onClick={() => void pickAudio()}>Add music</button></div>}
+      </Section>
+    </>
+  )
+}
+
+function LayerProps({ layer: l, count, project }: { layer: Layer; count: number; project: Project }) {
+  const time = usePlayer((s) => s.time), t = Math.min(l.end, Math.max(l.start, time)) - l.start
+  const selected = useStore((s) => s.selected), key = useStore((s) => s.key)
+  // An edit reaches every selected layer of the same type, so a whole lyric row can be restyled at once.
+  const put = (o: object, tag = '') => updateLayers(selected, (x) => (x.type === l.type ? ({ ...x, ...o } as Layer) : x), tag + Object.keys(o))
+  const only = (o: object, tag = '') => updateLayers([l.id], (x) => ({ ...x, ...o }) as Layer, tag + Object.keys(o))
+  const prop = (name: AnimProp, label: string, step: number, min?: number, max?: number) => (
+    <Num key={name} label={label} step={step} min={min} max={max} value={propAt(l, name, t)}
+      onChange={(v) => updateLayers(selected, (x) => withProp(x, name, Math.min(x.end, Math.max(x.start, time)) - x.start, v), 'p' + name)}
+      extra={<button type="button" className={`kf${l.tracks[name] ? ' on' : ''}${keyAt(l, name, t) ? ' here' : ''}`} title={keyAt(l, name, t) ? 'Remove this keyframe' : 'Add a keyframe at the playhead'} aria-label={`Keyframe for ${label}`}
+        onPointerDown={(e) => e.stopPropagation()} onClick={() => updateLayers([l.id], (x) => toggleKey(x, name, t))}>◆</button>} />
+  )
+  const k = key?.layer === l.id ? l.tracks[key.prop]?.find((q) => q.t === key.t) : undefined
+  return (
+    <fieldset disabled={l.locked}>
+      <div className="who"><input type="text" aria-label="Layer name" className="pname" value={l.name} onChange={(e) => only({ name: e.target.value }, 'n')} /><span>{count > 1 ? `${count} layers, edited together` : l.type}{l.locked ? ' · locked' : ''}</span></div>
+      {key && k && (
+        <Section title={`Keyframe · ${key.prop}`}>
+          <Num label="Time (s)" value={k.t} step={0.05} min={0} max={l.end - l.start} onChange={(v) => {
+            if (l.tracks[key.prop]!.some((q) => q !== k && Math.abs(q.t - v) < 0.004)) return
+            updateLayers([l.id], (x) => ({ ...x, tracks: { ...x.tracks, [key.prop]: x.tracks[key.prop]!.map((q) => (q.t === k.t ? { ...q, t: v } : q)).sort((a, b) => a.t - b.t) } }), 'kt')
+            select(selected, { ...key, t: v })
+          }} />
+          <Num label="Value" value={k.v} step={key.prop === 'scale' || key.prop === 'opacity' ? 0.05 : 1} onChange={(v) => updateLayers([l.id], (x) => ({ ...x, tracks: { ...x.tracks, [key.prop]: x.tracks[key.prop]!.map((q) => (q.t === k.t ? { ...q, v } : q)) } }), 'kv')} />
+          <Ease value={k.ease} onChange={(ease) => updateLayers([l.id], (x) => ({ ...x, tracks: { ...x.tracks, [key.prop]: x.tracks[key.prop]!.map((q) => (q.t === k.t ? { ...q, ease } : q)) } }), 'ke')} />
+        </Section>
+      )}
+      {l.type === 'text' && <TextProps l={l} put={put} only={only} project={project} />}
+      {l.type === 'shape' && (
+        <Section title="Shape">
+          <Pick label="Kind" value={l.shape} options={[['rect', 'Rectangle'], ['ellipse', 'Ellipse'], ['triangle', 'Triangle'], ['star', 'Star'], ['polygon', 'Polygon'], ['line', 'Line']]} onChange={(shape) => put({ shape })} />
+          <Num label="Width" value={l.w} min={1} onChange={(w) => put({ w })} />
+          {l.shape !== 'line' && <Num label="Height" value={l.h} min={1} onChange={(h) => put({ h })} />}
+          {l.shape === 'rect' && <Num label="Corner radius" value={l.radius} min={0} onChange={(radius) => put({ radius })} />}
+          {(l.shape === 'star' || l.shape === 'polygon') && <Num label="Points" value={l.points} step={1} min={3} max={40} onChange={(v) => put({ points: Math.round(v) })} />}
+        </Section>
+      )}
+      {l.type === 'image' && <Section title="Image"><Num label="Width" value={l.w} min={1} onChange={(w) => put({ w, h: (l.h / l.w) * w })} /><Num label="Height" value={l.h} min={1} onChange={(h) => put({ h, w: (l.w / l.h) * h })} /></Section>}
+      <Section title="Transform">
+        {prop('x', 'X', 1)}{prop('y', 'Y', 1)}{prop('rotation', 'Rotation (°)', 1)}{prop('scale', 'Scale', 0.01, 0, 100)}{prop('opacity', 'Opacity', 0.01, 0, 1)}{prop('blur', 'Blur', 0.5, 0, 500)}
+        {l.type === 'text' && prop('tracking', 'Letter spacing', 0.5)}
+      </Section>
+      <Motion phase="in" title="In" l={l} put={put} />
+      <LoopProps l={l} put={put} />
+      <Motion phase="out" title="Out" l={l} put={put} />
+      {l.type !== 'image' && (
+        <Section title="Fill and outline">
+          {!(l.type === 'shape' && l.shape === 'line') && <PaintProps value={l.fill} onChange={(fill) => put({ fill })} />}
+          <Num label="Outline width" value={l.strokeWidth} step={0.5} min={0} onChange={(strokeWidth) => put({ strokeWidth })} />
+          <Color label="Outline color" value={l.stroke} onChange={(stroke) => put({ stroke })} />
+        </Section>
+      )}
+      <Section title="Shadow and blend" open={!!l.shadow || l.blend !== 'source-over'}>
+        <Check label="Shadow or glow" value={!!l.shadow} onChange={(v) => put({ shadow: v ? { color: '#000000', blur: 30, x: 0, y: 10 } : null })} />
+        {l.shadow && <>
+          <Color label="Color" value={l.shadow.color} onChange={(color) => put({ shadow: { ...l.shadow!, color } })} />
+          <Num label="Softness" value={l.shadow.blur} min={0} onChange={(blur) => put({ shadow: { ...l.shadow!, blur } })} />
+          <Num label="Shift X" value={l.shadow.x} onChange={(x) => put({ shadow: { ...l.shadow!, x } })} />
+          <Num label="Shift Y" value={l.shadow.y} onChange={(y) => put({ shadow: { ...l.shadow!, y } })} />
+        </>}
+        <Pick label="Blend" wide value={l.blend} options={[['source-over', 'Normal'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['lighter', 'Add'], ['difference', 'Difference']]} onChange={(blend) => put({ blend })} />
+      </Section>
+      <Section title="Timing">
+        <Num label="Start (s)" value={l.start} step={0.05} min={0} max={l.end - 0.05} onChange={(start) => only({ start })} />
+        <Num label="End (s)" value={l.end} step={0.05} min={l.start + 0.05} onChange={(end) => only({ end })} />
+      </Section>
+    </fieldset>
+  )
+}
+
+function PaintProps({ value: f, onChange }: { value: Paint | null; onChange: (v: Paint | null) => void }) {
+  return <>
+    <div className="wide"><Seg label="Fill" value={!f ? 'none' : f.color2 ? 'gradient' : 'solid'} options={[['solid', 'Solid'], ['gradient', 'Gradient'], ['none', 'No fill']]}
+      onChange={(m) => onChange(m === 'none' ? null : { color: f?.color ?? '#ffffff', angle: f?.angle ?? 90, color2: m === 'gradient' ? f?.color2 ?? '#7ab8a3' : null })} /></div>
+    {f && <Color label="Fill color" value={f.color} onChange={(color) => onChange({ ...f, color })} />}
+    {f?.color2 && <><Color label="Second color" value={f.color2} onChange={(color2) => onChange({ ...f, color2 })} /><Num label="Angle (°)" value={f.angle} step={5} onChange={(angle) => onChange({ ...f, angle })} /></>}
+  </>
+}
+
+/** Changes the alignment and shifts the layer so that the text stays where it is. */
+function realign(l: TextLayer, align: TextLayer['align']): TextLayer {
+  const next = { ...l, align }, d = (layerBox(l).x - layerBox(next).x) * l.props.scale, a = (l.props.rotation * Math.PI) / 180
+  const move = (p: 'x' | 'y', by: number) => {
+    next.props = { ...next.props, [p]: Math.round(next.props[p] + by) }
+    if (next.tracks[p]) next.tracks = { ...next.tracks, [p]: next.tracks[p]!.map((k) => ({ ...k, v: Math.round(k.v + by) })) }
+  }
+  move('x', d * Math.cos(a))
+  move('y', d * Math.sin(a))
+  return next
+}
+
+let systemList: string[] | null = null
+function TextProps({ l, put, only, project }: { l: TextLayer; put: (o: object, t?: string) => void; only: (o: object, t?: string) => void; project: Project }) {
+  const [system, setSystem] = useState(systemList ?? [])
+  useEffect(() => { if (!systemList) void systemFonts().then((f) => { if (f.length) systemList = f; setSystem(f) }) }, [])
+  const own = Object.values(project.assets).filter((a) => a.kind === 'font').map((a) => a.name)
+  const known = [...own, ...LATIN_FONTS, ...KOREAN_FONTS, ...system].includes(l.font)
+  const group = (label: string, list: string[]) => list.length > 0 && <optgroup label={label}>{list.map((f) => <option key={f} value={f}>{f}</option>)}</optgroup>
+  return (
+    <Section title="Text">
+      <textarea id="layer-text" className="wide" aria-label="Text" rows={3} value={l.text} style={{ textAlign: l.align }} onChange={(e) => only({ text: e.target.value }, 't')} />
+      <Pick label="Font" wide value={l.font} onChange={(font) => put({ font })} options={<>
+        {!known && <option value={l.font}>{l.font} (missing)</option>}
+        {group('In this project', own)}{group('Latin', LATIN_FONTS)}{group('Korean', KOREAN_FONTS)}{group('Installed', system)}
+      </>} />
+      <Num label="Size" value={l.size} min={1} max={4000} onChange={(size) => put({ size })} />
+      <Pick label="Weight" value={String(l.weight)} options={[['300', 'Light'], ['400', 'Regular'], ['500', 'Medium'], ['700', 'Bold'], ['800', 'Extra bold'], ['900', 'Black']]} onChange={(v) => put({ weight: Number(v) })} />
+      <Num label="Line height" value={l.lineHeight} step={0.05} min={0.3} max={5} onChange={(lineHeight) => put({ lineHeight })} />
+      <Check label="Italic" value={l.italic} onChange={(italic) => put({ italic })} />
+      <div className="wide spread"><Seg label="Alignment" value={l.align} options={[['left', 'Left'], ['center', 'Center'], ['right', 'Right']]} onChange={(align) => updateLayers(get().selected, (x) => (x.type === 'text' ? realign(x, align) : x))} />
+        <button type="button" className="mini" onClick={() => void pickFont()}>Add font</button></div>
+    </Section>
+  )
+}
+
+function Motion({ phase, title, l, put }: { phase: 'in' | 'out'; title: string; l: Layer; put: (o: object, t?: string) => void }) {
+  const s = l[phase], set = (o: Partial<AnimSpec>) => put({ [phase]: { ...s!, ...o } }, Object.keys(o)[0])
+  return (
+    <Section title={title} extra={s && <button type="button" className="link" onClick={() => seek(phase === 'in' ? l.start : Math.max(l.start, l.end - s.duration - 0.6))}>Go to</button>}>
+      <Pick label="Motion" wide value={s?.preset ?? ''} options={[['', 'None'], ...IN_OUT.map((p): [string, string] => [p.id, p.name])]} onChange={(v) => { setPresetTab(phase); put({ [phase]: v ? makeAnim(v) : null }) }} />
+      {s && <>
+        <Num label="Time per unit (s)" value={s.duration} step={0.05} min={0.01} max={30} onChange={(duration) => set({ duration })} />
+        {l.type === 'text' && <>
+          <Num label="Delay between (s)" value={s.stagger} step={0.01} min={0} max={10} onChange={(stagger) => set({ stagger })} />
+          <Pick label="Move by" value={s.unit} options={UNITS} onChange={(v) => set({ unit: v as AnimSpec['unit'] })} />
+          <Pick label="Order" value={s.order} options={[['forward', 'First to last'], ['reverse', 'Last to first'], ['center', 'From center'], ['random', 'Random']]} onChange={(v) => set({ order: v as AnimSpec['order'] })} />
+        </>}
+        <Ease value={s.ease} onChange={(ease) => set({ ease })} />
+      </>}
+    </Section>
+  )
+}
+
+function LoopProps({ l, put }: { l: Layer; put: (o: object, t?: string) => void }) {
+  const s = l.loop, set = (o: object) => put({ loop: { ...s!, ...o } }, Object.keys(o)[0])
+  return (
+    <Section title="Loop" open={!!s}>
+      <Pick label="Motion" wide value={s?.preset ?? ''} options={[['', 'None'], ...LOOPS.map((p): [string, string] => [p.id, p.name])]} onChange={(v) => { setPresetTab('loop'); put({ loop: v ? makeLoop(v) : null }) }} />
+      {s && <>
+        <Num label="Speed" value={s.speed} step={0.05} min={0} max={60} onChange={(speed) => set({ speed })} />
+        {s.preset === 'karaoke' ? <Color label="Sung color" value={s.color} onChange={(color) => set({ color })} /> : <Num label="Amount" value={s.amount} step={0.05} min={0} max={10} onChange={(amount) => set({ amount })} />}
+        {l.type === 'text' && <><Pick label="Move by" value={s.unit} options={UNITS} onChange={(unit) => set({ unit })} />{s.preset !== 'karaoke' && <Num label="Offset per unit" value={s.stagger} step={0.01} onChange={(stagger) => set({ stagger })} />}</>}
+      </>}
+    </Section>
+  )
+}
