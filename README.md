@@ -59,6 +59,10 @@ npm install
 - **Web:** every push to `main` deploys. Settings > Pages > Source must be "GitHub Actions".
 - **Desktop:** raise `version` in `package.json`, then push a tag with the same number, for example `v0.2.0`.
 
+## License
+
+MIT, see [LICENSE](LICENSE).
+
 ## Third-party software
 
 The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separate program. Bundled fonts use the SIL Open Font License. Mediabunny is MPL-2.0.
