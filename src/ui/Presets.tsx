@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { fail, addMotion, addText, applyCode, applyEffect, applyPreset, noEffects, keepCode, openTab, pickFont, pickWorkspace, removeFont, saveStyle, saveWorkspace, say, setPresetTab, useUi } from '../actions'
+import { fail, addMotion, addText, applyCode, applyEffect, applyPreset, noEffects, keepCode, openTab, pickFont, pickWorkspace, removeFont, saveStyle, saveWorkspace, say, setPresetTab, openDialog, useUi } from '../actions'
 import { canHave, EFFECTS, makeCopies } from '../engine/effects'
 import { withStyle } from '../engine/layers'
 import { IN_OUT, LOOPS, makeAnim, makeLoop } from '../engine/presets'
@@ -16,6 +16,8 @@ import { openMenu } from './ContextMenu'
 import { desktop } from '../desktop'
 import { replaceProject } from '../files'
 import { Icon } from './icons'
+import { score, WORDS } from '../find'
+import { FirstSteps } from './FirstSteps'
 import { presetMenu } from './menus'
 
 /** A small live picture drawn by the real engine. It rests on a telling frame and plays while pointed at. */
@@ -129,32 +131,44 @@ export function PresetsPane() {
   const tab = useUi().presetTab
   const layer = useStore((s) => s.project.layers.find((l) => l.id === s.selected[0]))
   const active = tab === 'code' || tab === 'fx' ? undefined : layer?.[tab]?.preset
+  const [find, setFind] = useState(''), q = find.trim(), fits = (name: string, note = '') => !q || score(q, name, WORDS[name], note) > 0
+  const motions = (phase: 'in' | 'loop' | 'out') => TILES[phase].filter((t) => fits(t.name)).map((t) => (
+    <button type="button" className="tile" key={phase + t.id} aria-pressed={layer?.[phase]?.preset === t.id} onClick={(e) => (e.shiftKey && layer ? addMotion(phase, t.id) : applyPreset(phase, t.id))} onContextMenu={(e) => openMenu(e, ...presetMenu(phase, t.id, t.name))}>
+      <Thumb make={t.make} rest={t.rest} w={104} h={56} /><span>{t.name}</span>
+    </button>
+  ))
+  const effects = () => EFFECT_TILES.filter((e) => fits(e.name, e.note)).map((e) => <button type="button" className="tile" key={e.id} title={e.note} disabled={!!layer && !canHave(e, layer)} aria-pressed={!!layer && e.on(layer)} onClick={() => applyEffect(e)}><Thumb make={e.make} rest={e.rest} w={104} h={56} /><span>{e.name}</span></button>)
+  const codes = () => CODE_TILES.filter((c) => fits(c.name)).map((c) => <button type="button" className="tile" key={c.id} aria-pressed={layer?.code?.source === c.source} onClick={() => applyCode(c)}><Thumb make={c.make} rest={0.42} w={104} h={56} /><span>{c.name}</span></button>)
+  const found = q ? ([['In', motions('in')], ['Loop', motions('loop')], ['Out', motions('out')], ['Effects', effects()], ['Code', codes()]] as const).filter(([, t]) => t.length) : []
   return (
     <div className="pbody">
+      <FirstSteps />
+      <label className="look4"><Icon name="search" /><input type="text" aria-label="Find a preset" placeholder="Find a preset" spellCheck={false} value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setFind(''); e.currentTarget.blur() } }} />{q && <button type="button" aria-label="Clear" onClick={() => setFind('')}>✕</button>}</label>
+      {q ? <>
+        {found.map(([name, tiles]) => <div key={name} className="found"><h4>{name}</h4><div className="tiles">{tiles}</div></div>)}
+        {!found.length && <p className="note">No preset fits "{q}". <button type="button" className="link" onClick={() => openDialog('find')}>Search everything</button></p>}
+      </> : <>
       <Seg label="Preset type" value={tab} onChange={setPresetTab} options={[['in', 'In'], ['loop', 'Loop'], ['out', 'Out'], ['fx', 'Effects'], ['code', 'Code']]} />
       {tab === 'code' ? <>
         <p className="note">Motions written as code. Click one, then change its sliders or its text under Code on the right.</p>
         <div className="tiles">
           <button type="button" className="tile none" aria-pressed={!!layer && !layer.code} disabled={!layer} onClick={() => applyCode(null)}><i>None</i><span>No code</span></button>
-          {CODE_TILES.map((c) => <button type="button" className="tile" key={c.id} aria-pressed={layer?.code?.source === c.source} onClick={() => applyCode(c)}><Thumb make={c.make} rest={0.42} w={104} h={56} /><span>{c.name}</span></button>)}
+          {codes()}
         </div>
       </> : tab === 'fx' ? <>
         <p className="note">Click to switch on or off. Effects can be combined; their values are under Effects on the right.</p>
         <div className="tiles">
           <button type="button" className="tile none" disabled={!layer} onClick={noEffects}><i>None</i><span>Remove all</span></button>
-          {EFFECT_TILES.map((e) => <button type="button" className="tile" key={e.id} title={e.note} disabled={!!layer && !canHave(e, layer)} aria-pressed={!!layer && e.on(layer)} onClick={() => applyEffect(e)}><Thumb make={e.make} rest={e.rest} w={104} h={56} /><span>{e.name}</span></button>)}
+          {effects()}
         </div>
       </> : <>
       <p className="note">{layer ? `Click to apply to ${layer.name}. Shift+click adds it on top.` : 'Click to add text with this motion.'}</p>
       <div className="tiles">
         <button type="button" className="tile none" aria-pressed={!!layer && !active} disabled={!layer} onClick={() => applyPreset(tab, null)}><i>None</i><span>No motion</span></button>
         {tab !== 'loop' && <button type="button" className="tile none" aria-pressed={active === 'custom'} onClick={() => applyPreset(tab, 'custom')}><i>Custom</i><span>Set every value</span></button>}
-        {TILES[tab].map((t) => (
-          <button type="button" className="tile" key={tab + t.id} aria-pressed={active === t.id} onClick={(e) => (e.shiftKey && layer ? addMotion(tab, t.id) : applyPreset(tab, t.id))} onContextMenu={(e) => openMenu(e, ...presetMenu(tab, t.id, t.name))}>
-            <Thumb make={t.make} rest={t.rest} w={104} h={56} /><span>{t.name}</span>
-          </button>
-        ))}
+        {motions(tab)}
       </div>
+      </>}
       </>}
     </div>
   )
@@ -163,6 +177,7 @@ export function PresetsPane() {
 export function TemplatesPane() {
   return (
     <div className="pbody">
+      <FirstSteps />
       <p className="note">{desktop ? 'A template starts a new project.' : 'A template replaces the project. Undo brings the old one back.'}</p>
       <div className="tpls">
         {TEMPLATES.map((t) => {
