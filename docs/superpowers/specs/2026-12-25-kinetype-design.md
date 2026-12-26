@@ -34,6 +34,8 @@ Same visual language as Starblast Ship Studio: near-black panels, square corners
 - Library (desktop): `electron/folder.cjs` works on the files (tested, without Electron), `electron/library.cjs` holds the place, the pictures and what the page may write, `src/files.ts` ties the open project to its file, `src/ui/LibraryDialog.tsx` shows it. A browser has no such folder, so the web edition keeps saving by download.
 - `download.html` with `src/download.ts` is the install page; `src/releases.ts` picks the newest file of each system from the GitHub releases.
 - `src/ui/ContextMenu.tsx` draws the right-click menu and turns a long press into one; `src/ui/menus.ts` holds the entries for each kind of target.
+- `src/engine/paths.ts`: names of all values that can have keyframes beside the transform, such as `shadow.blur` or `bits.3.x`. Colors are keyed as numbers. `still(layer, t)` gives a layer with these values filled in, so the drawing code knows nothing about them.
+- `src/engine/bits.ts`: values of single letters, kept by letter number and renumbered when the text changes. `src/engine/pen.ts`: drawings as points with handles, in shares of the box of the shape; freehand lines are fitted to few points. `src/ui/StageTools.tsx`: both edited in the preview.
 - `src/engine/tempo.ts`: the beat as a list of parts, each from a time on with BPM, time signature, steps, swing and rhythm. Everything that follows music reads `beatsOf(project)`, which joins beats and markers.
 - The workspace (code, styles, curves, fonts) lives in the browser, apart from projects. Fonts a project uses are copied into its file.
 - `src/export`: WebCodecs (web), FFmpeg over IPC (desktop), GIF, PNG.
