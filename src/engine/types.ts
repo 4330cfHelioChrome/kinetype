@@ -12,6 +12,8 @@ export type Order = 'forward' | 'reverse' | 'center' | 'random'
 /** Hidden state of a hand-made entrance or exit. x and y are in pixels. */
 export interface FromState { x: number; y: number; scale: number; rotation: number; opacity: number; blur: number; clip: boolean }
 export interface AnimSpec {
+  /** Seconds before it starts; for an exit, seconds that it ends before the layer. */
+  delay?: number
   preset: string; duration: number; stagger: number; unit: Unit; order: Order; ease: string
   /** How far the preset moves, turns and scales. 1 is the original. */
   amount: number
@@ -19,6 +21,9 @@ export interface AnimSpec {
   from: FromState | null
 }
 export interface LoopSpec { preset: string; speed: number; amount: number; stagger: number; unit: Unit; color: string }
+
+/** A further motion on top of in, loop and out. */
+export type Extra = { phase: 'in' | 'out'; spec: AnimSpec } | { phase: 'loop'; spec: LoopSpec }
 
 /** Motion written as code. See script.ts for the language. */
 export interface CodeSpec {
@@ -71,7 +76,14 @@ export interface TempoPart {
 export interface Tempo { snap: boolean; parts: TempoPart[] }
 export interface Look { grain: number; vignette: number; scanlines: number }
 
-export interface Paint { color: string; color2: string | null; angle: number }
+/** A color between the first and the last of a gradient. `at` is its place, 0..1. */
+export interface Stop { at: number; color: string }
+export type GradientKind = 'linear' | 'radial' | 'conic'
+export interface Paint { color: string; color2: string | null; angle: number; mid?: Stop[]; kind?: GradientKind }
+/** A letter that was changed by hand. x and y are in pixels. */
+export interface Bit { x: number; y: number; rotation: number; scale: number; opacity: number; color: string | null; font: string | null }
+/** A point of a drawing, with its handles measured from the point. A handle of 0 makes a corner. */
+export interface PathNode { x: number; y: number; ix: number; iy: number; ox: number; oy: number }
 
 interface LayerBase {
   id: string
@@ -85,10 +97,12 @@ interface LayerBase {
   /** Stays in place on the screen when the camera moves. */
   pinned: boolean
   props: Record<AnimProp, number>
-  tracks: Partial<Record<AnimProp, Keyframe[]>>
+  /** Keyframes, by property or by path (see paths.ts). */
+  tracks: Partial<Record<string, Keyframe[]>>
   in: AnimSpec | null
   loop: LoopSpec | null
   out: AnimSpec | null
+  more: Extra[]
   code: CodeSpec | null
   blend: GlobalCompositeOperation
   shadow: { color: string; blur: number; x: number; y: number } | null
@@ -105,12 +119,16 @@ interface LayerBase {
 
 /** Line that the text follows. Every kind keeps its own measures, so switching back and forth loses nothing. */
 export interface TextPath {
-  kind: 'arc' | 'circle' | 'wave' | 'free'
+  kind: 'arc' | 'circle' | 'wave' | 'free' | 'drawn'
+  /** The drawing that was taken over, in pixels. */
+  nodes?: PathNode[]
   radius: number
   /** Circle only: the text runs along the bottom, facing the center. */
   inside: boolean
   height: number
   length: number
+  /** Distance between the line and the text, in pixels. Upwards from the line. */
+  lift: number
   /** Free curve: start, two handles, end. */
   points: [[number, number], [number, number], [number, number], [number, number]]
 }
@@ -134,8 +152,9 @@ export interface TextLayer extends LayerBase {
   mark: Mark | null
   counter: Counter | null
   letters: 'as' | 'upper' | 'lower'
+  bits: Record<number, Bit>
 }
-export type ShapeKind = 'rect' | 'ellipse' | 'triangle' | 'star' | 'polygon' | 'line' | 'arrow' | 'heart' | 'cross' | 'bubble'
+export type ShapeKind = 'rect' | 'ellipse' | 'triangle' | 'star' | 'polygon' | 'line' | 'arrow' | 'heart' | 'cross' | 'bubble' | 'path'
 export interface ShapeLayer extends LayerBase {
   type: 'shape'
   shape: ShapeKind
@@ -143,6 +162,9 @@ export interface ShapeLayer extends LayerBase {
   h: number
   radius: number
   points: number
+  /** Only for the shape "path": points in shares of w and h around the center. */
+  nodes: PathNode[]
+  closed: boolean
   fill: Paint | null
   stroke: string
   strokeWidth: number
@@ -169,7 +191,9 @@ export interface Project {
   height: number
   fps: number
   duration: number
-  background: { type: 'solid' | 'gradient' | 'transparent'; color: string; color2: string; angle: number; pattern: Pattern | null }
+  background: { type: 'solid' | 'gradient' | 'transparent'; color: string; color2: string; angle: number; pattern: Pattern | null; mid?: Stop[]; kind?: GradientKind }
+  /** Keyframes of the background and the finish, by path. */
+  tracks: Partial<Record<string, Keyframe[]>>
   look: Look
   /** Drawing order: the last layer is on top. */
   layers: Layer[]
