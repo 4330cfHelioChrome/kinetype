@@ -9,6 +9,7 @@ export const HelpDialog = ({ onClose }: { onClose: () => void }) => (
     <div className="dbody help">
       <section><h4>Fast</h4><p>Pick a template or click a preset, change the text on the right, press Export.</p></section>
       <section><h4>By hand</h4><p>Move the playhead and press ◆ next to a property to set a keyframe. Move the playhead again and change the value: the next keyframe is made for you. Click a keyframe in the timeline to edit its curve.</p></section>
+      <section><h4>Curved text</h4><p>Select a text and choose Arc, Circle, Wave or Free curve under Curve. Keyframe Bend or Along the curve with ◆ to animate it. Close the circle sets the radius so that the text goes around once.</p></section>
       <section><h4>Camera</h4><p>Press C, then drag the preview to pan and turn the wheel to zoom; ◆ keyframes it. F moves the camera to the selected layer. "Fly through layers" builds a whole flight at once: write a sentence, use Edit &gt; Split into words, then build. Whole scene shows everything from outside. Layers with a larger Depth lie farther away and move less.</p></section>
       <section><h4>To music</h4><p>Audio &gt; Add music, then Detect beats. Layers and keyframes snap to the markers (hold Alt to switch snapping off). Audio &gt; Lyrics adds timed lines: paste, import, or tap along.</p></section>
       <table><tbody>{KEYS.map(([k, v]) => <tr key={k}><th><kbd>{k}</kbd></th><td>{v}</td></tr>)}</tbody></table>
