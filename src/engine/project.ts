@@ -1,8 +1,9 @@
 import { makeAnim, makeLoop } from './presets'
+import { makePath } from './curve'
 import { ANIM_PROPS, CAM_PROPS, type AnimProp, type Camera, type CamProp, type ImageLayer, type Layer, type Project, type ShapeKind, type ShapeLayer, type TextLayer } from './types'
 
 export const uid = () => Math.random().toString(36).slice(2, 10)
-export const REST_PROPS: Record<AnimProp, number> = { x: 0, y: 0, z: 0, scale: 1, rotation: 0, skew: 0, opacity: 1, blur: 0, tracking: 0 }
+export const REST_PROPS: Record<AnimProp, number> = { x: 0, y: 0, z: 0, scale: 1, rotation: 0, skew: 0, opacity: 1, blur: 0, tracking: 0, bend: 120, along: 0 }
 
 export const REST_CAMERA: Record<CamProp, number> = { x: 0, y: 0, z: 0, zoom: 1, rotation: 0, shake: 0, dof: 0, focus: 0 }
 export const makeCamera = (): Camera => ({ props: { ...REST_CAMERA }, tracks: {} })
@@ -18,7 +19,7 @@ function base(name: string, o: Over<Layer>) {
 }
 export const makeText = (text: string, o: Over<TextLayer> = {}): TextLayer => ({
   ...base('Text', o as Over<Layer>), type: 'text', text, font: 'Inter', size: 160, weight: 800, italic: false, align: 'center', lineHeight: 1.15,
-  fill: { color: '#ffffff', color2: null, angle: 90 }, stroke: '#000000', strokeWidth: 0, accent: null, ...strip(o),
+  fill: { color: '#ffffff', color2: null, angle: 90 }, stroke: '#000000', strokeWidth: 0, accent: null, path: null, ...strip(o),
 } as TextLayer)
 export const makeShape = (shape: ShapeKind, o: Over<ShapeLayer> = {}): ShapeLayer => ({
   ...base(shape[0].toUpperCase() + shape.slice(1), o as Over<Layer>), type: 'shape', shape, w: 400, h: shape === 'line' ? 1 : 400, radius: 0,
@@ -86,6 +87,13 @@ export const TEMPLATES: Template[] = [
     const track = (n: number) => stops.flatMap((s, i) => (i ? [key(i * 0.9 - 0.25, stops[i - 1][n], 'power(inOut,4)')] : []).concat(key(i ? i * 0.9 + 0.25 : 0, s[n], 'power(inOut,4)')))
     return emptyProject({ name: 'Camera flight', duration: 7, background: bg('#1b2a41'), layers, camera: { props: { ...REST_CAMERA }, tracks: { x: track(0), y: track(1), zoom: track(2), rotation: track(3) } } })
   } },
+  { id: 'badge', name: 'Round badge', note: 'Text turning on a circle, seamless', peek: 0.6, make: () => emptyProject({
+    name: 'Round badge', width: 1080, height: 1080, fps: 30, duration: 6, background: bg('#f0c419'), layers: [
+      makeShape('ellipse', { name: 'Disc', w: 520, h: 520, end: 6, fill: solid('#1d1d1b') }),
+      makeText('NEW', { name: 'Center', font: 'Archivo Black', weight: 400, size: 170, end: 6, fill: solid('#f0c419'), loop: { ...makeLoop('pulse'), speed: 0.5 } }),
+      // Close the circle gives this radius, so the ends of the text meet.
+      makeText('NOW SHOWING ✦ NOW SHOWING ✦ NOW SHOWING ✦ ', { name: 'Ring', font: 'Archivo Black', weight: 400, size: 88, end: 6, fill: solid('#1d1d1b'), path: { ...makePath('circle', 88), radius: 417 }, tracks: { along: [key(0, 0, 'linear'), key(6, Math.PI * 2 * 417, 'linear')] } }),
+    ] }) },
   { id: 'words', name: 'Word by word', note: 'One word at a time, slammed in', peek: 1.7, make: () => emptyProject({
     name: 'Word by word', duration: 3.6, background: bg('#f4d03f'), layers: ['SAY', 'IT', 'LOUD', 'AND', 'CLEAR'].map((w, i, a) =>
       makeText(w, { name: w, row: 'words', font: 'Archivo Black', weight: 400, size: w.length > 4 ? 400 : 480, fill: solid('#141414'), start: i * 0.6, end: i === a.length - 1 ? 3.6 : (i + 1) * 0.6, in: { ...makeAnim('slam'), duration: 0.2 }, tracks: { scale: [key(0.2, 1, 'linear'), key(1.2, 1.08, 'linear')] } })) }) },
