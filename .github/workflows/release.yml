@@ -1,8 +1,8 @@
 # Publishes the desktop edition by itself: every push to main compares the version in package.json with the releases.
 # A version without a release is built for Windows, macOS and Linux and published. Any other push ends after the first job.
 # The release stays a draft until Windows and Linux have been built, so the update check of installed programs never
-# finds missing files. macOS is added when it is ready: GitHub often has no free macOS machine, and that must not hold
-# back the others. If it is still missing, the next push tries again with the code of the release. After a failed build, push the fix or use Actions > Release desktop edition > Run workflow.
+# finds missing files. macOS has its own workflow, release-mac.yml: GitHub often has no free macOS machine, and waiting for
+# one must not hold back the others or the next version. If the file is still missing, the next push asks again. After a failed build, push the fix or use Actions > Release desktop edition > Run workflow.
 name: Release desktop edition
 on:
   push:
@@ -10,8 +10,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  # Starts release-mac.yml.
+  actions: write
 concurrency:
-  group: release
+  group: release-desktop
   cancel-in-progress: false
 env:
   GH_TOKEN: ${{ github.token }}
@@ -22,8 +24,6 @@ jobs:
     outputs:
       tag: ${{ steps.make.outputs.tag }}
       needed: ${{ steps.make.outputs.needed }}
-      mac: ${{ steps.make.outputs.mac }}
-      ref: ${{ steps.make.outputs.ref }}
     steps:
       - uses: actions/checkout@v4
       - id: make
@@ -45,6 +45,10 @@ jobs:
           if [ "$STATE" = draft ]; then gh release edit "$TAG" --target "$GITHUB_SHA" --notes-file notes.md
           else gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Kinetype $VERSION" --notes-file notes.md; fi
           { echo "needed=true"; echo "mac=true"; echo "ref=$GITHUB_SHA"; } >> "$GITHUB_OUTPUT"
+      # A failure here must not stop Windows and Linux.
+      - if: steps.make.outputs.mac == 'true'
+        continue-on-error: true
+        run: gh workflow run release-mac.yml --ref main -f tag="${{ steps.make.outputs.tag }}" -f ref="${{ steps.make.outputs.ref }}"
   build:
     needs: draft
     if: needs.draft.outputs.needed == 'true'
@@ -69,25 +73,6 @@ jobs:
           FILES=(release/*.exe release/*.AppImage)
           [ ${#FILES[@]} -gt 0 ] || { echo "No installer was built."; exit 1; }
           gh release upload "$TAG" "${FILES[@]}" release/*.exe.blockmap release/latest*.yml --clobber
-  mac:
-    needs: draft
-    if: needs.draft.outputs.mac == 'true'
-    # A missing macOS machine does not mark the whole run as failed.
-    continue-on-error: true
-    env:
-      TAG: ${{ needs.draft.outputs.tag }}
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-        with: { ref: '${{ needs.draft.outputs.ref }}' }
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npm test
-      - run: npm run dist
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: false
-      - run: gh release upload "$TAG" release/*.dmg --clobber
   publish:
     needs: [draft, build]
     env:
