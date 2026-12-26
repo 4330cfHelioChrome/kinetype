@@ -9,7 +9,8 @@ An editor made only for typography and motion graphics. Pick a preset, change th
 
 | | Web | Desktop |
 |---|---|---|
-| 24 in/out presets plus a custom one, 13 loops, 8 templates | ✓ | ✓ |
+| 24 in/out presets plus a custom one, 13 loops, 9 templates | ✓ | ✓ |
+| Text on an arc, circle, wave or free curve, with every preset and keyframes | ✓ | ✓ |
 | Camera: pan, zoom, rotation, depth, shake, depth blur, automatic flights from word to word | ✓ | ✓ |
 | Keyframes with adjustable easing (overshoot, bounces, swings, damping, steps, Bezier) | ✓ | ✓ |
 | Your own styles and curves, kept for every project | ✓ | ✓ |
@@ -32,6 +33,8 @@ Projects stay on your computer. Nothing is uploaded. A saved `.kinetype` file co
 3. **Music:** Audio > Add music > Detect beats. Audio > Lyrics adds timed lines. To restyle a whole song, click the name of the lyrics row and edit once.
 
 4. **Camera:** press C, drag the preview to pan, turn the wheel to zoom, press K to keyframe. Or write a sentence, choose Edit > Split into words, then Fly through layers.
+
+5. **Curved text:** select a text, open Curve in the properties and choose what it follows. Drag the yellow handles of a free curve in the preview.
 
 **Batch export (desktop):** write `{{name}}` in a text layer, then load a CSV file with a `name` column in the Export window. Each row becomes one video.
 
@@ -72,6 +75,11 @@ MIT, see [LICENSE](LICENSE).
 The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separate program. Bundled fonts use the SIL Open Font License. Mediabunny is MPL-2.0.
 
 ## Changes
+
+### 0.3.0
+- Text on a curve: arc, circle, wave, or a free curve with four handles in the preview. All presets, accents and splitting work on it.
+- Bend and Along the curve can be keyframed. Buttons add a full turn or a run along the curve, and Close the circle fits the radius to the text.
+- Template: Round badge.
 
 ### 0.2.0
 - Camera with keyframes: position, zoom, rotation, forward movement, shake and depth blur. Layers have a depth and can ignore the camera.
