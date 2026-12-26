@@ -1,0 +1,55 @@
+import { makeText, uid } from './project'
+import { layerBox, layoutOf } from './render'
+import type { Layer, Project, TextLayer, Unit } from './types'
+
+/** Turns one text layer into one layer per letter, word or line, each in its present place. */
+export function splitText(l: TextLayer, unit: Exclude<Unit, 'layer'>): TextLayer[] {
+  const { runs, groups } = layoutOf(l), a = (l.props.rotation * Math.PI) / 180, s = l.props.scale
+  return runs[unit].filter((r) => r.text.trim()).map((r) => {
+    const g = groups[unit][r.idx[unit]], x = (g.x + g.w / 2) * s, y = (g.y + g.h / 2) * s
+    // A line keeps its accents by taking the original text with its asterisks.
+    const text = unit === 'line' ? l.text.split('\n')[r.idx.line] : r.accent ? `*${r.text}*` : r.text
+    return makeText(text, {
+      ...structuredClone(l), id: uid(), row: uid(), name: r.text, text, align: 'center', tracks: {},
+      props: { ...l.props, x: Math.round(l.props.x + x * Math.cos(a) - y * Math.sin(a)), y: Math.round(l.props.y + x * Math.sin(a) + y * Math.cos(a)) },
+    })
+  })
+}
+
+export type AlignTo = 'left' | 'centerX' | 'right' | 'top' | 'centerY' | 'bottom'
+/** Moves a layer so that its bounds touch the edge or the center of the canvas (with a 5% margin). */
+export function alignLayer<L extends Layer>(p: Project, l: L, to: AlignTo): L {
+  const b = layerBox(l), a = (l.props.rotation * Math.PI) / 180, s = l.props.scale
+  const pts = [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]].map(([x, y]) => [(x * Math.cos(a) - y * Math.sin(a)) * s, (x * Math.sin(a) + y * Math.cos(a)) * s])
+  const axis = to === 'left' || to === 'centerX' || to === 'right' ? 0 : 1, v = pts.map((q) => q[axis]), lo = Math.min(...v), hi = Math.max(...v)
+  const half = (axis ? p.height : p.width) / 2, m = Math.min(p.width, p.height) * 0.05
+  const at = to === 'left' || to === 'top' ? -half + m - lo : to === 'right' || to === 'bottom' ? half - m - hi : -(lo + hi) / 2
+  const prop = axis ? 'y' : 'x', d = Math.round(at) - l.props[prop], keys = l.tracks[prop]
+  return { ...l, props: { ...l.props, [prop]: Math.round(at) }, tracks: keys ? { ...l.tracks, [prop]: keys.map((k) => ({ ...k, v: k.v + d })) } : l.tracks }
+}
+
+/** Centers the text at the size that fills 90% of the canvas width without leaving its height. */
+export function fitText(p: Project, l: TextLayer): TextLayer {
+  const b = layerBox(l), k = Math.min((p.width * 0.9) / (b.w * l.props.scale), (p.height * 0.9) / (b.h * l.props.scale))
+  return alignLayer(p, { ...l, size: Math.max(1, Math.round(l.size * k)) }, 'centerX')
+}
+
+/** Shifts layers in order of their start (then from the top of the timeline down) so that each begins `gap` seconds after the previous start, or after its end when gap is null. */
+export function sequence(layers: Layer[], gap: number | null): Map<string, { start: number; end: number }> {
+  const out = new Map<string, { start: number; end: number }>()
+  let t = Math.min(...layers.map((l) => l.start))
+  for (const l of [...layers].reverse().sort((a, b) => a.start - b.start)) {
+    out.set(l.id, { start: t, end: t + l.end - l.start })
+    t += gap ?? l.end - l.start
+  }
+  return out
+}
+
+const TEXT = ['font', 'size', 'weight', 'italic', 'lineHeight', 'accent'] as const, INK = ['fill', 'stroke', 'strokeWidth'] as const, MOTION = ['in', 'loop', 'out', 'blend', 'shadow'] as const
+export type Style = Partial<Omit<TextLayer, 'id' | 'type' | 'props' | 'tracks' | 'text'>>
+export function styleOf(l: Layer): Style {
+  const keys = [...(l.type === 'text' ? TEXT : []), ...(l.type === 'image' ? [] : INK), ...MOTION]
+  return structuredClone(Object.fromEntries(keys.map((k) => [k, l[k as keyof Layer]])))
+}
+/** Applies only what the layer can have: a shape takes the colors and motion of a text style. */
+export const withStyle = <L extends Layer>(l: L, s: Style): L => ({ ...l, ...structuredClone(Object.fromEntries(Object.entries(s).filter(([k]) => k in l))) })
