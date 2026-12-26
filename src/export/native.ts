@@ -5,13 +5,13 @@ import { abortCheck, frameCount, frameSource, mixAudio, prepare, wav, type Job, 
 export const EXT: Record<FfFormat, string> = { mp4: 'mp4', prores: 'mov', webm: 'webm', png: 'png' }
 
 /** Renders through FFmpeg. Give a file, or a folder and a name. Returns the path that was written. */
-export async function encodeNative(p: Project, format: FfFormat, o: RenderOptions, to: { file?: string; folder?: string; name: string }, job: Job): Promise<string> {
+export async function encodeNative(p: Project, format: FfFormat, o: RenderOptions, to: { file?: string; folder?: string; sub?: string; name: string }, job: Job): Promise<string> {
   if (!desktop) throw new Error('This format needs the desktop edition.')
   await prepare(p)
   const alpha = format !== 'mp4' && p.background.type === 'transparent'
   const src = frameSource(p, o, !alpha), sound = format === 'png' ? null : await mixAudio(p)
   const id = await desktop.start({
-    format, alpha, width: src.width, height: src.height, fps: o.fps, file: to.file ?? null, folder: to.folder ?? null, name: to.name, wav: sound && wav(sound),
+    format, alpha, width: src.width, height: src.height, fps: o.fps, file: to.file ?? null, folder: to.folder ?? null, sub: to.sub, name: to.name, wav: sound && wav(sound),
   })
   try {
     const n = frameCount(p, o.fps)
