@@ -3,6 +3,7 @@ import { curveOf, type Curve, type Spot } from './curve'
 import { easing } from './easing'
 import { propAt } from './keyframes'
 import { animState, loopPreset, progress, rand, specLength, state, type Ctx, type UnitState } from './presets'
+import { codeState } from './script'
 import type { Layer, Paint, Project, ShapeLayer, TextLayer, Unit } from './types'
 
 type C2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
@@ -105,13 +106,18 @@ function curvedBox({ groups }: Layout, curve: Curve): Box {
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
 }
 
-/** Bounds of the layer's content around its own origin, before its transform. */
-export function layerBox(l: Layer, t = 0): Box {
+/** Bounds of the content before any transform. */
+function contentBox(l: Layer, t: number): Box {
   if (l.type === 'text') {
     const layout = layoutText(measureCtx(), l, propAt(l, 'tracking', t)), curve = curveAt(l, t)
     return curve ? curvedBox(layout, curve) : layout.groups.layer[0]
   }
   return { x: -l.w / 2, y: -l.h / 2, w: l.w, h: l.h }
+}
+/** Bounds of the layer's content around its own origin, stretched, but before it is scaled, turned and moved. */
+export function layerBox(l: Layer, t = 0): Box {
+  const b = contentBox(l, t), sx = propAt(l, 'sx', t), sy = propAt(l, 'sy', t)
+  return sx === 1 && sy === 1 ? b : { x: sx < 0 ? (b.x + b.w) * sx : b.x * sx, y: sy < 0 ? (b.y + b.h) * sy : b.y * sy, w: b.w * Math.abs(sx), h: b.h * Math.abs(sy) }
 }
 
 function gradient(ctx: C2D, angle: number, b: Box, c1: string, c2: string) {
@@ -126,7 +132,7 @@ const paint = (ctx: C2D, p: Paint, b: Box) => (p.color2 ? gradient(ctx, p.angle,
 
 interface Mod { unit: Unit; states: UnitState[] }
 
-function modsOf(l: Layer, t: number, groups: Record<Unit, Box[]>): Mod[] {
+function modsOf(l: Layer, t: number, groups: Record<Unit, Box[]>, markers: number[]): Mod[] {
   const length = l.end - l.start
   const count = (u: Unit) => groups[u].length
   const total = specLength(l.in, l.in ? count(l.in.unit) : 0) + specLength(l.out, l.out ? count(l.out.unit) : 0)
@@ -151,6 +157,10 @@ function modsOf(l: Layer, t: number, groups: Record<Unit, Box[]>): Mod[] {
   }
   const loop = l.loop, lpDef = loop && loopPreset(loop.preset)
   if (loop && lpDef) mods.push(each(loop.unit, (c) => lpDef.fn(t * loop.speed - c.i * loop.stagger, loop.amount, c, (t / length) * loop.speed, loop.color)))
+  if (l.code) {
+    const code = l.code, time = l.start + t, beats = markers.filter((m) => m <= time + 1e-6).length, beat = beats ? time - markers[beats - 1] : 99
+    mods.push(each(code.unit, (c) => codeState(code, { ...c, size: l.type === 'text' ? l.size : c.h, length, time, beat, beats })))
+  }
   return mods
 }
 
@@ -183,6 +193,17 @@ interface Bent { curve: Curve; box: Box }
 const enter = (ctx: C2D, f: Spot, cx: number) => { ctx.translate(f.x, f.y); ctx.rotate(f.a); ctx.translate(-cx, 0) }
 const back = (ctx: C2D, f: Spot, cx: number) => { ctx.translate(cx, 0); ctx.rotate(-f.a); ctx.translate(-f.x, -f.y) }
 
+const slant = (deg: number) => -Math.tan((Math.min(80, Math.max(-80, deg)) * Math.PI) / 180)
+/** Moves, turns, slants and stretches what is drawn next around a point of the box. */
+function place(ctx: C2D, s: UnitState, b: Box) {
+  const x = b.x + b.w / 2 + s.ox, y = b.y + b.h / 2 + s.oy
+  ctx.translate(x + s.dx, y + s.dy)
+  if (s.rot) ctx.rotate((s.rot * Math.PI) / 180)
+  if (s.skew) ctx.transform(1, 0, slant(s.skew), 1, 0, 0)
+  ctx.scale(s.sx, s.sy)
+  ctx.translate(-x, -y)
+}
+
 /** Applies each modifier around the centre of its unit. Returns false when nothing would be visible. */
 function applyMods(ctx: C2D, mods: Mod[], idx: Index, groups: Record<Unit, Box[]>, px: number, blur: number, bent: Bent | null = null) {
   let color: string | null = null, draw = 1, glyph = 0, sharp = blur
@@ -203,11 +224,7 @@ function applyMods(ctx: C2D, mods: Mod[], idx: Index, groups: Record<Unit, Box[]
         ctx.rect(c.x - pad, s.clip ? c.y : c.y - pad, seen < 1 ? pad + c.w * seen : c.w + pad * 2, s.clip ? c.h : c.h + pad * 2)
         ctx.clip()
       }
-      const x = pivot.x + pivot.w / 2, y = pivot.y + pivot.h / 2
-      ctx.translate(x + s.dx, y + s.dy)
-      ctx.rotate((s.rot * Math.PI) / 180)
-      ctx.scale(s.sx, s.sy)
-      ctx.translate(-x, -y)
+      place(ctx, s, pivot)
       back(ctx, spot, cx)
       sharp += s.blur
       color = s.color ?? color
@@ -218,13 +235,7 @@ function applyMods(ctx: C2D, mods: Mod[], idx: Index, groups: Record<Unit, Box[]
     const pad = g.h * 0.5
     if (s.clip) { ctx.beginPath(); ctx.rect(g.x - pad, g.y, g.w + pad * 2, g.h); ctx.clip() }
     if (s.reveal < 1) { ctx.beginPath(); ctx.rect(g.x - pad, g.y - pad, pad * 2 * s.reveal + g.w * s.reveal, g.h + pad * 2); ctx.clip() }
-    if (s.dx || s.dy || s.rot || s.sx !== 1 || s.sy !== 1) {
-      const x = g.x + g.w / 2, y = g.y + g.h / 2
-      ctx.translate(x + s.dx, y + s.dy)
-      if (s.rot) ctx.rotate((s.rot * Math.PI) / 180)
-      ctx.scale(s.sx, s.sy)
-      ctx.translate(-x, -y)
-    }
+    if (s.dx || s.dy || s.rot || s.skew || s.sx !== 1 || s.sy !== 1) place(ctx, s, g)
     sharp += s.blur
     color = s.color ?? color
     draw = Math.min(draw, s.draw)
@@ -240,12 +251,13 @@ function drawLayer(ctx: C2D, l: Layer, time: number, project: Project, screen: n
   const pose = poseOf(project, l, time, view), opacity = propAt(l, 'opacity', t) * (pose?.alpha ?? 0)
   if (!pose || opacity <= 0 || pose.s === 0) return
   // Blur and shadow do not follow the canvas transform, so the camera's enlargement is applied by hand.
-  const px = screen * pose.cam, skew = propAt(l, 'skew', t)
+  const px = screen * pose.cam, skew = propAt(l, 'skew', t), sx = propAt(l, 'sx', t), sy = propAt(l, 'sy', t)
+  if (!sx || !sy) return
   ctx.save()
   ctx.translate(pose.x, pose.y)
   ctx.rotate((pose.r * Math.PI) / 180)
-  if (skew) ctx.transform(1, 0, -Math.tan((Math.min(80, Math.max(-80, skew)) * Math.PI) / 180), 1, 0, 0)
-  ctx.scale(pose.s, pose.s)
+  if (skew) ctx.transform(1, 0, slant(skew), 1, 0, 0)
+  ctx.scale(pose.s * sx, pose.s * sy)
   ctx.globalAlpha = Math.min(1, opacity)
   ctx.globalCompositeOperation = l.blend
   ctx.lineJoin = 'round'
@@ -281,7 +293,7 @@ function drawLayer(ctx: C2D, l: Layer, time: number, project: Project, screen: n
   if (l.type === 'text') {
     const tracking = propAt(l, 'tracking', t)
     const { runs, groups, accents } = layoutText(ctx, l, tracking)
-    const mods = modsOf(l, t, groups)
+    const mods = modsOf(l, t, groups, project.markers)
     const curve = curveAt(l, t), bent = curve && { curve, box: curvedBox({ runs, groups, accents }, curve) }
     const finest = accents || curve ? 'char' : RANK.find((u) => mods.some((m) => m.unit === u)) ?? 'line'
     ctx.font = fontOf(l)
@@ -299,9 +311,9 @@ function drawLayer(ctx: C2D, l: Layer, time: number, project: Project, screen: n
       ctx.restore()
     }
   } else {
-    const box = layerBox(l)
+    const box = contentBox(l, t)
     const groups = { char: [box], word: [box], line: [box], layer: [box] }
-    const s = applyMods(ctx, modsOf(l, t, groups), { char: 0, word: 0, line: 0, layer: 0 }, groups, px, blur)
+    const s = applyMods(ctx, modsOf(l, t, groups, project.markers), { char: 0, word: 0, line: 0, layer: 0 }, groups, px, blur)
     if (s && l.type === 'image') {
       const img = images.get(l.asset)
       if (img) ctx.drawImage(img, box.x, box.y, box.w, box.h)
