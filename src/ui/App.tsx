@@ -9,7 +9,7 @@ import { CAMERA, copy, copyStyle, duplicate, get, load, paste, pasteKey, pasteSt
 import { frameSelection, keyAll } from './CameraPane'
 import { ExportDialog } from './ExportDialog'
 import { HelpDialog } from './HelpDialog'
-import { Icon, type IconName } from './icons'
+import { GitHubMark, Icon, type IconName } from './icons'
 import { Inspector } from './Inspector'
 import { ContextMenu, openMenu } from './ContextMenu'
 import { appMenu, SHAPES } from './menus'
@@ -21,7 +21,8 @@ import { Timeline } from './Timeline'
 const REPO = 'https://github.com/4330cfHelioChrome/kinetype'
 const guide = () => void open(new URL('guide.html', location.href).href, '_blank', 'noopener')
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
-type Item = [string, () => void, string?] | null
+/** Name, command, shortcut, icon. */
+type Item = [string, () => void, string?, IconName?] | null
 
 const newProject = () => { pause(); update(() => emptyProject()); select([]); seek(0); say('New project. Undo brings the old one back.') }
 const pasteAny = () => { if (!pasteKey(now())) paste() }
@@ -32,10 +33,10 @@ const camera = () => select([CAMERA])
 const MENUS: [string, Item[]][] = [
   ['File', [['New', newProject], ['Open', () => void pickProject(), 'Ctrl+O'], ['Save', save, 'Ctrl+S'], null, ['Save workspace', saveWorkspace], ['Open workspace', () => void pickWorkspace()], null, ['Export', () => openDialog('export'), 'Ctrl+E']]],
   ['Edit', [['Undo', undo, 'Ctrl+Z'], ['Redo', redo, 'Ctrl+Shift+Z'], null, ['Copy', copy, 'Ctrl+C'], ['Paste', pasteAny, 'Ctrl+V'], ['Duplicate', duplicate, 'Ctrl+D'], ['Split at playhead', () => splitAt(now()), 'S'], null, ['Copy style', takeStyle, 'Ctrl+Alt+C'], ['Paste style', giveStyle, 'Ctrl+Alt+V'], ['Save style', saveStyle], null, ['Edit code', () => openTab('code')], ['Add code to workspace', () => void keepCode()], null, ['Split into words', () => split('word')], ['Split into lines', () => split('line')], ['Split into letters', () => split('char')], ['Play one after another', () => sequenceSelected(null)], ['Start 0.1 s apart', () => sequenceSelected(0.1)], null, ['Move up', () => reorder(1), 'Ctrl+]'], ['Move down', () => reorder(-1), 'Ctrl+['], ['Delete', removeSelected, 'Del'], null, ['Select all', () => select(project().layers.map((l) => l.id)), 'Ctrl+A']]],
-  ['Add', [['Text', () => addText(), 'T'], ['Counting number', () => addCounter()], ...SHAPES.map(([k, n]): Item => [n, () => addShape(k)]), ['Image', () => void pickImage()], ['Font files', () => void pickFont()]]],
+  ['Add', [['Text', () => addText(), 'T', 'text'], ['Counting number', () => addCounter(), '', 'number'], ...SHAPES.map(([k, n]): Item => [n, () => addShape(k), '', k]), ['Image', () => void pickImage(), '', 'image'], ['Font files', () => void pickFont(), '', 'font']]],
   ['Camera', [['Select the camera', camera, 'C'], ['Show the selection here', frameSelection, 'F'], ['Keyframe the position', keyAll, 'K'], null, ['Camera view', () => setScene(false)], ['Whole scene', () => setScene(true)]]],
   ['Audio', [['Add music', () => void pickAudio()], ['Lyrics', () => openDialog('lyrics')], null, ['Set the beat', () => openBeat(), 'B'], ['Change the beat here', changeBeatHere, 'Shift+B'], ['Beat from the music', beatFromMusic], ['Move selection to the beat', snapToBeat, 'Q'], ['Place selection on beats', cutToMarkers], null, ['Detect beats', beats], ['Set marker', addMarker, 'M'], ['Clear markers', () => update((p) => ({ ...p, markers: [] }))]]],
-  ['Help', [['Quick help', () => openDialog('help'), '?'], ['Guide ↗', guide], ...(desktop ? [['Check for updates', () => void desktop!.update()] satisfies Item] : []), ['Source code ↗', () => void open(REPO, '_blank', 'noopener')]]],
+  ['Help', [['Quick help', () => openDialog('help'), '?'], ['Guide ↗', guide], ...(desktop ? [['Check for updates', () => void desktop!.update()] satisfies Item] : []), ['GitHub repository ↗', () => void open(REPO, '_blank', 'noopener')]]],
 ]
 
 function Tool({ icon, label, title, onClick, disabled, pressed }: { icon: IconName; label?: string; title: string; onClick: () => void; disabled?: boolean; pressed?: boolean }) {
@@ -46,7 +47,7 @@ function Menu({ label, title, items, className = 'mbar', openOn, setOpen }: { la
   return (
     <span className="menuwrap">
       <button type="button" className={className} title={title} aria-label={title} aria-haspopup="menu" aria-expanded={openOn} onClick={() => setOpen(!openOn)} onPointerEnter={(e) => { if (e.pointerType === 'mouse') setOpen(true, true) }}>{label}</button>
-      {openOn && <div className="menu" role="menu">{items.map((it, i) => (it ? <button type="button" role="menuitem" key={i} onClick={() => { setOpen(false); it[1]() }}>{it[0]}{it[2] && <kbd>{it[2]}</kbd>}</button> : <hr key={i} />))}</div>}
+      {openOn && <div className="menu" role="menu">{items.map((it, i) => (it ? <button type="button" role="menuitem" key={i} onClick={() => { setOpen(false); it[1]() }}>{it[3] ? <span className="mico"><Icon name={it[3]} />{it[0]}</span> : it[0]}{it[2] && <kbd>{it[2]}</kbd>}</button> : <hr key={i} />))}</div>}
     </span>
   )
 }
@@ -186,7 +187,7 @@ export function App() {
           <div className="ptabs"><span className="ptab on">Preview</span></div>
           <div className="tools">
             <Tool icon="text" label="Text" title="Add text (T)" onClick={() => addText()} />
-            <Menu label={<><Icon name="shape" /><span className="lbl">Shape</span></>} title="Add a shape" className="" items={SHAPES.map(([k, s]): Item => [s, () => addShape(k)])} openOn={menu === 'shape'} setOpen={opener('shape')} />
+            <Menu label={<><Icon name="shape" /><span className="lbl">Shape</span></>} title="Add a shape" className="" items={SHAPES.map(([k, s]): Item => [s, () => addShape(k), '', k])} openOn={menu === 'shape'} setOpen={opener('shape')} />
             <Tool icon="image" label="Image" title="Add an image" onClick={() => void pickImage()} />
             <Tool icon="music" label="Music" title="Add music" onClick={() => void pickAudio()} />
             <Tool icon="lyrics" label="Lyrics" title="Add timed lyrics" onClick={() => openDialog('lyrics')} />
@@ -211,7 +212,7 @@ export function App() {
         </nav>
       </main>
       <div className="status"><span className={ui.bad ? 'bad' : ''} role="status">{ui.status}</span><span>{n ? `${n} selected · ` : ''}{layers} layer{layers === 1 ? '' : 's'}</span></div>
-      <footer><span>Made by <a href="https://github.com/4330cfHelioChrome" target="_blank" rel="noopener">4330cfHelioChrome</a> · <a href={REPO} target="_blank" rel="noopener">Source code</a></span></footer>
+      <footer><span>Made by <a href="https://github.com/4330cfHelioChrome" target="_blank" rel="noopener">4330cfHelioChrome</a></span><a className="gh" href={REPO} target="_blank" rel="noopener" aria-label="GitHub repository" title="GitHub repository"><GitHubMark /></a></footer>
       <ContextMenu />
       {ui.dialog === 'export' && <ExportDialog onClose={() => openDialog(null)} />}
       {ui.dialog === 'lyrics' && <LyricsDialog onClose={() => openDialog(null)} />}
