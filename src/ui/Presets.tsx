@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { fail, addText, applyCode, applyEffect, applyPreset, noEffects, keepCode, openTab, pickFont, pickWorkspace, removeFont, saveStyle, saveWorkspace, say, setPresetTab, useUi } from '../actions'
+import { fail, addMotion, addText, applyCode, applyEffect, applyPreset, noEffects, keepCode, openTab, pickFont, pickWorkspace, removeFont, saveStyle, saveWorkspace, say, setPresetTab, useUi } from '../actions'
 import { canHave, EFFECTS, makeCopies } from '../engine/effects'
 import { withStyle } from '../engine/layers'
 import { IN_OUT, LOOPS, makeAnim, makeLoop } from '../engine/presets'
@@ -145,12 +145,12 @@ export function PresetsPane() {
           {EFFECT_TILES.map((e) => <button type="button" className="tile" key={e.id} title={e.note} disabled={!!layer && !canHave(e, layer)} aria-pressed={!!layer && e.on(layer)} onClick={() => applyEffect(e)}><Thumb make={e.make} rest={e.rest} w={104} h={56} /><span>{e.name}</span></button>)}
         </div>
       </> : <>
-      <p className="note">{layer ? `Click to apply to ${layer.name}.` : 'Click to add text with this motion.'}</p>
+      <p className="note">{layer ? `Click to apply to ${layer.name}. Shift+click adds it on top.` : 'Click to add text with this motion.'}</p>
       <div className="tiles">
         <button type="button" className="tile none" aria-pressed={!!layer && !active} disabled={!layer} onClick={() => applyPreset(tab, null)}><i>None</i><span>No motion</span></button>
         {tab !== 'loop' && <button type="button" className="tile none" aria-pressed={active === 'custom'} onClick={() => applyPreset(tab, 'custom')}><i>Custom</i><span>Set every value</span></button>}
         {TILES[tab].map((t) => (
-          <button type="button" className="tile" key={tab + t.id} aria-pressed={active === t.id} onClick={() => applyPreset(tab, t.id)} onContextMenu={(e) => openMenu(e, ...presetMenu(tab, t.id, t.name))}>
+          <button type="button" className="tile" key={tab + t.id} aria-pressed={active === t.id} onClick={(e) => (e.shiftKey && layer ? addMotion(tab, t.id) : applyPreset(tab, t.id))} onContextMenu={(e) => openMenu(e, ...presetMenu(tab, t.id, t.name))}>
             <Thumb make={t.make} rest={t.rest} w={104} h={56} /><span>{t.name}</span>
           </button>
         ))}
