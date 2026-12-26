@@ -1,18 +1,23 @@
 import { useSyncExternalStore } from 'react'
 import { audioBuffer } from './media'
+import { stepsIn } from './engine/tempo'
 import { project, subscribe as onStore } from './store'
 
 let time = 0, playing = false, looping = true, speed = 1
 /** Part of the project that repeats while editing. */
 let range: { a: number; b: number } | null = null
-let snap: { time: number; playing: boolean; looping: boolean; speed: number; range: { a: number; b: number } | null } = { time, playing, looping, speed, range }
+let snap: { time: number; playing: boolean; looping: boolean; speed: number; clicking: boolean; range: { a: number; b: number } | null } = { time, playing, looping, speed, clicking: false, range }
 const subs = new Set<() => void>()
-const emit = () => { snap = { time, playing, looping, speed, range }; subs.forEach((f) => f()) }
+const emit = () => { snap = { time, playing, looping, speed, clicking, range }; subs.forEach((f) => f()) }
 
 export const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
 export const usePlayer = <T,>(pick: (s: typeof snap) => T): T => useSyncExternalStore(subscribe, () => pick(snap))
 export const now = () => time
 export const isPlaying = () => playing
+
+/** Metronome: sounds on every step that attracts layers. */
+let clicking = false, clicked = 0
+export function setClicking(v: boolean) { clicking = v; clicked = time; if (v) void audioContext().resume(); emit() }
 
 let ac: AudioContext | null = null
 export const audioContext = () => (ac ??= new AudioContext())
@@ -45,8 +50,28 @@ function stopAudio() {
 function anchor() {
   stopAudio()
   startAudio()
+  clicked = time - 0.001
   clock0 = clock()
   time0 = time
+}
+/** Hands the clicks of the next moment to the sound card, which plays them more exactly than a timer. */
+function click(end: number) {
+  const { tempo, duration } = project()
+  if (!clicking || !tempo) return
+  const ctx = audioContext(), to = Math.min(end - 0.001, time + 0.12 * speed)
+  for (const s of stepsIn(tempo, duration)) {
+    if (s.t <= clicked) continue
+    if (s.t > to) break
+    if (!s.hit) continue
+    const at = ctx.currentTime + Math.max(0, s.t - time) / speed, o = ctx.createOscillator(), g = ctx.createGain()
+    o.frequency.value = s.level === 0 ? 1600 : s.level === 1 ? 1000 : 700
+    g.gain.setValueAtTime(s.level === 2 ? 0.12 : 0.3, at)
+    g.gain.exponentialRampToValueAtTime(0.001, at + 0.05)
+    o.connect(g).connect(ctx.destination)
+    o.start(at)
+    o.stop(at + 0.06)
+  }
+  clicked = Math.max(clicked, to)
 }
 function tick() {
   if (!playing) return
@@ -56,6 +81,7 @@ function tick() {
     if (looping) { time = range?.a ?? 0; anchor() }
     else { time = end; pause(); return }
   }
+  click(end)
   emit()
   raf = requestAnimationFrame(tick)
 }
@@ -77,9 +103,10 @@ export function pause() {
   emit()
 }
 export const toggle = () => (playing ? pause() : void play())
-export function seek(t: number) {
+/** Goes to the frame nearest to t, or with `exact` to t itself, which matters on a beat between two frames. */
+export function seek(t: number, exact = false) {
   const p = project()
-  time = Math.min(p.duration, Math.max(0, Math.round(t * p.fps) / p.fps))
+  time = Math.min(p.duration, Math.max(0, exact ? t : Math.round(t * p.fps) / p.fps))
   if (playing) anchor()
   emit()
 }
