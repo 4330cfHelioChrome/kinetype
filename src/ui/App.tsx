@@ -34,7 +34,7 @@ const MENUS: [string, Item[]][] = [
   ['Add', [['Text', addText, 'T'], ...SHAPES.map(([k, n]): Item => [n, () => addShape(k)]), ['Image', () => void pickImage()], ['Font files', () => void pickFont()]]],
   ['Camera', [['Select the camera', camera, 'C'], ['Show the selection here', frameSelection, 'F'], ['Keyframe the position', keyAll, 'K'], null, ['Camera view', () => setScene(false)], ['Whole scene', () => setScene(true)]]],
   ['Audio', [['Add music', () => void pickAudio()], ['Lyrics', () => openDialog('lyrics')], null, ['Detect beats', beats], ['Set marker', addMarker, 'M'], ['Clear markers', () => update((p) => ({ ...p, markers: [] }))], ['Place selection on markers', cutToMarkers]]],
-  ['Help', [['Quick help', () => openDialog('help'), '?'], ['Guide ↗', guide], ['Source code ↗', () => void open(REPO, '_blank', 'noopener')]]],
+  ['Help', [['Quick help', () => openDialog('help'), '?'], ['Guide ↗', guide], ...(desktop ? [['Check for updates', () => void desktop!.update()] satisfies Item] : []), ['Source code ↗', () => void open(REPO, '_blank', 'noopener')]]],
 ]
 
 function Tool({ icon, label, title, onClick, disabled, pressed }: { icon: IconName; label?: string; title: string; onClick: () => void; disabled?: boolean; pressed?: boolean }) {
