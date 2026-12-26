@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type PointerEvent as PE } from 'react'
 import { focusText, setScene, useUi } from '../actions'
 import { drawOrder, FOCAL, poseOf, sceneBox, viewAt, type View } from '../engine/camera'
 import { propAt, withProp } from '../engine/keyframes'
-import { layerBox, renderFrame } from '../engine/render'
-import type { Camera, CamProp, Layer } from '../engine/types'
+import { curveAt, layerBox, renderFrame } from '../engine/render'
+import type { Camera, CamProp, Layer, TextPath } from '../engine/types'
 import { images, loadAssets, loadFonts, onMedia } from '../media'
 import { isPlaying, now, subscribe as onPlayer, usePlayer } from '../player'
 import { CAMERA, endGesture, get, project, select, subscribe as onStore, update, updateLayers, useStore } from '../store'
@@ -99,7 +99,7 @@ export function Stage() {
   )
 }
 
-type Drag = { mode: 'move' | 'scale' | 'rotate' | 'pan' | 'frame' | 'framezoom'; x: number; y: number; orig: Layer[]; cam: Camera; view: View; cx: number; cy: number; moved: boolean }
+type Drag = { mode: 'move' | 'scale' | 'rotate' | 'pan' | 'frame' | 'framezoom' | 'point'; point?: number; x: number; y: number; orig: Layer[]; cam: Camera; view: View; cx: number; cy: number; moved: boolean }
 
 function Overlay({ zoomed, k, W, H, safe, wide, path }: { zoomed: boolean; k: number; W: number; H: number; safe: boolean; wide: View | null; path: boolean }) {
   const svg = useRef<SVGSVGElement>(null)
@@ -120,11 +120,11 @@ function Overlay({ zoomed, k, W, H, safe, wide, path }: { zoomed: boolean; k: nu
     const lx = (dx * Math.cos(a) - dy * Math.sin(a)) / (q.s || 1), ly = (dx * Math.sin(a) + dy * Math.cos(a)) / (q.s || 1)
     return lx >= box.x - pad && lx <= box.x + box.w + pad && ly >= box.y - pad && ly <= box.y + box.h + pad
   })
-  const begin = (e: PE, mode: Drag['mode'], center?: { x: number; y: number }) => {
+  const begin = (e: PE, mode: Drag['mode'], center?: { x: number; y: number }, point?: number) => {
     e.stopPropagation()
     svg.current!.setPointerCapture(e.pointerId)
     const q = at(e)
-    drag.current = { mode, ...q, orig: project().layers.filter((l) => get().selected.includes(l.id)), cam: project().camera, view: viewNow(), cx: center?.x ?? 0, cy: center?.y ?? 0, moved: false }
+    drag.current = { mode, point, ...q, orig: project().layers.filter((l) => get().selected.includes(l.id)), cam: project().camera, view: viewNow(), cx: center?.x ?? 0, cy: center?.y ?? 0, moved: false }
   }
   const down = (e: PE) => {
     if (e.button) return
@@ -150,6 +150,13 @@ function Overlay({ zoomed, k, W, H, safe, wide, path }: { zoomed: boolean; k: nu
     if (d.mode === 'framezoom') {
       const f = Math.hypot(q.x - d.cx, q.y - d.cy) / Math.max(1, Math.hypot(d.x - d.cx, d.y - d.cy))
       setCam(() => withProp(d.cam, 'zoom', t, Number(Math.min(50, propAt(d.cam, 'zoom', t) / Math.max(0.02, f)).toFixed(4))), 'camdrag')
+      return
+    }
+    if (d.mode === 'point') {
+      const l = d.orig[0], pose = l && poseOf(project(), l, t, d.view)
+      if (!pose || l.type !== 'text' || !l.path) return
+      const a = -pose.r * DEG, points = l.path.points.map((pt, i) => (i !== d.point ? pt : [Math.round(pt[0] + (sx * Math.cos(a) - sy * Math.sin(a)) / pose.s), Math.round(pt[1] + (sx * Math.sin(a) + sy * Math.cos(a)) / pose.s)])) as TextPath['points']
+      updateLayers([l.id], (x) => (x.type === 'text' ? { ...x, path: { ...l.path!, points } } : x), 'stage')
       return
     }
     const from = (id: string) => d.orig.find((l) => l.id === id)!, ids = d.orig.map((l) => l.id)
@@ -206,6 +213,8 @@ function Overlay({ zoomed, k, W, H, safe, wide, path }: { zoomed: boolean; k: nu
         const q = poseOf(p, l, time, view)
         if (!q) return null
         const box = layerBox(l, time - l.start), b = { x: box.x * q.s, y: box.y * q.s, w: box.w * q.s, h: box.h * q.s }, len = l.end - l.start
+        const curve = l.type === 'text' ? curveAt(l, time - l.start) : null, slide = curve ? propAt(l, 'along', time - l.start) : 0
+        const pts = l.type === 'text' && l.path?.kind === 'free' && l.id === selected[0] ? l.path.points.map((c) => [c[0] * q.s, c[1] * q.s]) : null
         const spot = (t: number) => poseOf(p, l, l.start + t, view)
         const keys = [...(l.tracks.x ?? []), ...(l.tracks.y ?? [])]
         return (
@@ -217,11 +226,16 @@ function Overlay({ zoomed, k, W, H, safe, wide, path }: { zoomed: boolean; k: nu
             <g transform={`translate(${q.x} ${q.y}) rotate(${q.r}) skewX(${-propAt(l, 'skew', time - l.start)})`}>
               <rect className="edge" x={b.x} y={b.y} width={Math.max(0, b.w)} height={Math.max(0, b.h)} />
               {!l.locked && <>
+                {curve && <polyline className="trail" points={Array.from({ length: 97 }, (_, i) => curve.at(curve.from - slide + (i / 96) * (curve.to - curve.from))).map((s) => `${s.x * q.s},${s.y * q.s}`).join(' ')} />}
                 <line className="edge" x1={b.x + b.w / 2} x2={b.x + b.w / 2} y1={b.y} y2={b.y - 24 / k} />
                 <circle className="grip" cx={b.x + b.w / 2} cy={b.y - 24 / k} r={h * 0.6} style={{ cursor: 'grab' }} onPointerDown={(e) => begin(e, 'rotate', q)} />
                 {[[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => (
                   <rect key={`${i}${j}`} className="grip" x={b.x + b.w * i - h / 2} y={b.y + b.h * j - h / 2} width={h} height={h} style={{ cursor: i === j ? 'nwse-resize' : 'nesw-resize' }} onPointerDown={(e) => begin(e, 'scale', q)} />
                 ))}
+                {pts && <>
+                  <polyline className="trail" points={`${pts[0]} ${pts[1]}`} /><polyline className="trail" points={`${pts[2]} ${pts[3]}`} />
+                  {pts.map((c, i) => <circle key={i} className="grip pt" cx={c[0]} cy={c[1]} r={h * 0.7} onPointerDown={(e) => begin(e, 'point', undefined, i)} />)}
+                </>}
               </>}
             </g>
           </g>
