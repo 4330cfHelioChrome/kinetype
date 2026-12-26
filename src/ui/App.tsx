@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { addMarker, addShape, saveStyle, seekKey, sequenceSelected, setScene, addText, autosave, beats, cutToMarkers, fail, importFiles, openDialog, openNamed, pickAudio, pickFont, pickImage, pickProject, restore, save, say, useUi } from '../actions'
+import { addMarker, addShape, keepCode, openTab, pickWorkspace, saveStyle, saveWorkspace, setLeft, setPanel, startLibrary, seekKey, sequenceSelected, setScene, addText, autosave, beats, cutToMarkers, fail, importFiles, openDialog, openNamed, pickAudio, pickFont, pickImage, pickProject, restore, save, say, useUi } from '../actions'
 import { desktop } from '../desktop'
 import { emptyProject, TEMPLATES } from '../engine/project'
 import type { ShapeKind } from '../engine/types'
@@ -9,13 +9,16 @@ import { CAMERA, copy, copyStyle, duplicate, get, load, paste, pasteKey, pasteSt
 import { frameSelection, keyAll } from './CameraPane'
 import { ExportDialog } from './ExportDialog'
 import { HelpDialog } from './HelpDialog'
+import { Icon, type IconName } from './icons'
 import { Inspector } from './Inspector'
 import { LyricsDialog } from './LyricsDialog'
-import { PresetsPane, TemplatesPane } from './Presets'
+import { PresetsPane, TemplatesPane, WorkspacePane } from './Presets'
 import { Stage } from './Stage'
 import { Timeline } from './Timeline'
 
 const REPO = 'https://github.com/4330cfHelioChrome/kinetype'
+const guide = () => void open(new URL('guide.html', location.href).href, '_blank', 'noopener')
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 type Item = [string, () => void, string?] | null
 const SHAPES: [ShapeKind, string][] = [['rect', 'Rectangle'], ['ellipse', 'Ellipse'], ['line', 'Line'], ['triangle', 'Triangle'], ['star', 'Star'], ['polygon', 'Polygon']]
 
@@ -26,18 +29,22 @@ const giveStyle = () => { if (!pasteStyle()) say('Copy a style first.', true) }
 const split = (unit: 'char' | 'word' | 'line') => { const n = splitSelected(unit); say(n ? `Split into ${n} layers. Move them, or let the camera fly through them.` : 'Select a text layer first.', !n) }
 const camera = () => select([CAMERA])
 const MENUS: [string, Item[]][] = [
-  ['File', [['New', newProject], ['Open', () => void pickProject(), 'Ctrl+O'], ['Save', save, 'Ctrl+S'], null, ['Export', () => openDialog('export'), 'Ctrl+E']]],
-  ['Edit', [['Undo', undo, 'Ctrl+Z'], ['Redo', redo, 'Ctrl+Shift+Z'], null, ['Copy', copy, 'Ctrl+C'], ['Paste', pasteAny, 'Ctrl+V'], ['Duplicate', duplicate, 'Ctrl+D'], ['Split at playhead', () => splitAt(now()), 'S'], null, ['Copy style', takeStyle, 'Ctrl+Alt+C'], ['Paste style', giveStyle, 'Ctrl+Alt+V'], ['Save style', saveStyle], null, ['Split into words', () => split('word')], ['Split into lines', () => split('line')], ['Split into letters', () => split('char')], ['Play one after another', () => sequenceSelected(null)], ['Start 0.1 s apart', () => sequenceSelected(0.1)], null, ['Delete', removeSelected, 'Del'], null, ['Select all', () => select(project().layers.map((l) => l.id)), 'Ctrl+A']]],
-  ['Add', [['Text', addText, 'T'], ...SHAPES.map(([k, n]): Item => [n, () => addShape(k)]), ['Image', () => void pickImage()], ['Font file', () => void pickFont()]]],
+  ['File', [['New', newProject], ['Open', () => void pickProject(), 'Ctrl+O'], ['Save', save, 'Ctrl+S'], null, ['Save workspace', saveWorkspace], ['Open workspace', () => void pickWorkspace()], null, ['Export', () => openDialog('export'), 'Ctrl+E']]],
+  ['Edit', [['Undo', undo, 'Ctrl+Z'], ['Redo', redo, 'Ctrl+Shift+Z'], null, ['Copy', copy, 'Ctrl+C'], ['Paste', pasteAny, 'Ctrl+V'], ['Duplicate', duplicate, 'Ctrl+D'], ['Split at playhead', () => splitAt(now()), 'S'], null, ['Copy style', takeStyle, 'Ctrl+Alt+C'], ['Paste style', giveStyle, 'Ctrl+Alt+V'], ['Save style', saveStyle], null, ['Edit code', () => openTab('code')], ['Add code to workspace', () => void keepCode()], null, ['Split into words', () => split('word')], ['Split into lines', () => split('line')], ['Split into letters', () => split('char')], ['Play one after another', () => sequenceSelected(null)], ['Start 0.1 s apart', () => sequenceSelected(0.1)], null, ['Move up', () => reorder(1), 'Ctrl+]'], ['Move down', () => reorder(-1), 'Ctrl+['], ['Delete', removeSelected, 'Del'], null, ['Select all', () => select(project().layers.map((l) => l.id)), 'Ctrl+A']]],
+  ['Add', [['Text', addText, 'T'], ...SHAPES.map(([k, n]): Item => [n, () => addShape(k)]), ['Image', () => void pickImage()], ['Font files', () => void pickFont()]]],
   ['Camera', [['Select the camera', camera, 'C'], ['Show the selection here', frameSelection, 'F'], ['Keyframe the position', keyAll, 'K'], null, ['Camera view', () => setScene(false)], ['Whole scene', () => setScene(true)]]],
   ['Audio', [['Add music', () => void pickAudio()], ['Lyrics', () => openDialog('lyrics')], null, ['Detect beats', beats], ['Set marker', addMarker, 'M'], ['Clear markers', () => update((p) => ({ ...p, markers: [] }))], ['Place selection on markers', cutToMarkers]]],
-  ['Help', [['Quick help', () => openDialog('help'), '?'], ['Source code ↗', () => void open(REPO, '_blank', 'noopener')]]],
+  ['Help', [['Quick help', () => openDialog('help'), '?'], ['Guide ↗', guide], ['Source code ↗', () => void open(REPO, '_blank', 'noopener')]]],
 ]
 
-function Menu({ label, items, className = 'mbar', openOn, setOpen }: { label: ReactNode; items: Item[]; className?: string; openOn: boolean; setOpen: (v: boolean, hover?: boolean) => void }) {
+function Tool({ icon, label, title, onClick, disabled, pressed }: { icon: IconName; label?: string; title: string; onClick: () => void; disabled?: boolean; pressed?: boolean }) {
+  return <button type="button" title={title} aria-label={title.replace(/ \(.*/, '')} aria-pressed={pressed} disabled={disabled} onClick={onClick}><Icon name={icon} />{label && <span className="lbl">{label}</span>}</button>
+}
+
+function Menu({ label, title, items, className = 'mbar', openOn, setOpen }: { label: ReactNode; title?: string; items: Item[]; className?: string; openOn: boolean; setOpen: (v: boolean, hover?: boolean) => void }) {
   return (
     <span className="menuwrap">
-      <button type="button" className={className} aria-haspopup="menu" aria-expanded={openOn} onClick={() => setOpen(!openOn)} onPointerEnter={() => setOpen(true, true)}>{label}</button>
+      <button type="button" className={className} title={title} aria-label={title} aria-haspopup="menu" aria-expanded={openOn} onClick={() => setOpen(!openOn)} onPointerEnter={(e) => { if (e.pointerType === 'mouse') setOpen(true, true) }}>{label}</button>
       {openOn && <div className="menu" role="menu">{items.map((it, i) => (it ? <button type="button" role="menuitem" key={i} onClick={() => { setOpen(false); it[1]() }}>{it[0]}{it[2] && <kbd>{it[2]}</kbd>}</button> : <hr key={i} />))}</div>}
     </span>
   )
@@ -109,6 +116,7 @@ function useShortcuts() {
 function useSession() {
   useEffect(() => {
     let timer = 0, warned = false, off = () => {}
+    void startLibrary().catch(fail)
     void (async () => {
       const back = await restore()
       if (back) say('Your last project is back.')
@@ -130,15 +138,14 @@ function Splitter({ dir, onDrag }: { dir: 'x' | 'y'; onDrag: (d: number) => void
     onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); last.current = dir === 'x' ? e.clientX : e.clientY }}
     onPointerMove={(e) => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) return; const v = dir === 'x' ? e.clientX : e.clientY; onDrag(v - last.current); last.current = v }} />
 }
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 
 export function App() {
   const ui = useUi()
   const [menu, setMenu] = useState<string | null>(null)
-  const [left, setLeft] = useState<'presets' | 'templates'>('presets')
-  const [dim, setDim] = useState({ l: 262, r: 310, b: 250 })
+  const left = ui.left
+  const [dim, setDim] = useState(() => ({ l: clamp(innerWidth * 0.18, 216, 300), r: clamp(innerWidth * 0.22, 256, 360), b: clamp(innerHeight * 0.28, 170, 340) }))
   const name = useStore((s) => s.project.name), n = useStore((s) => s.selected.filter((i) => i !== CAMERA).length), camOn = useStore((s) => s.selected[0] === CAMERA), layers = useStore((s) => s.project.layers.length)
-  const canUndo = useStore((s) => s.past.length > 0), canRedo = useStore((s) => s.future.length > 0)
+  const keyed = useStore((s) => !!s.key), canUndo = useStore((s) => s.past.length > 0), canRedo = useStore((s) => s.future.length > 0)
   useShortcuts()
   useSession()
   useEffect(() => { document.title = `${name} · Kinetype` }, [name])
@@ -160,40 +167,43 @@ export function App() {
         <span className="grow" />
         {!desktop && <a className="installbtn" href={`${REPO}/releases/latest`} target="_blank" rel="noopener" title="Desktop program: 4K, ProRes, motion blur, system fonts, batch export">↓ Install the program</a>}
       </header>
-      <main className="studio" style={{ '--l': `${dim.l}px`, '--r': `${dim.r}px`, '--b': `${dim.b}px` } as CSSProperties}>
+      <main className="studio" data-panel={ui.panel} style={{ '--l': `${dim.l}px`, '--r': `${dim.r}px`, '--b': `${dim.b}px` } as CSSProperties}>
         <section className="pane left" aria-label="Library">
           <div className="ptabs" role="tablist">
             <button type="button" role="tab" className="ptab" aria-selected={left === 'presets'} onClick={() => setLeft('presets')}>Presets</button>
+            <button type="button" role="tab" className="ptab" aria-selected={left === 'workspace'} onClick={() => setLeft('workspace')}>Workspace</button>
             <button type="button" role="tab" className="ptab" aria-selected={left === 'templates'} onClick={() => setLeft('templates')}>Templates</button>
           </div>
-          {left === 'presets' ? <PresetsPane /> : <TemplatesPane />}
+          {left === 'presets' ? <PresetsPane /> : left === 'workspace' ? <WorkspacePane /> : <TemplatesPane />}
         </section>
         <Splitter dir="x" onDrag={(d) => setDim((v) => ({ ...v, l: clamp(v.l + d, 150, 520) }))} />
         <section className="pane centre" aria-label="Preview">
           <div className="ptabs"><span className="ptab on">Preview</span></div>
           <div className="tools">
-            <button type="button" onClick={addText} title="Add text (T)">+ Text</button>
-            <Menu label="+ Shape ▾" className="" items={SHAPES.map(([k, s]): Item => [s, () => addShape(k)])} openOn={menu === 'shape'} setOpen={opener('shape')} />
-            <button type="button" onClick={() => void pickImage()}>+ Image</button>
-            <button type="button" onClick={() => void pickAudio()}>+ Music</button>
-            <button type="button" onClick={() => openDialog('lyrics')}>Lyrics</button>
-            <button type="button" aria-pressed={camOn} title="Camera (C)" onClick={() => select(camOn ? [] : [CAMERA])}>Camera</button>
+            <Tool icon="text" label="Text" title="Add text (T)" onClick={addText} />
+            <Menu label={<><Icon name="shape" /><span className="lbl">Shape</span></>} title="Add a shape" className="" items={SHAPES.map(([k, s]): Item => [s, () => addShape(k)])} openOn={menu === 'shape'} setOpen={opener('shape')} />
+            <Tool icon="image" label="Image" title="Add an image" onClick={() => void pickImage()} />
+            <Tool icon="music" label="Music" title="Add music" onClick={() => void pickAudio()} />
+            <Tool icon="lyrics" label="Lyrics" title="Add timed lyrics" onClick={() => openDialog('lyrics')} />
+            <Tool icon="camera" label="Camera" title="Camera (C)" pressed={camOn} onClick={() => select(camOn ? [] : [CAMERA])} />
             <span className="gap" />
-            <button type="button" disabled={!canUndo} onClick={undo}>Undo</button>
-            <button type="button" disabled={!canRedo} onClick={redo}>Redo</button>
-            <button type="button" disabled={!n} onClick={duplicate}>Duplicate</button>
-            <button type="button" disabled={!n} onClick={() => splitAt(now())} title="Split at the playhead (S)">Split</button>
-            <button type="button" disabled={!n && !get().key} onClick={removeSelected}>Delete</button>
+            <Tool icon="undo" title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={undo} />
+            <Tool icon="redo" title="Redo (Ctrl+Shift+Z)" disabled={!canRedo} onClick={redo} />
+            <Tool icon="copy" title="Duplicate (Ctrl+D)" disabled={!n} onClick={duplicate} />
+            <Tool icon="split" title="Split at the playhead (S)" disabled={!n} onClick={() => splitAt(now())} />
+            <Tool icon="trash" title="Delete (Del)" disabled={!n && !keyed} onClick={removeSelected} />
           </div>
           <Stage />
         </section>
         <Splitter dir="x" onDrag={(d) => setDim((v) => ({ ...v, r: clamp(v.r - d, 230, 560) }))} />
         <section className="pane right" aria-label="Properties">
-          <div className="ptabs"><span className="ptab on">Properties</span></div>
           <Inspector />
         </section>
         <Splitter dir="y" onDrag={(d) => setDim((v) => ({ ...v, b: clamp(v.b - d, 110, 620) }))} />
         <Timeline />
+        <nav className="panelbar" aria-label="Panels">
+          {([['lib', 'library', 'Library'], ['props', 'sliders', 'Properties'], ['time', 'time', 'Timeline']] as const).map(([id, icon, name]) => <button type="button" key={id} aria-pressed={ui.panel === id} onClick={() => setPanel(id)}><Icon name={icon} />{name}</button>)}
+        </nav>
       </main>
       <div className="status"><span className={ui.bad ? 'bad' : ''} role="status">{ui.status}</span><span>{n ? `${n} selected · ` : ''}{layers} layer{layers === 1 ? '' : 's'}</span></div>
       <footer><span>Made by <a href="https://github.com/4330cfHelioChrome" target="_blank" rel="noopener">4330cfHelioChrome</a> · <a href={REPO} target="_blank" rel="noopener">Source code</a></span></footer>
