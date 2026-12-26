@@ -2,14 +2,15 @@ import { Dialog } from './fields'
 
 const KEYS: [string, string][] = [
   ['Space', 'Play or pause'], ['← →', 'One frame back or forward (Shift: 10)'], ['Home / End', 'Start or end'], ['T', 'Add text'], ['S', 'Split the selected layers at the playhead'], ['M', 'Set or remove a marker'], ['C', 'Select the camera'], ['F', 'Camera: show the selection at the playhead'], ['K', 'Camera: keyframe the position'], ['J / L', 'Previous / next keyframe'], ['I / O', 'Start / end of the part to repeat'], ['Alt+arrows', 'Nudge by 1 px (Shift: 10)'], ['Ctrl+Alt+C / V', 'Copy / paste style'],
-  ['Ctrl+Z / Ctrl+Shift+Z', 'Undo / redo'], ['Ctrl+C / V / D', 'Copy / paste / duplicate (also a selected keyframe)'], ['Delete', 'Delete the layer or keyframe'], ['Ctrl+] / Ctrl+[', 'Move the layer up or down'], ['Ctrl+S / O / E', 'Save / open / export'], ['Ctrl+wheel', 'Zoom the timeline or the preview'],
+  ['Ctrl+Z / Ctrl+Shift+Z', 'Undo / redo'], ['Ctrl+C / V / D', 'Copy / paste / duplicate (also selected keyframes)'], ['Delete', 'Delete the layer or keyframes'], ['Ctrl+click', 'Select several keyframes'], ['Ctrl+] / Ctrl+[', 'Move the layer up or down'], ['Ctrl+S / O / E', 'Save / open / export'], ['Ctrl+wheel', 'Zoom the timeline or the preview'],
 ]
 export const HelpDialog = ({ onClose }: { onClose: () => void }) => (
   <Dialog title="Quick help" onClose={onClose}>
     <div className="dbody help">
       <p><a href="./guide.html" target="_blank" rel="noopener">Open the full guide ↗</a></p>
       <section><h4>Fast</h4><p>Pick a template or click a preset, change the text on the right, press Export.</p></section>
-      <section><h4>By hand</h4><p>Move the playhead and press ◆ next to a property to set a keyframe. Move the playhead again and change the value: the next keyframe is made for you. Click a keyframe in the timeline to edit its curve.</p></section>
+      <section><h4>By hand</h4><p>Move the playhead and press ◆ next to a property to set a keyframe. Move the playhead again and change the value: the next keyframe is made for you. Click a keyframe in the timeline to edit its curve. Drag a frame around several to move, stretch or reverse them together.</p></section>
+      <section><h4>Effects, numbers, masks</h4><p>Presets &gt; Effects has depth, color split, copies, markers and more. Add &gt; Counting number counts up or down. "Show only inside" under Shadow, blend and mask puts a layer into the letters of another. Patterns and film grain are in the project settings: click an empty place in the timeline.</p></section>
       <section><h4>Curved text</h4><p>Select a text and choose Arc, Circle, Wave or Free curve under Curve. Keyframe Bend or Along the curve with ◆ to animate it. Close the circle sets the radius so that the text goes around once.</p></section>
       <section><h4>Squash, stretch and code</h4><p>Drag the side handles of a layer to stretch it, and keyframe Stretch X and Y. For more, click a motion under Presets &gt; Code and change its sliders, or its text in the Code tab. Add to workspace keeps it for every project.</p></section>
       <section><h4>Camera</h4><p>Press C, then drag the preview to pan and turn the wheel to zoom; ◆ keyframes it. F moves the camera to the selected layer. "Fly through layers" builds a whole flight at once: write a sentence, use Edit &gt; Split into words, then build. Whole scene shows everything from outside. Layers with a larger Depth lie farther away and move less.</p></section>
