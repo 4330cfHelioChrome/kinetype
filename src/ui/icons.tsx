@@ -12,6 +12,10 @@ const ICONS = {
   left: ['s', 'M4 6h16M4 12h10M4 18h13'], center: ['s', 'M4 6h16M7 12h10M5.500 18h13'], right: ['s', 'M4 6h16M10 12h10M7 18h13'],
   aleft: ['s', 'M4 3v18M8 7h12v3H8zM8 14h7v3H8z'], acenterX: ['s', 'M12 3v18M6 7h12v3H6zM8 14h8v3H8z'], aright: ['s', 'M20 3v18M4 7h12v3H4zM9 14h7v3H9z'],
   atop: ['s', 'M3 4h18M7 8v12h3V8zM14 8v7h3V8z'], acenterY: ['s', 'M3 12h18M7 6v12h3V6zM14 8v8h3V8z'], abottom: ['s', 'M3 20h18M7 4v12h3V4zM14 9v7h3V9z'],
+  number: ['s', 'M9 4 7 20M17 4l-2 16M4 9h16M4 15h16'], font: ['s', 'M3 19 9 5l6 14M5 14.500h8M21 19v-7M21 15.500a2.500 3 0 1 1-5 0 2.500 3 0 0 1 5 0z'],
+  rect: ['s', 'M4 6h16v12H4z'], ellipse: ['s', 'M20.500 12a8.500 8.500 0 1 1-17 0 8.500 8.500 0 0 1 17 0z'], line: ['s', 'M4 19 20 5'], arrow: ['s', 'M3 12h17M14 6l6 6-6 6'],
+  bubble: ['s', 'M4 5h16v11h-9l-4 4v-4H4z'], heart: ['s', 'M12 20 4.500 12.500a4.700 4.700 0 0 1 7.500-5.600 4.700 4.700 0 0 1 7.500 5.600z'], cross: ['s', 'M9 4h6v5h5v6h-5v5H9v-5H4V9h5z'],
+  triangle: ['s', 'M12 4.500 21 19.500H3z'], star: ['s', 'M12 3.500l2.600 5.600 6.100.700-4.500 4.200 1.200 6L12 17l-5.400 3 1.200-6-4.500-4.200 6.100-.700z'], polygon: ['s', 'M7.500 4h9l4.500 8-4.500 8h-9L3 12z'],
   beat: ['s', 'M9 3h6l3.5 18h-13zM12 15l7-9M7 15h10'],
   magnet: ['s', 'M6 3v9a6 6 0 0 0 12 0V3h-4v9a2 2 0 0 1-4 0V3zM6 7h4M14 7h4'],
   multi: ['s', 'M4 4h10v10H4zM10 18v2h10V10h-2'], upload: ['s', 'M12 16V4M7 9l5-5 5 5M4 16v4h16v-4'], download: ['s', 'M12 4v12M7 11l5 5 5-5M4 16v4h16v-4'], library: ['s', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'], sliders: ['s', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4'], time: ['s', 'M3 6h12M8 12h13M5 18h9'],
@@ -21,3 +25,5 @@ export const Icon = ({ name }: { name: IconName }) => {
   const [kind, d] = ICONS[name]
   return <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d={d} {...(kind === 'f' ? { fill: 'currentColor' } : { fill: 'none', stroke: 'currentColor', strokeWidth: 2 })} /></svg>
 }
+/** The GitHub mark. */
+export const GitHubMark = () => <svg viewBox="0 0 16 16" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" /></svg>
