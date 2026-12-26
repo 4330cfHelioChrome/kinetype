@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { addCounter, addMarker, beatFromMusic, changeBeatHere, openBeat, seekBeat, snapToBeat, addShape, keepCode, openTab, pickWorkspace, saveStyle, saveWorkspace, setLeft, setPanel, startLibrary, seekKey, sequenceSelected, setScene, addText, autosave, beats, cutToMarkers, fail, importFiles, openDialog, openNamed, pickAudio, pickFont, pickImage, pickProject, restore, save, say, useUi } from '../actions'
+import { addCounter, addMarker, beatFromMusic, changeBeatHere, openBeat, seekBeat, snapToBeat, addShape, keepCode, openTab, pickWorkspace, saveStyle, saveWorkspace, setLeft, setPanel, startLibrary, seekKey, sequenceSelected, setScene, addText, beats, cutToMarkers, fail, importFiles, openDialog, pickAudio, pickFont, pickImage, pickProject, say, useUi } from '../actions'
 import { desktop } from '../desktop'
 import { emptyProject, TEMPLATES } from '../engine/project'
 import type { ShapeKind } from '../engine/types'
@@ -9,6 +9,8 @@ import { CAMERA, copy, copyStyle, duplicate, get, load, paste, pasteKey, pasteSt
 import { frameSelection, keyAll } from './CameraPane'
 import { ExportDialog } from './ExportDialog'
 import { HelpDialog } from './HelpDialog'
+import { autosave, openGiven, replaceProject, restore, save, saveAs, startWith, useDirty } from '../files'
+import { LibraryDialog } from './LibraryDialog'
 import { GitHubMark, Icon, type IconName } from './icons'
 import { Inspector } from './Inspector'
 import { ContextMenu, openMenu } from './ContextMenu'
@@ -24,14 +26,14 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 /** Name, command, shortcut, icon. */
 type Item = [string, () => void, string?, IconName?] | null
 
-const newProject = () => { pause(); update(() => emptyProject()); select([]); seek(0); say('New project. Undo brings the old one back.') }
+const newProject = () => void replaceProject(() => emptyProject(), 0, desktop ? 'New project. Save puts it into the library.' : 'New project. Undo brings the old one back.').catch(fail)
 const pasteAny = () => { if (!pasteKey(now())) paste() }
 const takeStyle = () => say(copyStyle() ? 'Style copied. Select other layers and paste it.' : 'Select a layer first.')
 const giveStyle = () => { if (!pasteStyle()) say('Copy a style first.', true) }
 const split = (unit: 'char' | 'word' | 'line') => { const n = splitSelected(unit); say(n ? `Split into ${n} layers. Move them, or let the camera fly through them.` : 'Select a text layer first.', !n) }
 const camera = () => select([CAMERA])
 const MENUS: [string, Item[]][] = [
-  ['File', [['New', newProject], ['Open', () => void pickProject(), 'Ctrl+O'], ['Save', save, 'Ctrl+S'], null, ['Save workspace', saveWorkspace], ['Open workspace', () => void pickWorkspace()], null, ['Export', () => openDialog('export'), 'Ctrl+E']]],
+  ['File', [['New', newProject], ['Open', () => void pickProject(), 'Ctrl+O'], ['Save', () => void save(), 'Ctrl+S'], ...(desktop ? [['Save as', () => void saveAs(), 'Ctrl+Shift+S'], ['Library', () => openDialog('library'), 'Ctrl+L']] satisfies Item[] : []), null, ['Save workspace', saveWorkspace], ['Open workspace', () => void pickWorkspace()], null, ['Export', () => openDialog('export'), 'Ctrl+E']]],
   ['Edit', [['Undo', undo, 'Ctrl+Z'], ['Redo', redo, 'Ctrl+Shift+Z'], null, ['Copy', copy, 'Ctrl+C'], ['Paste', pasteAny, 'Ctrl+V'], ['Duplicate', duplicate, 'Ctrl+D'], ['Split at playhead', () => splitAt(now()), 'S'], null, ['Copy style', takeStyle, 'Ctrl+Alt+C'], ['Paste style', giveStyle, 'Ctrl+Alt+V'], ['Save style', saveStyle], null, ['Edit code', () => openTab('code')], ['Add code to workspace', () => void keepCode()], null, ['Split into words', () => split('word')], ['Split into lines', () => split('line')], ['Split into letters', () => split('char')], ['Play one after another', () => sequenceSelected(null)], ['Start 0.1 s apart', () => sequenceSelected(0.1)], null, ['Move up', () => reorder(1), 'Ctrl+]'], ['Move down', () => reorder(-1), 'Ctrl+['], ['Delete', removeSelected, 'Del'], null, ['Select all', () => select(project().layers.map((l) => l.id)), 'Ctrl+A']]],
   ['Add', [['Text', () => addText(), 'T', 'text'], ['Counting number', () => addCounter(), '', 'number'], ...SHAPES.map(([k, n]): Item => [n, () => addShape(k), '', k]), ['Image', () => void pickImage(), '', 'image'], ['Font files', () => void pickFont(), '', 'font']]],
   ['Camera', [['Select the camera', camera, 'C'], ['Show the selection here', frameSelection, 'F'], ['Keyframe the position', keyAll, 'K'], null, ['Camera view', () => setScene(false)], ['Whole scene', () => setScene(true)]]],
@@ -65,7 +67,8 @@ function useShortcuts() {
       const el = e.target as HTMLElement, typing = el.matches('input:not([type=checkbox]):not([type=range]), textarea, select')
       const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase()
       const hit = (fn: () => void) => { e.preventDefault(); fn() }
-      if (mod && k === 's') return hit(save)
+      if (mod && k === 's') return hit(() => void (desktop && e.shiftKey ? saveAs() : save()))
+      if (mod && k === 'l' && desktop) return hit(() => openDialog('library'))
       if (mod && k === 'o') return hit(() => void pickProject())
       if (mod && k === 'e') return hit(() => openDialog('export'))
       if (typing) return
@@ -126,12 +129,12 @@ function useSession() {
     void (async () => {
       const back = await restore()
       if (back) say('Your last project is back.')
-      else { load(TEMPLATES[1].make()); seek(TEMPLATES[1].peek) }
+      else { startWith(TEMPLATES[1].make()); seek(TEMPLATES[1].peek) }
       off = subscribe(() => {
         clearTimeout(timer)
         timer = window.setTimeout(() => autosave().catch(() => { if (!warned) { warned = true; say('This browser cannot keep the project. Save it as a file before you leave.', true) } }), 800)
       })
-      desktop?.onOpenFile(openNamed)
+      desktop?.onOpenFile(openGiven)
     })().catch(fail)
     return () => { clearTimeout(timer); off() }
   }, [])
@@ -154,7 +157,8 @@ export function App() {
   const keyed = useStore((s) => !!s.key), canUndo = useStore((s) => s.past.length > 0), canRedo = useStore((s) => s.future.length > 0)
   useShortcuts()
   useSession()
-  useEffect(() => { document.title = `${name} · Kinetype` }, [name])
+  const dirty = useDirty()
+  useEffect(() => { document.title = `${dirty ? '● ' : ''}${name} · Kinetype` }, [name, dirty])
   useEffect(() => {
     if (!menu) return
     const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as Element).closest('.menuwrap')) setMenu(null) }
@@ -169,7 +173,8 @@ export function App() {
         <h1><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 6v20M25 6 9 16l16 10" fill="none" stroke="currentColor" strokeWidth="2.6" /><g fill="var(--bg)" stroke="currentColor" strokeWidth="1.6"><rect x="5" y="4" width="4" height="4" /><rect x="5" y="24" width="4" height="4" /><rect x="23" y="4" width="4" height="4" /><rect x="23" y="24" width="4" height="4" /></g></svg>Kinetype</h1>
         <nav className="menubar" aria-label="Menus">{MENUS.map(([label, items]) => <Menu key={label} label={label} items={items} openOn={menu === label} setOpen={opener(label)} />)}</nav>
         <button type="button" className="dbtn" onClick={() => openDialog('export')}>Export</button>
-        <button type="button" className="dbtn" onClick={save}>Save</button>
+        <button type="button" className="dbtn" title={dirty ? 'There are changes that are not in the file yet (Ctrl+S)' : 'Ctrl+S'} onClick={() => void save()}>Save{dirty && <i className="unsaved" />}</button>
+        {desktop && <button type="button" className="dbtn ghost" title="Your projects on this computer (Ctrl+L)" onClick={() => openDialog('library')}>Library</button>}
         <span className="grow" />
         {!desktop && <a className="installbtn" href="./download.html" target="_blank" rel="noopener" title="Desktop program: 4K, ProRes, motion blur, system fonts, batch export">↓ Install the program</a>}
       </header>
@@ -214,6 +219,7 @@ export function App() {
       <div className="status"><span className={ui.bad ? 'bad' : ''} role="status">{ui.status}</span><span>{n ? `${n} selected · ` : ''}{layers} layer{layers === 1 ? '' : 's'}</span></div>
       <footer><span>Made by <a href="https://github.com/4330cfHelioChrome" target="_blank" rel="noopener">4330cfHelioChrome</a></span><a className="gh" href={REPO} target="_blank" rel="noopener" aria-label="GitHub repository" title="GitHub repository"><GitHubMark /></a></footer>
       <ContextMenu />
+      {ui.dialog === 'library' && <LibraryDialog onClose={() => openDialog(null)} />}
       {ui.dialog === 'export' && <ExportDialog onClose={() => openDialog(null)} />}
       {ui.dialog === 'lyrics' && <LyricsDialog onClose={() => openDialog(null)} />}
       {ui.dialog === 'help' && <HelpDialog onClose={() => openDialog(null)} />}
