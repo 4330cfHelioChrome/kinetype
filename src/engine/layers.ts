@@ -15,7 +15,7 @@ export function splitText(l: TextLayer, unit: Exclude<Unit, 'layer'>): TextLayer
     // A line keeps its accents by taking the original text with its asterisks.
     const text = unit === 'line' ? l.text.split('\n')[r.idx.line] : r.accent ? `*${r.text}*` : r.text
     return makeText(text, {
-      ...structuredClone(l), id: uid(), row: uid(), name: r.text, text, align: unit === 'line' && curve ? l.align : 'center', tracks: {},
+      ...structuredClone(l), id: uid(), row: uid(), name: r.text, text, counter: unit === 'line' ? l.counter : null, align: unit === 'line' && curve ? l.align : 'center', tracks: {},
       path: unit !== 'line' || !l.path ? null : ring ? { ...l.path, radius: l.path.radius + (l.path.inside ? mid : -mid) } : l.path,
       props: { ...l.props, x: Math.round(l.props.x + x * Math.cos(a) - y * Math.sin(a)), y: Math.round(l.props.y + x * Math.sin(a) + y * Math.cos(a)), rotation: l.props.rotation + (bent ? Math.round((bent.a * 1800) / Math.PI) / 10 : 0) },
     })
@@ -51,10 +51,11 @@ export function sequence(layers: Layer[], gap: number | null): Map<string, { sta
   return out
 }
 
-const TEXT = ['font', 'size', 'weight', 'italic', 'lineHeight', 'accent'] as const, INK = ['fill', 'stroke', 'strokeWidth'] as const, MOTION = ['in', 'loop', 'out', 'code', 'blend', 'shadow'] as const
+const TEXT = ['font', 'size', 'weight', 'italic', 'lineHeight', 'accent', 'mark', 'letters'] as const, INK = ['fill', 'stroke', 'strokeWidth'] as const, LINE = ['dash', 'gap', 'march', 'round'] as const
+const MOTION = ['in', 'loop', 'out', 'code', 'blend', 'shadow', 'depth', 'split', 'copies', 'choppy', 'tint'] as const
 export type Style = Partial<Omit<TextLayer, 'id' | 'type' | 'props' | 'tracks' | 'text'>>
 export function styleOf(l: Layer): Style {
-  const keys = [...(l.type === 'text' ? TEXT : []), ...(l.type === 'image' ? [] : INK), ...MOTION]
+  const keys = [...(l.type === 'text' ? TEXT : []), ...(l.type === 'image' ? [] : INK), ...(l.type === 'shape' ? LINE : []), ...MOTION]
   return structuredClone(Object.fromEntries(keys.map((k) => [k, l[k as keyof Layer]])))
 }
 /** Applies only what the layer can have: a shape takes the colors and motion of a text style. */
