@@ -1,12 +1,14 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { applyPreset, say, setPresetTab, useUi } from '../actions'
+import { applyPreset, addText, saveStyle, say, setPresetTab, useUi } from '../actions'
+import { withStyle } from '../engine/layers'
 import { IN_OUT, LOOPS, makeAnim, makeLoop } from '../engine/presets'
 import { emptyProject, makeText, TEMPLATES } from '../engine/project'
 import { renderFrame } from '../engine/render'
 import type { Project } from '../engine/types'
 import { images, loadFonts, mediaVersion, onMedia } from '../media'
 import { pause, seek } from '../player'
-import { select, update, useStore } from '../store'
+import { library, saveLibrary, useLibrary, type SavedStyle } from '../library'
+import { get, pasteStyle, project, select, update, useStore } from '../store'
 import { Seg } from './fields'
 
 /** A small live picture drawn by the real engine. It rests on a telling frame and plays while pointed at. */
@@ -47,22 +49,51 @@ const TILES = {
   loop: LOOPS.map((p) => ({ id: p.id, name: p.name, make: loopTile(p.id), rest: p.id === 'blink' ? 0.1 : 1.4 })),
 }
 
+const styleTile = (s: SavedStyle) => () => {
+  const l = withStyle(makeText('Type', { end: 2 }), s.style)
+  return emptyProject({ ...TILE, duration: 2, layers: [{ ...l, size: 84, strokeWidth: Math.min(l.strokeWidth, 4), shadow: null }] })
+}
+const styleTiles = new Map<string, () => Project>()
+const tileOf = (s: SavedStyle) => { let f = styleTiles.get(s.id); if (!f) styleTiles.set(s.id, f = styleTile(s)); return f }
+
+/** Styles the user saved: look and motion together. */
+function Mine() {
+  const styles = useLibrary().styles, any = useStore((s) => s.project.layers.some((l) => s.selected.includes(l.id)))
+  return (
+    <>
+      <p className="note">{styles.length ? 'Look and motion together. Click to apply.' : 'Style a layer the way you like, then save it here. It will be available in every project.'}</p>
+      <div className="row"><button type="button" disabled={!any} onClick={saveStyle}>Save style of the selection</button></div>
+      <div className="tiles">
+        {styles.map((s) => (
+          <div className="mine" key={s.id}>
+            <button type="button" className="tile" onClick={() => { if (!project().layers.some((l) => get().selected.includes(l.id))) addText(); pasteStyle(s.style) }}><Thumb make={tileOf(s)} rest={1} w={104} h={56} /><span>{s.name}</span></button>
+            <button type="button" className="del" aria-label={`Delete style ${s.name}`} title="Delete" onClick={() => saveLibrary({ styles: library().styles.filter((x) => x.id !== s.id) })}>✕</button>
+          </div>
+        ))}
+      </div>
+    </>
+  )
+}
+
 export function PresetsPane() {
   const tab = useUi().presetTab
   const layer = useStore((s) => s.project.layers.find((l) => l.id === s.selected[0]))
-  const active = layer?.[tab]?.preset
+  const active = tab === 'mine' ? undefined : layer?.[tab]?.preset
   return (
     <div className="pbody">
-      <Seg label="Preset type" value={tab} onChange={setPresetTab} options={[['in', 'In'], ['loop', 'Loop'], ['out', 'Out']]} />
+      <Seg label="Preset type" value={tab} onChange={setPresetTab} options={[['in', 'In'], ['loop', 'Loop'], ['out', 'Out'], ['mine', 'Mine']]} />
+      {tab === 'mine' ? <Mine /> : <>
       <p className="note">{layer ? `Click to apply to ${layer.name}.` : 'Click to add text with this motion.'}</p>
       <div className="tiles">
         <button type="button" className="tile none" aria-pressed={!!layer && !active} disabled={!layer} onClick={() => applyPreset(tab, null)}><i>None</i><span>No motion</span></button>
+        {tab !== 'loop' && <button type="button" className="tile none" aria-pressed={active === 'custom'} onClick={() => applyPreset(tab, 'custom')}><i>Custom</i><span>Set every value</span></button>}
         {TILES[tab].map((t) => (
           <button type="button" className="tile" key={tab + t.id} aria-pressed={active === t.id} onClick={() => applyPreset(tab, t.id)}>
             <Thumb make={t.make} rest={t.rest} w={104} h={56} /><span>{t.name}</span>
           </button>
         ))}
       </div>
+      </>}
     </div>
   )
 }
