@@ -1,4 +1,5 @@
 import { drawOrder, poseOf, viewAt, type View } from './camera'
+import { curveOf, type Curve, type Spot } from './curve'
 import { easing } from './easing'
 import { propAt } from './keyframes'
 import { animState, loopPreset, progress, rand, specLength, state, type Ctx, type UnitState } from './presets'
@@ -84,9 +85,32 @@ function measureCtx(): C2D {
 }
 let scratch: C2D | null = null
 
+/** The curve of a text layer at time t of the layer, moved by "along". Null for straight text. */
+export function curveAt(l: TextLayer, t: number): Curve | null {
+  if (!l.path) return null
+  const c = curveOf(l.path, propAt(l, 'bend', t), layoutText(measureCtx(), l, propAt(l, 'tracking', t)).groups.layer[0].w, l.align), along = propAt(l, 'along', t)
+  return along ? { ...c, at: (s) => c.at(s + along) } : c
+}
+/** Bounds of all letters after they were placed on the curve. */
+function curvedBox({ groups }: Layout, curve: Curve): Box {
+  if (!groups.char.length) return groups.layer[0]
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const g of groups.char) {
+    const f = curve.at(g.x + g.w / 2), cos = Math.cos(f.a), sin = Math.sin(f.a)
+    for (const [x, y] of [[-g.w / 2, g.y], [g.w / 2, g.y], [-g.w / 2, g.y + g.h], [g.w / 2, g.y + g.h]]) {
+      const px = f.x + x * cos - y * sin, py = f.y + x * sin + y * cos
+      x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py)
+    }
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+}
+
 /** Bounds of the layer's content around its own origin, before its transform. */
 export function layerBox(l: Layer, t = 0): Box {
-  if (l.type === 'text') return layoutText(measureCtx(), l, propAt(l, 'tracking', t)).groups.layer[0]
+  if (l.type === 'text') {
+    const layout = layoutText(measureCtx(), l, propAt(l, 'tracking', t)), curve = curveAt(l, t)
+    return curve ? curvedBox(layout, curve) : layout.groups.layer[0]
+  }
   return { x: -l.w / 2, y: -l.h / 2, w: l.w, h: l.h }
 }
 
@@ -153,13 +177,44 @@ function shapePath(ctx: C2D, l: ShapeLayer) {
   }
 }
 
+/** What is needed to move letters that sit on a curve. */
+interface Bent { curve: Curve; box: Box }
+/** Makes the straight layout around `cx` land at a spot of the curve; `back` undoes it. */
+const enter = (ctx: C2D, f: Spot, cx: number) => { ctx.translate(f.x, f.y); ctx.rotate(f.a); ctx.translate(-cx, 0) }
+const back = (ctx: C2D, f: Spot, cx: number) => { ctx.translate(cx, 0); ctx.rotate(-f.a); ctx.translate(-f.x, -f.y) }
+
 /** Applies each modifier around the centre of its unit. Returns false when nothing would be visible. */
-function applyMods(ctx: C2D, mods: Mod[], idx: Index, groups: Record<Unit, Box[]>, px: number, blur: number) {
+function applyMods(ctx: C2D, mods: Mod[], idx: Index, groups: Record<Unit, Box[]>, px: number, blur: number, bent: Bent | null = null) {
   let color: string | null = null, draw = 1, glyph = 0, sharp = blur
   for (const m of mods) {
     const s = m.states[idx[m.unit]], g = groups[m.unit][idx[m.unit]]
     if (!s || s.op <= 0 || s.reveal <= 0 || s.sx === 0 || s.sy === 0 || s.draw <= 0) return null
     ctx.globalAlpha *= Math.min(1, s.op)
+    if (bent) {
+      const c = groups.char[idx.char], masked = s.clip || s.reveal < 1
+      // Masks and letter moves follow the direction of the letter, word moves that of the word. Lines and whole texts move as one piece.
+      const own = masked || m.unit === 'char' ? c : m.unit === 'word' ? g : null, cx = own ? own.x + own.w / 2 : 0
+      const spot = own ? bent.curve.at(cx) : { x: 0, y: 0, a: 0 }, pivot = own ?? bent.box
+      enter(ctx, spot, cx)
+      if (masked) {
+        const pad = c.h * 0.5, seen = s.reveal < 1 ? Math.min(1, Math.max(0, (g.x + g.w * s.reveal - c.x) / c.w)) : 1
+        if (seen <= 0) return null
+        ctx.beginPath()
+        ctx.rect(c.x - pad, s.clip ? c.y : c.y - pad, seen < 1 ? pad + c.w * seen : c.w + pad * 2, s.clip ? c.h : c.h + pad * 2)
+        ctx.clip()
+      }
+      const x = pivot.x + pivot.w / 2, y = pivot.y + pivot.h / 2
+      ctx.translate(x + s.dx, y + s.dy)
+      ctx.rotate((s.rot * Math.PI) / 180)
+      ctx.scale(s.sx, s.sy)
+      ctx.translate(-x, -y)
+      back(ctx, spot, cx)
+      sharp += s.blur
+      color = s.color ?? color
+      draw = Math.min(draw, s.draw)
+      glyph = s.glyph || glyph
+      continue
+    }
     const pad = g.h * 0.5
     if (s.clip) { ctx.beginPath(); ctx.rect(g.x - pad, g.y, g.w + pad * 2, g.h); ctx.clip() }
     if (s.reveal < 1) { ctx.beginPath(); ctx.rect(g.x - pad, g.y - pad, pad * 2 * s.reveal + g.w * s.reveal, g.h + pad * 2); ctx.clip() }
@@ -227,13 +282,15 @@ function drawLayer(ctx: C2D, l: Layer, time: number, project: Project, screen: n
     const tracking = propAt(l, 'tracking', t)
     const { runs, groups, accents } = layoutText(ctx, l, tracking)
     const mods = modsOf(l, t, groups)
-    const finest = accents ? 'char' : RANK.find((u) => mods.some((m) => m.unit === u)) ?? 'line'
+    const curve = curveAt(l, t), bent = curve && { curve, box: curvedBox({ runs, groups, accents }, curve) }
+    const finest = accents || curve ? 'char' : RANK.find((u) => mods.some((m) => m.unit === u)) ?? 'line'
     ctx.font = fontOf(l)
     ctx.letterSpacing = `${tracking}px`
     for (const r of runs[finest]) {
       ctx.save()
-      const s = applyMods(ctx, mods, r.idx, groups, px, blur)
+      const s = applyMods(ctx, mods, r.idx, groups, px, blur, bent)
       if (s) {
+        if (curve) enter(ctx, curve.at(r.x + r.w / 2), r.x + r.w / 2)
         const text = s.glyph ? graphemes(r.text).map((c, i) => (c.trim() ? substitute(c, s.glyph + i) : c)).join('') : r.text
         const x = s.glyph ? r.x + (r.w - ctx.measureText(text).width) / 2 : r.x
         // The stroke sits outside the letters: it is drawn at double width and the fill covers the inner half.
