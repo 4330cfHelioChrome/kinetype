@@ -108,7 +108,22 @@ function createWindow() {
   })
   // The editor has its own menus; the system one would take over its shortcuts.
   if (process.platform !== 'darwin') win.removeMenu()
-  win.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith('https://')) shell.openExternal(url); return { action: 'deny' } })
+  // The guide, a page of the program itself, gets its own window. Every other link opens in the browser.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.split('#')[0] === ORIGIN + '/guide.html') return { action: 'allow', overrideBrowserWindowOptions: { width: 1060, height: 860, autoHideMenuBar: true, title: 'Kinetype guide', webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } } }
+    if (url.startsWith('https://')) shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  win.webContents.on('did-create-window', (guide) => {
+    if (process.platform !== 'darwin') guide.removeMenu()
+    guide.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    guide.webContents.on('will-navigate', (e, url) => {
+      if (url.startsWith(ORIGIN + '/guide.html')) return
+      e.preventDefault()
+      if (url.startsWith('https://')) shell.openExternal(url)
+      else { guide.close(); win?.focus() }
+    })
+  })
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(ORIGIN + '/')) e.preventDefault() })
   win.webContents.on('will-prevent-unload', (e) => {
     const go = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1, message: 'An export is still running.', detail: 'Closing stops it.' })
