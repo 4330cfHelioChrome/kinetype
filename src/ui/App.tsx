@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { addMarker, addShape, addText, autosave, beats, cutToMarkers, fail, importFiles, openDialog, openNamed, pickAudio, pickFont, pickImage, pickProject, restore, save, say, useUi } from '../actions'
+import { addMarker, addShape, saveStyle, seekKey, sequenceSelected, setScene, addText, autosave, beats, cutToMarkers, fail, importFiles, openDialog, openNamed, pickAudio, pickFont, pickImage, pickProject, restore, save, say, useUi } from '../actions'
 import { desktop } from '../desktop'
 import { emptyProject, TEMPLATES } from '../engine/project'
 import type { ShapeKind } from '../engine/types'
-import { now, pause, seek, step, toggle } from '../player'
-import { copy, duplicate, get, load, paste, project, redo, removeSelected, reorder, select, splitAt, subscribe, undo, update, useStore } from '../store'
+import { propAt, withProp } from '../engine/keyframes'
+import { now, pause, seek, setRange, step, toggle } from '../player'
+import { CAMERA, copy, copyStyle, duplicate, get, load, paste, pasteKey, pasteStyle, project, redo, removeSelected, reorder, select, splitAt, splitSelected, subscribe, undo, update, updateLayers, useStore } from '../store'
+import { frameSelection, keyAll } from './CameraPane'
 import { ExportDialog } from './ExportDialog'
 import { HelpDialog } from './HelpDialog'
 import { Inspector } from './Inspector'
@@ -18,10 +20,16 @@ type Item = [string, () => void, string?] | null
 const SHAPES: [ShapeKind, string][] = [['rect', 'Rectangle'], ['ellipse', 'Ellipse'], ['line', 'Line'], ['triangle', 'Triangle'], ['star', 'Star'], ['polygon', 'Polygon']]
 
 const newProject = () => { pause(); update(() => emptyProject()); select([]); seek(0); say('New project. Undo brings the old one back.') }
+const pasteAny = () => { if (!pasteKey(now())) paste() }
+const takeStyle = () => say(copyStyle() ? 'Style copied. Select other layers and paste it.' : 'Select a layer first.')
+const giveStyle = () => { if (!pasteStyle()) say('Copy a style first.', true) }
+const split = (unit: 'char' | 'word' | 'line') => { const n = splitSelected(unit); say(n ? `Split into ${n} layers. Move them, or let the camera fly through them.` : 'Select a text layer first.', !n) }
+const camera = () => select([CAMERA])
 const MENUS: [string, Item[]][] = [
   ['File', [['New', newProject], ['Open', () => void pickProject(), 'Ctrl+O'], ['Save', save, 'Ctrl+S'], null, ['Export', () => openDialog('export'), 'Ctrl+E']]],
-  ['Edit', [['Undo', undo, 'Ctrl+Z'], ['Redo', redo, 'Ctrl+Shift+Z'], null, ['Copy', copy, 'Ctrl+C'], ['Paste', () => paste(), 'Ctrl+V'], ['Duplicate', duplicate, 'Ctrl+D'], ['Split at playhead', () => splitAt(now()), 'S'], ['Delete', removeSelected, 'Del'], null, ['Select all', () => select(project().layers.map((l) => l.id)), 'Ctrl+A']]],
+  ['Edit', [['Undo', undo, 'Ctrl+Z'], ['Redo', redo, 'Ctrl+Shift+Z'], null, ['Copy', copy, 'Ctrl+C'], ['Paste', pasteAny, 'Ctrl+V'], ['Duplicate', duplicate, 'Ctrl+D'], ['Split at playhead', () => splitAt(now()), 'S'], null, ['Copy style', takeStyle, 'Ctrl+Alt+C'], ['Paste style', giveStyle, 'Ctrl+Alt+V'], ['Save style', saveStyle], null, ['Split into words', () => split('word')], ['Split into lines', () => split('line')], ['Split into letters', () => split('char')], ['Play one after another', () => sequenceSelected(null)], ['Start 0.1 s apart', () => sequenceSelected(0.1)], null, ['Delete', removeSelected, 'Del'], null, ['Select all', () => select(project().layers.map((l) => l.id)), 'Ctrl+A']]],
   ['Add', [['Text', addText, 'T'], ...SHAPES.map(([k, n]): Item => [n, () => addShape(k)]), ['Image', () => void pickImage()], ['Font file', () => void pickFont()]]],
+  ['Camera', [['Select the camera', camera, 'C'], ['Show the selection here', frameSelection, 'F'], ['Keyframe the position', keyAll, 'K'], null, ['Camera view', () => setScene(false)], ['Whole scene', () => setScene(true)]]],
   ['Audio', [['Add music', () => void pickAudio()], ['Lyrics', () => openDialog('lyrics')], null, ['Detect beats', beats], ['Set marker', addMarker, 'M'], ['Clear markers', () => update((p) => ({ ...p, markers: [] }))], ['Place selection on markers', cutToMarkers]]],
   ['Help', [['Quick help', () => openDialog('help'), '?'], ['Source code ↗', () => void open(REPO, '_blank', 'noopener')]]],
 ]
@@ -35,6 +43,12 @@ function Menu({ label, items, className = 'mbar', openOn, setOpen }: { label: Re
   )
 }
 
+/** Moves the selected layers by whole pixels, on the keyframe under the playhead if they are animated. */
+const nudge = (dx: number, dy: number) => updateLayers(get().selected, (l) => {
+  const t = Math.min(l.end, Math.max(l.start, now())) - l.start, by = (o: typeof l, p: 'x' | 'y', d: number) => (d ? withProp(o, p, t, propAt(o, p, t) + d) : o)
+  return by(by(l, 'x', dx), 'y', dy)
+}, 'nudge')
+
 function useShortcuts() {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -46,18 +60,27 @@ function useShortcuts() {
       if (mod && k === 'o') return hit(() => void pickProject())
       if (mod && k === 'e') return hit(() => openDialog('export'))
       if (typing) return
+      if (mod && e.altKey) {
+        if (e.code === 'KeyC') return hit(takeStyle)
+        if (e.code === 'KeyV') return hit(giveStyle)
+        return
+      }
       if (mod) {
         if (k === 'z') return hit(e.shiftKey ? redo : undo)
         if (k === 'y') return hit(redo)
         if (k === 'c' && !getSelection()?.toString()) return hit(copy)
-        if (k === 'v') return hit(() => paste())
+        if (k === 'v') return hit(pasteAny)
         if (k === 'd') return hit(duplicate)
         if (k === 'a') return hit(() => select(project().layers.map((l) => l.id)))
         if (e.code === 'BracketRight') return hit(() => reorder(1))
         if (e.code === 'BracketLeft') return hit(() => reorder(-1))
         return
       }
-      if (e.altKey) return
+      if (e.altKey) {
+        const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code]
+        if (d) hit(() => nudge(d[0] * (e.shiftKey ? 10 : 1), d[1] * (e.shiftKey ? 10 : 1)))
+        return
+      }
       // Physical keys, so the shortcuts also work with a Korean input method.
       if (e.code === 'Space') return hit(() => { (document.activeElement as HTMLElement | null)?.blur(); if (!e.repeat) toggle() })
       if (e.code === 'ArrowLeft') return hit(() => step(e.shiftKey ? -10 : -1))
@@ -67,6 +90,13 @@ function useShortcuts() {
       if (e.code === 'Delete' || e.code === 'Backspace') return hit(removeSelected)
       if (e.code === 'KeyT') return hit(addText)
       if (e.code === 'KeyS') return hit(() => splitAt(now()))
+      if (e.code === 'KeyC') return hit(camera)
+      if (e.code === 'KeyF') return hit(frameSelection)
+      if (e.code === 'KeyK') return hit(keyAll)
+      if (e.code === 'KeyI') return hit(() => setRange('a'))
+      if (e.code === 'KeyO') return hit(() => setRange('b'))
+      if (e.code === 'KeyJ') return hit(() => seekKey(-1))
+      if (e.code === 'KeyL') return hit(() => seekKey(1))
       if (e.code === 'KeyM') return hit(addMarker)
       if (e.key === '?') return hit(() => openDialog('help'))
       if (e.code === 'Escape') select([])
@@ -107,7 +137,7 @@ export function App() {
   const [menu, setMenu] = useState<string | null>(null)
   const [left, setLeft] = useState<'presets' | 'templates'>('presets')
   const [dim, setDim] = useState({ l: 262, r: 310, b: 250 })
-  const name = useStore((s) => s.project.name), n = useStore((s) => s.selected.length), layers = useStore((s) => s.project.layers.length)
+  const name = useStore((s) => s.project.name), n = useStore((s) => s.selected.filter((i) => i !== CAMERA).length), camOn = useStore((s) => s.selected[0] === CAMERA), layers = useStore((s) => s.project.layers.length)
   const canUndo = useStore((s) => s.past.length > 0), canRedo = useStore((s) => s.future.length > 0)
   useShortcuts()
   useSession()
@@ -147,6 +177,7 @@ export function App() {
             <button type="button" onClick={() => void pickImage()}>+ Image</button>
             <button type="button" onClick={() => void pickAudio()}>+ Music</button>
             <button type="button" onClick={() => openDialog('lyrics')}>Lyrics</button>
+            <button type="button" aria-pressed={camOn} title="Camera (C)" onClick={() => select(camOn ? [] : [CAMERA])}>Camera</button>
             <span className="gap" />
             <button type="button" disabled={!canUndo} onClick={undo}>Undo</button>
             <button type="button" disabled={!canRedo} onClick={redo}>Redo</button>
