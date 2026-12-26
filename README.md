@@ -10,10 +10,15 @@ An editor made only for typography and motion graphics. Pick a preset, change th
 
 | | Web | Desktop |
 |---|---|---|
-| 24 in/out presets plus a custom one, 13 loops, 9 templates | ✓ | ✓ |
+| 32 in/out presets plus a custom one, 20 loops, 15 templates | ✓ | ✓ |
+| Effects: 3D depth, long shadow, color split, echo, copies, radial, markers, neon, sticker, stop motion | ✓ | ✓ |
+| Counting numbers, clocks and percentages | ✓ | ✓ |
+| Masks: pictures and shapes inside letters, or cut out | ✓ | ✓ |
+| Moving background patterns, film grain, dark corners, scan lines | ✓ | ✓ |
+| Outlines that draw themselves, dashes, 10 shapes | ✓ | ✓ |
 | Text on an arc, circle, wave or free curve, with every preset and keyframes | ✓ | ✓ |
 | Camera: pan, zoom, rotation, depth, shake, depth blur, automatic flights from word to word | ✓ | ✓ |
-| Keyframes with adjustable easing (overshoot, bounces, swings, damping, steps, Bezier) | ✓ | ✓ |
+| Keyframes with adjustable easing (overshoot, bounces, swings, damping, steps, Bezier), edited one by one or many together | ✓ | ✓ |
 | Squash and stretch: side handles, keyframes, ready motions with sliders | ✓ | ✓ |
 | Motion code: write how letters move and stretch, with live errors and your own sliders | ✓ | ✓ |
 | Workspace: your code, styles, curves and fonts, kept for every project | ✓ | ✓ |
@@ -41,6 +46,10 @@ Projects stay on your computer. Nothing is uploaded. A saved `.kinetype` file co
 5. **Curved text:** select a text, open Curve in the properties and choose what it follows. Drag the yellow handles of a free curve in the preview.
 
 6. **Motion code:** select a text and open the Code tab, or start from Presets > Code. `y = -100 * abs(wave(t - i * 0.05))` makes the letters jump one after another. **Add to workspace** keeps the code for every project. The [guide](https://4330cfheliochrome.github.io/kinetype/guide.html#code) explains the language.
+
+7. **Effects:** open Presets > Effects and click tiles to switch them on and off. Their values are under Properties. Keyframe Effect strength to let them grow.
+
+8. **Numbers and masks:** Add > Counting number replaces `{n}` in a text by a running number. Shadow, blend and mask > Show only inside puts a layer into the letters of another one.
 
 **Fonts:** open the font list and click Upload, or drop font files onto the window.
 
@@ -87,6 +96,17 @@ MIT, see [LICENSE](LICENSE).
 The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separate program. Bundled fonts use the SIL Open Font License. Mediabunny is MPL-2.0.
 
 ## Changes
+
+### 0.5.0
+- 15 effects that can be combined: 3D block, long shadow, color split, glitch split, echo trail, outline stack, radial copies, highlighter, label, underline, strike through, circled, neon, soft shadow, sticker. Also stop motion. Effect strength can be keyframed.
+- Counting numbers: `{n}` in a text runs from one number to another, with decimals, thousands or as a clock.
+- Masks: show a layer only inside or outside another one.
+- Moving background patterns (dots, grid, stripes, checkerboard, rays, soft lights) and a finish of film grain, dark corners and scan lines.
+- Outlines can be drawn, cut and shifted with keyframes, and dashed with running dashes. New shapes: arrow, speech bubble, heart, plus.
+- Color blend: keyframe a layer from its color to another.
+- Several keyframes at once: select them with a frame or Ctrl+click, then move, stretch, reverse, ease, copy or delete them together.
+- 8 new in/out presets, 7 new loops and 6 new templates. Letters can be shown in capitals or small.
+- Thick outlines no longer cover the neighbouring letters.
 
 ### 0.4.0
 - Motion code: a small, safe language for moving, squashing, stretching, turning and coloring letters, words, lines, shapes and images. Live errors with line numbers, `param` lines become sliders, 8 examples to start from.
