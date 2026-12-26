@@ -1,13 +1,17 @@
+import type { ReactNode } from 'react'
 import { openTab, pickAudio, saveStyle, useUi, say, setPresetTab } from '../actions'
 import { desktop } from '../desktop'
 import { curveOf, makePath } from '../engine/curve'
 import { keyAt, propAt, toggleKey, withProp } from '../engine/keyframes'
 import { IN_OUT, LOOPS, makeAnim, makeLoop } from '../engine/presets'
 import { alignLayer, closeCircle, fitText, type AlignTo } from '../engine/layers'
+import { canHave, EFFECTS, makeCopies, makeDepth, makeMark, makeSplit, markColor, unitOf } from '../engine/effects'
+import { PATTERN } from '../engine/look'
+import { COUNTER } from '../engine/text'
 import { layerBox, layoutOf } from '../engine/render'
-import type { AnimProp, AnimSpec, FromState, Layer, Paint, Project, TextLayer, TextPath } from '../engine/types'
+import type { AnimProp, AnimSpec, Copies, Counter, Depth, FromState, Layer, Look, Mark, Paint, Pattern, Project, Split, TextLayer, TextPath } from '../engine/types'
 import { seek, usePlayer } from '../player'
-import { CAMERA, get, update, updateLayers, useStore } from '../store'
+import { CAMERA, get, rowsOf, update, updateLayers, useStore } from '../store'
 import { CameraPane } from './CameraPane'
 import { CodePane, CodeSection } from './CodePane'
 import { Ease } from './Curve'
@@ -36,6 +40,7 @@ export function Inspector() {
 function ProjectProps({ p }: { p: Project }) {
   const set = (o: Partial<Project>, tag = '') => update((q) => ({ ...q, ...o }), tag)
   const size = `${p.width}x${p.height}`, bg = p.background, setBg = (o: Partial<Project['background']>) => set({ background: { ...bg, ...o } }, 'bg')
+  const q = bg.pattern, setP = (o: Partial<Pattern>) => setBg({ pattern: { ...q!, ...o } }), look = (o: Partial<Look>) => set({ look: { ...p.look, ...o } }, 'look')
   const a = p.audio, setA = (o: object) => a && set({ audio: { ...a, ...o } }, 'audio' + Object.keys(o))
   return (
     <>
@@ -54,6 +59,16 @@ function ProjectProps({ p }: { p: Project }) {
         {bg.type !== 'transparent' && <Color label="Color" value={bg.color} onChange={(color) => setBg({ color })} />}
         {bg.type === 'gradient' && <><Color label="Second color" value={bg.color2} onChange={(color2) => setBg({ color2 })} /><Num label="Angle (°)" value={bg.angle} step={5} onChange={(angle) => setBg({ angle })} /></>}
         {bg.type === 'transparent' && <p className="note wide">Kept in PNG and WebM{desktop ? ', ProRes' : ''}. MP4 and GIF use black.</p>}
+        <Pick label="Moving pattern" wide value={q?.kind ?? ''} options={[['', 'None'], ['dots', 'Dots'], ['grid', 'Grid'], ['stripes', 'Stripes'], ['checker', 'Checkerboard'], ['rays', 'Rays'], ['glow', 'Soft lights']]} onChange={(v) => setBg({ pattern: v ? { ...(q ?? PATTERN), kind: v as Pattern['kind'] } : null })} />
+        {q && <>
+          <Color label="Pattern color" value={q.color} onChange={(color) => setP({ color })} /><Num label="Pattern opacity" value={q.opacity} step={0.02} min={0} max={1} onChange={(opacity) => setP({ opacity })} />
+          <Num label="Pattern size" value={q.size} min={8} max={2000} onChange={(size) => setP({ size })} /><Num label="Pattern speed" value={q.speed} step={5} min={-2000} max={2000} onChange={(speed) => setP({ speed })} /><Num label="Pattern angle (°)" value={q.angle} step={5} onChange={(angle) => setP({ angle })} />
+        </>}
+      </Section>
+      <Section title="Finish">
+        <Num label="Film grain" value={p.look.grain} step={0.02} min={0} max={1} onChange={(grain) => look({ grain })} />
+        <Num label="Dark corners" value={p.look.vignette} step={0.02} min={0} max={1} onChange={(vignette) => look({ vignette })} />
+        <Num label="Scan lines" value={p.look.scanlines} step={0.02} min={0} max={1} onChange={(scanlines) => look({ scanlines })} />
       </Section>
       <Section title="Music">
         {a ? <>
@@ -118,13 +133,14 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
       )}
       {l.type === 'shape' && (
         <Section title="Shape">
-          <Pick label="Kind" value={l.shape} options={[['rect', 'Rectangle'], ['ellipse', 'Ellipse'], ['triangle', 'Triangle'], ['star', 'Star'], ['polygon', 'Polygon'], ['line', 'Line']]} onChange={(shape) => put({ shape })} />
+          <Pick label="Kind" value={l.shape} options={[['rect', 'Rectangle'], ['ellipse', 'Ellipse'], ['triangle', 'Triangle'], ['star', 'Star'], ['polygon', 'Polygon'], ['line', 'Line'], ['arrow', 'Arrow'], ['bubble', 'Speech bubble'], ['heart', 'Heart'], ['cross', 'Plus']]} onChange={(shape) => put({ shape })} />
           <Num label="Width" value={l.w} min={1} onChange={(w) => put({ w })} />
           {l.shape !== 'line' && <Num label="Height" value={l.h} min={1} onChange={(h) => put({ h })} />}
-          {l.shape === 'rect' && <Num label="Corner radius" value={l.radius} min={0} onChange={(radius) => put({ radius })} />}
+          {(l.shape === 'rect' || l.shape === 'bubble') && <Num label="Corner radius" value={l.radius} min={0} onChange={(radius) => put({ radius })} />}
           {(l.shape === 'star' || l.shape === 'polygon') && <Num label="Points" value={l.points} step={1} min={3} max={40} onChange={(v) => put({ points: Math.round(v) })} />}
         </Section>
       )}
+      {l.type === 'text' && <MarkProps l={l} put={put} />}
       {l.type === 'image' && <Section title="Image"><Num label="Width" value={l.w} min={1} onChange={(w) => put({ w, h: (l.h / l.w) * w })} /><Num label="Height" value={l.h} min={1} onChange={(h) => put({ h, w: (l.w / l.h) * h })} /></Section>}
       <Section title="Transform">
         {prop('x', 'X', 1)}{prop('y', 'Y', 1)}{prop('rotation', 'Rotation (°)', 1)}{prop('scale', 'Scale', 0.01, 0, 100)}{prop('opacity', 'Opacity', 0.01, 0, 1)}{prop('blur', 'Blur', 0.5, 0, 500)}{prop('z', 'Depth', 10)}{prop('skew', 'Slant (°)', 1, -80, 80)}{prop('sx', 'Stretch X', 0.01, -20, 20)}{prop('sy', 'Stretch Y', 0.01, -20, 20)}
@@ -140,9 +156,19 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
           {!(l.type === 'shape' && l.shape === 'line') && <PaintProps value={l.fill} onChange={(fill) => put({ fill })} />}
           <Num label="Outline width" value={l.strokeWidth} step={0.5} min={0} onChange={(strokeWidth) => put({ strokeWidth })} />
           <Color label="Outline color" value={l.stroke} onChange={(stroke) => put({ stroke })} />
+          {prop('mix', 'Color blend', 0.01, 0, 1)}
+          <Color label="Blend to" value={l.tint} onChange={(tint) => put({ tint })} />
+          {l.type === 'shape' && l.strokeWidth > 0 && <>
+            {prop('trimStart', 'Line start', 0.01, 0, 1)}{prop('trimEnd', 'Line end', 0.01, 0, 1)}{l.shape !== 'line' && prop('trimShift', 'Line shift', 0.01)}
+            <Check label="Round ends" value={l.round} onChange={(round) => put({ round })} />
+            <Num label="Dash" value={l.dash} min={0} onChange={(dash) => put({ dash })} />
+            {l.dash > 0 && <><Num label="Gap" value={l.gap} min={0} onChange={(gap) => put({ gap })} /><Num label="Dash speed" value={l.march} step={5} onChange={(march) => put({ march })} /></>}
+            <div className="row wide"><button type="button" title="Adds two keyframes to Line end" onClick={() => updateLayers(selected, (x) => (x.type === 'shape' ? { ...x, tracks: { ...x.tracks, trimEnd: [{ t: 0, v: 0, ease: 'easeInOut' }, { t: Math.min(1.2, x.end - x.start), v: 1, ease: 'easeInOut' }] } } : x))}>Draw the line</button></div>
+          </>}
         </Section>
       )}
-      <Section title="Shadow and blend" open={!!l.shadow || l.blend !== 'source-over'}>
+      <EffectProps l={l} put={put} strength={prop('fx', 'Effect strength', 0.01, -10, 10)} />
+      <Section title="Shadow, blend and mask" open={!!l.shadow || !!l.mask || l.blend !== 'source-over'}>
         <Check label="Shadow or glow" value={!!l.shadow} onChange={(v) => put({ shadow: v ? { color: '#000000', blur: 30, x: 0, y: 10 } : null })} />
         {l.shadow && <>
           <Color label="Color" value={l.shadow.color} onChange={(color) => put({ shadow: { ...l.shadow!, color } })} />
@@ -151,6 +177,8 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
           <Num label="Shift Y" value={l.shadow.y} onChange={(y) => put({ shadow: { ...l.shadow!, y } })} />
         </>}
         <Pick label="Blend" wide value={l.blend} options={[['source-over', 'Normal'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['lighter', 'Add'], ['difference', 'Difference']]} onChange={(blend) => put({ blend })} />
+        <Pick label="Show only inside" wide value={l.mask?.row ?? ''} options={[['', 'No mask'], ...rowsOf(project).filter((r) => r !== l.row).reverse().map((r): [string, string] => [r, project.layers.find((x) => x.row === r)!.name])]} onChange={(row) => put({ mask: row ? { row, invert: l.mask?.invert ?? false } : null })} />
+        {l.mask && <><Check label="Outside instead" value={l.mask.invert} onChange={(invert) => put({ mask: { ...l.mask!, invert } })} /><p className="note wide">The mask layer is not drawn itself. It can move and change like any other.</p></>}
       </Section>
       <Section title="Timing">
         <Num label="Start (s)" value={l.start} step={0.05} min={0} max={l.end - 0.05} onChange={(start) => only({ start })} />
@@ -192,7 +220,64 @@ function TextProps({ l, put, only, project }: { l: TextLayer; put: (o: object, t
       <Check label="Italic" value={l.italic} onChange={(italic) => put({ italic })} />
       <div className="wide spread"><Seg label="Alignment" value={l.align} options={[['left', 'Left', 'left'], ['center', 'Center', 'center'], ['right', 'Right', 'right']]} onChange={(align) => updateLayers(get().selected, (x) => (x.type === 'text' ? realign(x, align) : x))} /></div>
       <Check label="Accent words" value={l.accent !== null} onChange={(v) => put({ accent: v ? '#ffd23f' : null })} />
+      <Pick label="Letters" value={l.letters} options={[['as', 'As typed'], ['upper', 'ALL CAPS'], ['lower', 'all small']]} onChange={(letters) => put({ letters })} />
       {l.accent !== null && <><Color label="Accent color" value={l.accent} onChange={(accent) => put({ accent })} /><p className="note wide">Put *asterisks* around the words to color.</p></>}
+      <Check label="Counting number" value={!!l.counter} onChange={(v) => only(v ? { counter: { ...COUNTER }, ...(l.text.includes('{n}') ? {} : { text: '{n}' }) } : { counter: null })} />
+      {l.counter && <CounterProps c={l.counter} set={(o) => put({ counter: { ...l.counter!, ...o } }, Object.keys(o)[0])} />}
+    </Section>
+  )
+}
+
+function CounterProps({ c, set }: { c: Counter; set: (o: Partial<Counter>) => void }) {
+  return <>
+    <p className="note wide">{'{n}'} in the text is replaced by the number.</p>
+    <Num label="From" value={c.from} onChange={(from) => set({ from })} /><Num label="To" value={c.to} onChange={(to) => set({ to })} />
+    <Num label="Count for (s)" value={c.duration} step={0.05} min={0.01} onChange={(duration) => set({ duration })} /><Num label="Count after (s)" value={c.delay} step={0.05} onChange={(delay) => set({ delay })} />
+    <Num label="Decimals" value={c.decimals} min={0} max={6} onChange={(v) => set({ decimals: Math.round(v) })} />
+    <Pick label="Format" value={c.format} options={[['comma', '1,234'], ['plain', '1234'], ['clock', 'Clock 1:05']]} onChange={(v) => set({ format: v as Counter['format'] })} />
+    <details className="wide more"><summary>Easing of the number</summary><div className="grid"><Ease value={c.ease} onChange={(ease) => set({ ease })} /></div></details>
+  </>
+}
+
+function MarkProps({ l, put }: { l: TextLayer; put: (o: object, t?: string) => void }) {
+  const m = l.mark, set = (o: Partial<Mark>) => put({ mark: { ...m!, ...o } }, Object.keys(o)[0]), flat = m?.kind === 'underline' || m?.kind === 'strike'
+  return (
+    <Section title="Marker" open={!!m}>
+      <Pick label="Kind" wide value={m?.kind ?? ''} options={[['', 'None'], ['highlight', 'Highlighter'], ['box', 'Label box'], ['underline', 'Underline'], ['strike', 'Strike through'], ['circle', 'Circled']]}
+        onChange={(v) => put({ mark: v ? makeMark(v as Mark['kind'], l.size, m ? { grow: m.grow, delay: m.delay, words: m.words, color: m.color } : { color: markColor(v as Mark['kind'], l) }) : null })} />
+      {m && <>
+        <Color label="Marker color" value={m.color} onChange={(color) => set({ color })} />
+        <Num label={m.kind === 'highlight' || m.kind === 'box' ? 'Height' : 'Thickness'} value={m.size} step={0.01} min={0.005} max={5} onChange={(size) => set({ size })} />
+        <Num label="Padding" value={m.pad} onChange={(pad) => set({ pad })} />
+        {m.kind !== 'circle' && !flat && <Num label="Marker corners" value={m.radius} min={0} onChange={(radius) => set({ radius })} />}
+        <Num label="Draw for (s)" value={m.grow} step={0.05} min={0} onChange={(grow) => set({ grow })} /><Num label="Draw after (s)" value={m.delay} step={0.05} onChange={(delay) => set({ delay })} />
+        <Check label="Only the accent words" value={m.words} onChange={(words) => put({ mark: { ...m, words }, ...(words && l.accent === null ? { accent: l.fill?.color ?? '#ffd23f' } : {}) })} />
+        {m.words && <p className="note wide">Put *asterisks* around the words to mark.</p>}
+        {l.path && <p className="note wide">Markers are drawn on straight text only.</p>}
+      </>}
+    </Section>
+  )
+}
+
+function EffectProps({ l, put, strength }: { l: Layer; put: (o: object, t?: string) => void; strength: ReactNode }) {
+  const u = unitOf(l), { depth: d, split: s, copies: c } = l, can = (id: string) => canHave(EFFECTS.find((e) => e.id === id)!, l)
+  const setD = (o: Partial<Depth>) => put({ depth: { ...d!, ...o } }, 'd' + Object.keys(o)[0]), setS = (o: Partial<Split>) => put({ split: { ...s!, ...o } }, 's' + Object.keys(o)[0]), setC = (o: Partial<Copies>) => put({ copies: { ...c!, ...o } }, 'c' + Object.keys(o)[0])
+  return (
+    <Section title="Effects" open={!!(d || s || c || l.choppy)}>
+      {can('block') && <Check label="3D depth" value={!!d} onChange={(v) => put({ depth: v ? makeDepth(u) : null })} />}
+      {d && can('block') && <><Color label="Depth color" value={d.color} onChange={(color) => setD({ color })} /><Num label="Depth length" value={d.size} min={0} max={5000} onChange={(size) => setD({ size })} /><Num label="Depth angle (°)" value={d.angle} step={5} onChange={(angle) => setD({ angle })} /></>}
+      {can('split') && <Check label="Color split" value={!!s} onChange={(v) => put({ split: v ? makeSplit(u) : null })} />}
+      {s && can('split') && <><Num label="Split width" value={s.size} step={0.5} onChange={(size) => setS({ size })} /><Num label="Split angle (°)" value={s.angle} step={5} onChange={(angle) => setS({ angle })} /><Color label="Left color" value={s.a} onChange={(a) => setS({ a })} /><Color label="Right color" value={s.b} onChange={(b) => setS({ b })} /><Num label="Jumps" value={s.jitter} step={0.05} min={0} max={5} onChange={(jitter) => setS({ jitter })} /></>}
+      <Check label="Copies" value={!!c} onChange={(v) => put({ copies: v ? makeCopies(u) : null })} />
+      {c && <>
+        <Num label="Count" value={c.count} min={1} max={100} onChange={(v) => setC({ count: Math.round(v) })} /><Num label="Each later by (s)" value={c.delay} step={0.01} min={0} max={5} onChange={(delay) => setC({ delay })} />
+        <Num label="Copy shift X" value={c.x} onChange={(x) => setC({ x })} /><Num label="Copy shift Y" value={c.y} onChange={(y) => setC({ y })} />
+        <Num label="Copy turn (°)" value={c.rotation} onChange={(rotation) => setC({ rotation })} /><Num label="Distance to center" value={c.radius} onChange={(radius) => setC({ radius })} />
+        <Num label="Copy scale" value={c.scale} step={0.01} min={0.05} max={5} onChange={(scale) => setC({ scale })} /><Num label="Copy fade" value={c.fade} step={0.01} min={0} max={1} onChange={(fade) => setC({ fade })} />
+        {l.type !== 'image' && <><Check label="Only outlines" value={c.outline} onChange={(outline) => setC({ outline })} /><Check label="Change color" value={c.color !== null} onChange={(v) => setC({ color: v ? '#e8432e' : null })} />{c.color !== null && <Color label="Last color" value={c.color} onChange={(color) => setC({ color })} />}</>}
+      </>}
+      {(d || s || c) && strength}
+      <Num label="Stop motion (steps/s)" value={l.choppy} min={0} max={60} onChange={(choppy) => put({ choppy })} />
     </Section>
   )
 }
