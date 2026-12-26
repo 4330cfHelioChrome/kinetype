@@ -4,7 +4,10 @@ import { makeCopies, makeDepth, makeMark, makeSplit } from './effects'
 import { PATTERN } from './look'
 import { COUNTER } from './text'
 import { PART } from './tempo'
-import { ANIM_PROPS, CAM_PROPS, type AnimProp, type Camera, type CamProp, type CodeSpec, type ImageLayer, type Layer, type Project, type ShapeKind, type ShapeLayer, type Tempo, type TextLayer } from './types'
+import { pathName } from './paths'
+import { node } from './pen'
+import { makeBit } from './bits'
+import { ANIM_PROPS, CAM_PROPS, type AnimProp, type Camera, type CamProp, type CodeSpec, type Extra, type ImageLayer, type Keyframe, type Layer, type Paint, type PathNode, type Project, type ShapeKind, type ShapeLayer, type Tempo, type TextLayer } from './types'
 
 export const uid = () => Math.random().toString(36).slice(2, 10)
 export const REST_PROPS: Record<AnimProp, number> = { x: 0, y: 0, z: 0, scale: 1, sx: 1, sy: 1, rotation: 0, skew: 0, opacity: 1, blur: 0, tracking: 0, bend: 120, along: 0, mix: 0, fx: 1, trimStart: 0, trimEnd: 1, trimShift: 0 }
@@ -17,17 +20,17 @@ function base(name: string, o: Over<Layer>) {
   const id = uid()
   return {
     id, name, row: id, start: 0, end: 4, visible: true, locked: false, pinned: false, tracks: {},
-    in: null, loop: null, out: null, code: null, blend: 'source-over' as const, shadow: null, depth: null, split: null, copies: null, mask: null, choppy: 0, tint: '#ffd23f',
+    in: null, loop: null, out: null, more: [], code: null, blend: 'source-over' as const, shadow: null, depth: null, split: null, copies: null, mask: null, choppy: 0, tint: '#ffd23f',
     ...o, props: { ...REST_PROPS, ...o.props },
   }
 }
 export const makeText = (text: string, o: Over<TextLayer> = {}): TextLayer => ({
   ...base('Text', o as Over<Layer>), type: 'text', text, font: 'Inter', size: 160, weight: 800, italic: false, align: 'center', lineHeight: 1.15,
-  fill: { color: '#ffffff', color2: null, angle: 90 }, stroke: '#000000', strokeWidth: 0, accent: null, path: null, mark: null, counter: null, letters: 'as', ...strip(o),
+  fill: { color: '#ffffff', color2: null, angle: 90 }, stroke: '#000000', strokeWidth: 0, accent: null, path: null, mark: null, counter: null, letters: 'as', bits: {}, ...strip(o),
 } as TextLayer)
 export const makeShape = (shape: ShapeKind, o: Over<ShapeLayer> = {}): ShapeLayer => ({
   ...base(shape[0].toUpperCase() + shape.slice(1), o as Over<Layer>), type: 'shape', shape, w: shape === 'arrow' ? 600 : 400, h: shape === 'line' ? 1 : shape === 'arrow' ? 260 : 400, radius: shape === 'bubble' ? 60 : 0,
-  points: shape === 'polygon' ? 6 : 5, fill: { color: '#ffffff', color2: null, angle: 90 }, stroke: '#ffffff', strokeWidth: shape === 'line' ? 8 : 0, dash: 0, gap: 20, march: 0, round: false, ...strip(o),
+  points: shape === 'polygon' ? 6 : 5, nodes: [], closed: true, fill: { color: '#ffffff', color2: null, angle: 90 }, stroke: '#ffffff', strokeWidth: shape === 'line' ? 8 : 0, dash: 0, gap: 20, march: 0, round: false, ...strip(o),
 } as ShapeLayer)
 export const makeImage = (asset: string, w: number, h: number, o: Over<ImageLayer> = {}): ImageLayer =>
   ({ ...base('Image', o as Over<Layer>), type: 'image', asset, w, h, ...strip(o) } as ImageLayer)
@@ -38,7 +41,7 @@ function strip<T extends object>(o: T) {
 
 export const emptyProject = (o: Partial<Project> = {}): Project => ({
   version: 1, name: 'Untitled', width: 1920, height: 1080, fps: 60, duration: 5,
-  background: { type: 'solid', color: '#101216', color2: '#2b3a55', angle: 90, pattern: null }, look: { grain: 0, vignette: 0, scanlines: 0 }, layers: [], camera: makeCamera(), audio: null, markers: [], tempo: null, assets: {}, ...o,
+  background: { type: 'solid', color: '#101216', color2: '#2b3a55', angle: 90, pattern: null }, look: { grain: 0, vignette: 0, scanlines: 0 }, tracks: {}, layers: [], camera: makeCamera(), audio: null, markers: [], tempo: null, assets: {}, ...o,
 })
 
 /** Drops embedded files that nothing refers to any more. Fonts stay: the user added them on purpose. */
@@ -64,6 +67,14 @@ function readTempo(raw: Partial<Tempo> | null | undefined): Tempo | null {
   return parts.length ? { snap: raw!.snap !== false, parts: parts.sort((a, b) => a.at - b.at) } : null
 }
 
+/** Keeps the keyframes that this version knows and that are whole. */
+const readTracks = (raw: unknown, props: readonly string[]): Partial<Record<string, Keyframe[]>> => Object.fromEntries(Object.entries(raw && typeof raw === 'object' ? raw : {}).filter(([n, ks]) => (props.includes(n) || pathName(n)) && Array.isArray(ks) && ks.length && ks.every((k) => isNum(k?.t) && isNum(k?.v))))
+const isColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
+const readMid = <P extends Partial<Pick<Paint, 'mid' | 'kind'>>>(p: P): P => ({ ...p, mid: Array.isArray(p.mid) ? p.mid.filter((s) => isNum(s?.at) && isColor(s?.color)) : undefined, kind: ['radial', 'conic'].includes(p.kind!) ? p.kind : undefined })
+const readNodes = (raw: unknown): PathNode[] => (Array.isArray(raw) ? raw.flatMap((n) => { const q = group(n, node(0, 0)); return q ? [q] : [] }) : [])
+const readMotion = <T extends { amount?: number; from?: unknown }>(s: T) => ({ ...s, amount: s.amount ?? 1, from: s.from ?? null })
+const readMore = (raw: unknown): Extra[] => (Array.isArray(raw) ? raw.flatMap((m): Extra[] => (!m?.spec || typeof m.spec.preset !== 'string' ? [] : m.phase === 'loop' ? [{ phase: 'loop', spec: { ...makeLoop(m.spec.preset), ...m.spec } }] : m.phase === 'in' || m.phase === 'out' ? [{ phase: m.phase, spec: readMotion({ ...makeAnim(m.spec.preset), ...m.spec }) }] : [])) : [])
+
 /** Reads a project file. Missing optional fields get defaults, so files of older versions keep opening. */
 export function parseProject(json: string): Project {
   let raw: Project
@@ -78,6 +89,10 @@ export function parseProject(json: string): Project {
     for (const p of ANIM_PROPS) if (!isNum(full.props[p])) full.props[p] = REST_PROPS[p]
     // Fields that version 0.1 did not have.
     for (const k of ['in', 'out'] as const) { const s = full[k]; if (s) full[k] = { ...s, amount: s.amount ?? 1, from: s.from ?? null } }
+    full.tracks = readTracks(full.tracks, ANIM_PROPS)
+    full.more = readMore(full.more)
+    if (full.type !== 'image' && full.fill) full.fill = readMid(full.fill)
+    if (full.type === 'shape') full.nodes = readNodes(full.nodes)
     const c = full.code as Partial<CodeSpec> | null | undefined
     full.code = c && typeof c.source === 'string' ? { name: String(c.name ?? 'Code'), source: c.source, unit: UNITS.includes(c.unit!) ? c.unit! : 'char', values: Object.fromEntries(Object.entries(c.values ?? {}).filter(([, v]) => isNum(v))), offset: isNum(c.offset) ? c.offset : 0 } : null
     full.depth = group(full.depth, makeDepth(100))
@@ -85,13 +100,17 @@ export function parseProject(json: string): Project {
     full.copies = group(full.copies, makeCopies(100))
     full.mask = group(full.mask, { row: '', invert: false })
     if (!isNum(full.choppy)) full.choppy = 0
-    if (full.type === 'text') { full.mark = group(full.mark, makeMark('highlight', 100)); full.counter = group(full.counter, COUNTER) }
+    if (full.type === 'text') { full.mark = group(full.mark, makeMark('highlight', 100)); full.counter = group(full.counter, COUNTER)
+      full.bits = Object.fromEntries(Object.entries(full.bits ?? {}).flatMap(([i, b]) => { const q = /^\d+$/.test(i) && group(b, makeBit()); return q ? [[i, q]] : [] }))
+      if (full.path) full.path = { ...full.path, lift: Number(full.path.lift) || 0 }
+      if (full.path?.nodes) full.path = { ...full.path, nodes: readNodes(full.path.nodes) }
+    }
     return full
   })
   const camera = { props: { ...REST_CAMERA, ...raw.camera?.props }, tracks: raw.camera?.tracks ?? {} }
   for (const p of CAM_PROPS) if (!isNum(camera.props[p])) camera.props[p] = REST_CAMERA[p]
   const empty = emptyProject()
-  return { ...empty, ...raw, background: { ...empty.background, ...raw.background, pattern: group(raw.background?.pattern, PATTERN) }, look: group(raw.look, empty.look) ?? empty.look, layers, camera, assets: raw.assets ?? {}, markers: (raw.markers ?? []).filter(isNum), tempo: readTempo(raw.tempo) }
+  return { ...empty, ...raw, tracks: readTracks(raw.tracks, []), background: { ...readMid({ ...empty.background, ...raw.background }), pattern: group(raw.background?.pattern, PATTERN) }, look: group(raw.look, empty.look) ?? empty.look, layers, camera, assets: raw.assets ?? {}, markers: (raw.markers ?? []).filter(isNum), tempo: readTempo(raw.tempo) }
 }
 
 /** `peek` is a moment that shows the template well. */
