@@ -12,7 +12,9 @@ import { pause, seek } from '../player'
 import { library, saveLibrary, useLibrary, type SavedCode, type SavedStyle } from '../library'
 import { get, pasteStyle, project, select, update, updateLayers, useStore } from '../store'
 import { Seg } from './fields'
+import { openMenu } from './ContextMenu'
 import { Icon } from './icons'
+import { presetMenu } from './menus'
 
 /** A small live picture drawn by the real engine. It rests on a telling frame and plays while pointed at. */
 const Thumb = memo(function Thumb({ make, rest, w, h }: { make: () => Project; rest: number; w: number; h: number }) {
@@ -76,6 +78,7 @@ const CODE_TILES = EXAMPLES.map((e) => ({ ...e, make: codeTile(e) }))
 const codeTiles = new Map<string, () => Project>()
 const codeTileOf = (c: SavedCode) => { const k = JSON.stringify([c.source, c.unit, c.values]); let f = codeTiles.get(k); if (!f) codeTiles.set(k, f = codeTile(c)); return f }
 
+const putStyle = (s: SavedStyle) => { if (!project().layers.some((l) => get().selected.includes(l.id))) addText(); pasteStyle(s.style) }
 /** What the user keeps for every project: code, styles and fonts. */
 export function WorkspacePane() {
   const lib = useLibrary(), any = useStore((s) => s.project.layers.some((l) => s.selected.includes(l.id))), code = useStore((s) => s.project.layers.find((l) => l.id === s.selected[0])?.code)
@@ -87,7 +90,7 @@ export function WorkspacePane() {
       <div className="row"><button type="button" onClick={() => { applyCode({ name: 'My motion', unit: 'char', source: NEW_CODE }); openTab('code') }}>New code</button><button type="button" disabled={!code} onClick={() => void keepCode()}>Add from selection</button></div>
       <div className="tiles">
         {lib.codes.map((c) => (
-          <div className="mine" key={c.id}>
+          <div className="mine" key={c.id} onContextMenu={(e) => openMenu(e, c.name, [{ name: 'Use', run: () => applyCode(c) }, { name: 'Delete', run: () => void saveLibrary({ codes: library().codes.filter((x) => x.id !== c.id) }) }])}>
             <button type="button" className="tile" aria-pressed={code?.source === c.source} onClick={() => applyCode(c)}><Thumb key={JSON.stringify([c.source, c.values])} make={codeTileOf(c)} rest={0.42} w={104} h={56} /><span>{c.name}</span></button>
             <button type="button" className="del" aria-label={`Delete code ${c.name}`} title="Delete" onClick={() => void saveLibrary({ codes: library().codes.filter((x) => x.id !== c.id) })}>✕</button>
           </div>
@@ -97,8 +100,8 @@ export function WorkspacePane() {
       <div className="row"><button type="button" disabled={!any} onClick={saveStyle}>Add from selection</button></div>
       <div className="tiles">
         {lib.styles.map((s) => (
-          <div className="mine" key={s.id}>
-            <button type="button" className="tile" onClick={() => { if (!project().layers.some((l) => get().selected.includes(l.id))) addText(); pasteStyle(s.style) }}><Thumb make={tileOf(s)} rest={1} w={104} h={56} /><span>{s.name}</span></button>
+          <div className="mine" key={s.id} onContextMenu={(e) => openMenu(e, s.name, [{ name: 'Use', run: () => putStyle(s) }, { name: 'Delete', run: () => void saveLibrary({ styles: library().styles.filter((x) => x.id !== s.id) }) }])}>
+            <button type="button" className="tile" onClick={() => putStyle(s)}><Thumb make={tileOf(s)} rest={1} w={104} h={56} /><span>{s.name}</span></button>
             <button type="button" className="del" aria-label={`Delete style ${s.name}`} title="Delete" onClick={() => void saveLibrary({ styles: library().styles.filter((x) => x.id !== s.id) })}>✕</button>
           </div>
         ))}
@@ -107,7 +110,7 @@ export function WorkspacePane() {
       <div className="row"><button type="button" onClick={() => void pickFont()}><Icon name="upload" />Upload fonts</button></div>
       <div className="fonts">
         {lib.fonts.map((f) => (
-          <div className="mine" key={f.id}>
+          <div className="mine" key={f.id} onContextMenu={(e) => openMenu(e, f.name, [{ name: 'Use', off: !any, run: () => font(f.name) }, { name: 'Delete', run: () => removeFont(f.id) }])}>
             <button type="button" disabled={!any} title={any ? 'Use for the selected text' : 'Select a text layer to use this font'} style={{ fontFamily: `"${f.name}", sans-serif` }} onClick={() => font(f.name)}>{f.name}</button>
             <button type="button" className="del" aria-label={`Delete font ${f.name}`} title="Delete" onClick={() => removeFont(f.id)}>✕</button>
           </div>
@@ -145,7 +148,7 @@ export function PresetsPane() {
         <button type="button" className="tile none" aria-pressed={!!layer && !active} disabled={!layer} onClick={() => applyPreset(tab, null)}><i>None</i><span>No motion</span></button>
         {tab !== 'loop' && <button type="button" className="tile none" aria-pressed={active === 'custom'} onClick={() => applyPreset(tab, 'custom')}><i>Custom</i><span>Set every value</span></button>}
         {TILES[tab].map((t) => (
-          <button type="button" className="tile" key={tab + t.id} aria-pressed={active === t.id} onClick={() => applyPreset(tab, t.id)}>
+          <button type="button" className="tile" key={tab + t.id} aria-pressed={active === t.id} onClick={() => applyPreset(tab, t.id)} onContextMenu={(e) => openMenu(e, ...presetMenu(tab, t.id, t.name))}>
             <Thumb make={t.make} rest={t.rest} w={104} h={56} /><span>{t.name}</span>
           </button>
         ))}
