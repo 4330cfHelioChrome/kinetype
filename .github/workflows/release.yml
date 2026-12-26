@@ -1,7 +1,8 @@
 # Publishes the desktop edition by itself: every push to main compares the version in package.json with the releases.
 # A version without a release is built for Windows, macOS and Linux and published. Any other push ends after the first job.
-# The release stays a draft until every system has been built, so neither people nor the update check of installed
-# programs see one with missing files. After a failed build, push the fix or use Actions > Release desktop edition > Run workflow.
+# The release stays a draft until Windows and Linux have been built, so the update check of installed programs never
+# finds missing files. macOS is added when it is ready: GitHub often has no free macOS machine, and that must not hold
+# back the others. If it is still missing, the next push tries again with the code of the release. After a failed build, push the fix or use Actions > Release desktop edition > Run workflow.
 name: Release desktop edition
 on:
   push:
@@ -21,6 +22,8 @@ jobs:
     outputs:
       tag: ${{ steps.make.outputs.tag }}
       needed: ${{ steps.make.outputs.needed }}
+      mac: ${{ steps.make.outputs.mac }}
+      ref: ${{ steps.make.outputs.ref }}
     steps:
       - uses: actions/checkout@v4
       - id: make
@@ -29,14 +32,19 @@ jobs:
           TAG="v$VERSION"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           STATE=$(gh release list --limit 100 --json tagName,isDraft --jq ".[] | select(.tagName == \"$TAG\") | if .isDraft then \"draft\" else \"public\" end")
-          if [ "$STATE" = public ]; then echo "$TAG is already released."; echo "needed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$STATE" = public ]; then
+            echo "$TAG is already released."
+            MAC=$(gh release view "$TAG" --json assets --jq 'any(.assets[].name; endswith(".dmg")) | not')
+            { echo "needed=false"; echo "mac=$MAC"; echo "ref=$TAG"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # The changes of this version from the README, then how to install.
           awk -v v="### $VERSION" '$0 == v { on = 1; next } /^##/ { on = 0 } on' README.md > notes.md
           grep -q '[^[:space:]]' notes.md || { echo "README.md has no changes under \"### $VERSION\"."; exit 1; }
           cat .github/release-notes.md >> notes.md
           if [ "$STATE" = draft ]; then gh release edit "$TAG" --target "$GITHUB_SHA" --notes-file notes.md
           else gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Kinetype $VERSION" --notes-file notes.md; fi
-          echo "needed=true" >> "$GITHUB_OUTPUT"
+          { echo "needed=true"; echo "mac=true"; echo "ref=$GITHUB_SHA"; } >> "$GITHUB_OUTPUT"
   build:
     needs: draft
     if: needs.draft.outputs.needed == 'true'
@@ -45,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -54,15 +62,32 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run dist
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: false
-      # The .yml and .blockmap files tell installed programs about the update. macOS only updates signed programs, so its files are not used.
+      # The .yml and .blockmap files tell installed programs about the update.
       - shell: bash
         run: |
           shopt -s nullglob
-          FILES=(release/*.exe release/*.dmg release/*.AppImage)
+          FILES=(release/*.exe release/*.AppImage)
           [ ${#FILES[@]} -gt 0 ] || { echo "No installer was built."; exit 1; }
           gh release upload "$TAG" "${FILES[@]}" release/*.exe.blockmap release/latest*.yml --clobber
+  mac:
+    needs: draft
+    if: needs.draft.outputs.mac == 'true'
+    # A missing macOS machine does not mark the whole run as failed.
+    continue-on-error: true
+    env:
+      TAG: ${{ needs.draft.outputs.tag }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ needs.draft.outputs.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - run: gh release upload "$TAG" release/*.dmg --clobber
   publish:
     needs: [draft, build]
     env:
