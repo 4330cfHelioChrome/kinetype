@@ -57,6 +57,18 @@ export interface Mark {
 /** Fills {n} in the text with a running number. */
 export interface Counter { from: number; to: number; delay: number; duration: number; ease: string; decimals: number; format: 'plain' | 'comma' | 'clock' }
 export interface Pattern { kind: 'dots' | 'grid' | 'stripes' | 'checker' | 'rays' | 'glow'; color: string; opacity: number; size: number; speed: number; angle: number }
+/** From `at` seconds on, music with this tempo and time signature. */
+export interface TempoPart {
+  at: number; bpm: number
+  /** Time signature: `beats` over `unit`. */
+  beats: number; unit: number
+  /** Steps per beat: 0 only bars, 1 beats, 2 halves, 3 triplets, 4 quarters and so on. */
+  div: number
+  swing: number
+  /** One 0 or 1 for every step of a bar, or null for all steps. */
+  hits: string | null
+}
+export interface Tempo { snap: boolean; parts: TempoPart[] }
 export interface Look { grain: number; vignette: number; scanlines: number }
 
 export interface Paint { color: string; color2: string | null; angle: number }
@@ -164,5 +176,6 @@ export interface Project {
   camera: Camera
   audio: AudioTrack | null
   markers: number[]
+  tempo: Tempo | null
   assets: Record<string, Asset>
 }
