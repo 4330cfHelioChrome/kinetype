@@ -11,6 +11,8 @@ import { ExportDialog } from './ExportDialog'
 import { HelpDialog } from './HelpDialog'
 import { Icon, type IconName } from './icons'
 import { Inspector } from './Inspector'
+import { ContextMenu, openMenu } from './ContextMenu'
+import { appMenu, SHAPES } from './menus'
 import { LyricsDialog } from './LyricsDialog'
 import { PresetsPane, TemplatesPane, WorkspacePane } from './Presets'
 import { Stage } from './Stage'
@@ -20,7 +22,6 @@ const REPO = 'https://github.com/4330cfHelioChrome/kinetype'
 const guide = () => void open(new URL('guide.html', location.href).href, '_blank', 'noopener')
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 type Item = [string, () => void, string?] | null
-const SHAPES: [ShapeKind, string][] = [['rect', 'Rectangle'], ['ellipse', 'Ellipse'], ['line', 'Line'], ['arrow', 'Arrow'], ['bubble', 'Speech bubble'], ['heart', 'Heart'], ['cross', 'Plus'], ['triangle', 'Triangle'], ['star', 'Star'], ['polygon', 'Polygon']]
 
 const newProject = () => { pause(); update(() => emptyProject()); select([]); seek(0); say('New project. Undo brings the old one back.') }
 const pasteAny = () => { if (!pasteKey(now())) paste() }
@@ -31,7 +32,7 @@ const camera = () => select([CAMERA])
 const MENUS: [string, Item[]][] = [
   ['File', [['New', newProject], ['Open', () => void pickProject(), 'Ctrl+O'], ['Save', save, 'Ctrl+S'], null, ['Save workspace', saveWorkspace], ['Open workspace', () => void pickWorkspace()], null, ['Export', () => openDialog('export'), 'Ctrl+E']]],
   ['Edit', [['Undo', undo, 'Ctrl+Z'], ['Redo', redo, 'Ctrl+Shift+Z'], null, ['Copy', copy, 'Ctrl+C'], ['Paste', pasteAny, 'Ctrl+V'], ['Duplicate', duplicate, 'Ctrl+D'], ['Split at playhead', () => splitAt(now()), 'S'], null, ['Copy style', takeStyle, 'Ctrl+Alt+C'], ['Paste style', giveStyle, 'Ctrl+Alt+V'], ['Save style', saveStyle], null, ['Edit code', () => openTab('code')], ['Add code to workspace', () => void keepCode()], null, ['Split into words', () => split('word')], ['Split into lines', () => split('line')], ['Split into letters', () => split('char')], ['Play one after another', () => sequenceSelected(null)], ['Start 0.1 s apart', () => sequenceSelected(0.1)], null, ['Move up', () => reorder(1), 'Ctrl+]'], ['Move down', () => reorder(-1), 'Ctrl+['], ['Delete', removeSelected, 'Del'], null, ['Select all', () => select(project().layers.map((l) => l.id)), 'Ctrl+A']]],
-  ['Add', [['Text', addText, 'T'], ['Counting number', addCounter], ...SHAPES.map(([k, n]): Item => [n, () => addShape(k)]), ['Image', () => void pickImage()], ['Font files', () => void pickFont()]]],
+  ['Add', [['Text', () => addText(), 'T'], ['Counting number', () => addCounter()], ...SHAPES.map(([k, n]): Item => [n, () => addShape(k)]), ['Image', () => void pickImage()], ['Font files', () => void pickFont()]]],
   ['Camera', [['Select the camera', camera, 'C'], ['Show the selection here', frameSelection, 'F'], ['Keyframe the position', keyAll, 'K'], null, ['Camera view', () => setScene(false)], ['Whole scene', () => setScene(true)]]],
   ['Audio', [['Add music', () => void pickAudio()], ['Lyrics', () => openDialog('lyrics')], null, ['Set the beat', () => openBeat(), 'B'], ['Change the beat here', changeBeatHere, 'Shift+B'], ['Beat from the music', beatFromMusic], ['Move selection to the beat', snapToBeat, 'Q'], ['Place selection on beats', cutToMarkers], null, ['Detect beats', beats], ['Set marker', addMarker, 'M'], ['Clear markers', () => update((p) => ({ ...p, markers: [] }))]]],
   ['Help', [['Quick help', () => openDialog('help'), '?'], ['Guide ↗', guide], ...(desktop ? [['Check for updates', () => void desktop!.update()] satisfies Item] : []), ['Source code ↗', () => void open(REPO, '_blank', 'noopener')]]],
@@ -59,7 +60,7 @@ const nudge = (dx: number, dy: number) => updateLayers(get().selected, (l) => {
 function useShortcuts() {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (document.querySelector('dialog[open]')) return
+      if (document.querySelector('dialog[open], .ctx')) return
       const el = e.target as HTMLElement, typing = el.matches('input:not([type=checkbox]):not([type=range]), textarea, select')
       const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase()
       const hit = (fn: () => void) => { e.preventDefault(); fn() }
@@ -95,7 +96,7 @@ function useShortcuts() {
       if (e.code === 'Home') return hit(() => seek(0))
       if (e.code === 'End') return hit(() => seek(project().duration))
       if (e.code === 'Delete' || e.code === 'Backspace') return hit(removeSelected)
-      if (e.code === 'KeyT') return hit(addText)
+      if (e.code === 'KeyT') return hit(() => addText())
       if (e.code === 'KeyS') return hit(() => splitAt(now()))
       if (e.code === 'KeyC') return hit(camera)
       if (e.code === 'KeyF') return hit(frameSelection)
@@ -162,7 +163,7 @@ export function App() {
   }, [menu])
   const opener = (id: string) => (v: boolean, hover?: boolean) => { if (hover) { if (menu && menu !== 'shape' && id !== 'shape') setMenu(id) } else setMenu(v ? id : null) }
   return (
-    <div className="wrap" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void importFiles([...e.dataTransfer.files]) }}>
+    <div className="wrap" onContextMenu={(e) => { if (!(e.target as Element).closest('input:not([type=checkbox]):not([type=range]):not([type=color]), textarea, a, dialog')) openMenu(e, ...appMenu()) }} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void importFiles([...e.dataTransfer.files]) }}>
       <header className="mast">
         <h1><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 6v20M25 6 9 16l16 10" fill="none" stroke="currentColor" strokeWidth="2.6" /><g fill="var(--bg)" stroke="currentColor" strokeWidth="1.6"><rect x="5" y="4" width="4" height="4" /><rect x="5" y="24" width="4" height="4" /><rect x="23" y="4" width="4" height="4" /><rect x="23" y="24" width="4" height="4" /></g></svg>Kinetype</h1>
         <nav className="menubar" aria-label="Menus">{MENUS.map(([label, items]) => <Menu key={label} label={label} items={items} openOn={menu === label} setOpen={opener(label)} />)}</nav>
@@ -184,7 +185,7 @@ export function App() {
         <section className="pane centre" aria-label="Preview">
           <div className="ptabs"><span className="ptab on">Preview</span></div>
           <div className="tools">
-            <Tool icon="text" label="Text" title="Add text (T)" onClick={addText} />
+            <Tool icon="text" label="Text" title="Add text (T)" onClick={() => addText()} />
             <Menu label={<><Icon name="shape" /><span className="lbl">Shape</span></>} title="Add a shape" className="" items={SHAPES.map(([k, s]): Item => [s, () => addShape(k)])} openOn={menu === 'shape'} setOpen={opener('shape')} />
             <Tool icon="image" label="Image" title="Add an image" onClick={() => void pickImage()} />
             <Tool icon="music" label="Music" title="Add music" onClick={() => void pickAudio()} />
@@ -211,6 +212,7 @@ export function App() {
       </main>
       <div className="status"><span className={ui.bad ? 'bad' : ''} role="status">{ui.status}</span><span>{n ? `${n} selected · ` : ''}{layers} layer{layers === 1 ? '' : 's'}</span></div>
       <footer><span>Made by <a href="https://github.com/4330cfHelioChrome" target="_blank" rel="noopener">4330cfHelioChrome</a> · <a href={REPO} target="_blank" rel="noopener">Source code</a></span></footer>
+      <ContextMenu />
       {ui.dialog === 'export' && <ExportDialog onClose={() => openDialog(null)} />}
       {ui.dialog === 'lyrics' && <LyricsDialog onClose={() => openDialog(null)} />}
       {ui.dialog === 'help' && <HelpDialog onClose={() => openDialog(null)} />}
