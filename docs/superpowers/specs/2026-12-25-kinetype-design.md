@@ -9,6 +9,7 @@ An editor dedicated to typography and motion graphics that is easy to use. It mu
 - Music sync: waveform, beat detection, snapping, LRC/SRT import, tap-to-time lyrics.
 - Camera (2.5D): keyframed position, zoom, rotation and depth, plus one-click flights from word to word.
 - Every easing, preset and camera move works in one click and exposes all its values.
+- Text on curves (arc, circle, wave, free) that works with every preset.
 - Web edition on GitHub Pages: no install, no server, export up to 1080p.
 - Desktop edition on GitHub Releases: the same editor plus the features below.
 
