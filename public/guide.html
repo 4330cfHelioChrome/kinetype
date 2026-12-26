@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="How to use Kinetype: presets, keyframes, camera, curved text, motion code, workspace, fonts, music and export.">
+<title>Guide · Kinetype</title>
+<link rel="icon" href="./favicon.svg">
+<style>
+:root { color-scheme: dark; --bg: #0f1114; --panel: #16191e; --line: #22262d; --line2: #343a44; --text: #e8eaee; --body: #cfd3da; --dim: #8a919d; --ok: #7ab8a3; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+* { box-sizing: border-box; }
+html { scroll-padding-top: 16px; }
+body { margin: 0; background: var(--bg); color: var(--body); font: 14px/1.65 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 980px; margin: 0 auto; padding: 28px 24px 80px; }
+h1, h2, h3, b, dt { color: var(--text); }
+h1 { font-size: 22px; letter-spacing: .12em; text-transform: uppercase; margin: 0 0 6px; }
+h2 { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; margin: 44px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line2); }
+h3 { font-size: 14px; margin: 22px 0 6px; }
+a { color: var(--text); text-decoration: none; border-bottom: 1px solid var(--line2); } a:hover { border-color: var(--text); }
+.lead, figcaption { color: var(--dim); }
+.toc { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 16px 0 0; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line2); font-size: 13px; }
+ul, ol { padding-left: 22px; } li { margin: 3px 0; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 8px 0 4px; font-size: 13px; }
+td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; } td:first-child { width: 32%; color: var(--text); }
+kbd { font: 12px var(--mono); color: var(--text); border: 1px solid var(--line2); background: var(--panel); padding: 0 5px; }
+code, pre { font-family: var(--mono); font-size: 12.5px; color: var(--text); } pre { background: #0b0d10; border: 1px solid var(--line2); padding: 12px 14px; overflow: auto; line-height: 1.6; } pre i { color: #6d7683; font-style: normal; }
+.tip { background: var(--panel); border: 1px solid var(--line2); padding: 8px 12px; margin: 12px 0; font-size: 13px; }
+figure { margin: 16px 0; } figure img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line2); } figcaption { font-size: 12px; margin-top: 6px; }
+.figs { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: flex-start; } .figs figure { flex: 0 1 auto; }
+@media (max-width: 700px) { main { padding: 18px 14px 60px; } table, tbody, tr, td { display: block; width: auto !important; } tr { border-bottom: 1px solid var(--line); padding: 6px 0; } td { border: 0; padding: 1px 0; } }
+</style>
+</head>
+<body>
+<main>
+<p><a href="./index.html">← Back to Kinetype</a></p>
+<h1>Kinetype · Guide</h1>
+<p class="lead">An editor for typography and motion graphics. This guide goes through the screen, every tool and every shortcut. Your projects stay on your computer; nothing is uploaded.</p>
+<nav class="toc" aria-label="Contents"><a href="#start">Quick start</a><a href="#screen">The screen</a><a href="#layers">Layers</a><a href="#text">Text and fonts</a><a href="#presets">Presets</a><a href="#keyframes">Keyframes</a><a href="#easing">Easing</a><a href="#stretch">Squash and stretch</a><a href="#code">Motion code</a><a href="#reference">Code reference</a><a href="#workspace">Workspace</a><a href="#curve">Curved text</a><a href="#camera">Camera</a><a href="#music">Music and lyrics</a><a href="#export">Saving and export</a><a href="#desktop">Desktop program</a><a href="#devices">Phones and tablets</a><a href="#keys">All shortcuts</a><a href="#problems">If something is wrong</a></nav>
+
+<h2 id="start">Quick start</h2>
+<figure><img src="guide-img/overview.jpg" width="1440" height="900" alt="The editor with the library on the left, the preview in the middle, the properties on the right and the timeline below."><figcaption>Library on the left, preview in the middle, properties on the right, timeline below.</figcaption></figure>
+<ol>
+<li>Open <b>Templates</b> on the left and click one. It replaces the project; <kbd>Ctrl+Z</kbd> brings the old one back.</li>
+<li>Click a text in the preview and change its words under <b>Properties</b>. A double-click on the text jumps to the text box.</li>
+<li>Open <b>Presets</b> and click a motion. <b>In</b> is how the text appears, <b>Loop</b> what it does while it stays, <b>Out</b> how it leaves, <b>Code</b> a motion you can rewrite.</li>
+<li>Press <kbd>Space</kbd> to watch, then <b>Export</b> to get a video.</li>
+</ol>
+<p>The project is kept in this browser while you work, so a reload loses nothing. <b>Save</b> writes a <code>.kinetype</code> file with its images, music and fonts inside.</p>
+
+<h2 id="screen">The screen</h2>
+<h3>Top row and tools</h3>
+<figure><img src="guide-img/tools.jpg" width="799" height="45" alt="Tools: Text, Shape, Image, Music, Lyrics, Camera, then icons for undo, redo, duplicate, split and delete."><figcaption>Add things on the left; undo, redo, duplicate, split and delete on the right. Point at an icon to read its name and shortcut.</figcaption></figure>
+<table>
+<tr><td>File, Edit, Add, Camera, Audio, Help</td><td>The menus hold every command. Shortcuts are written next to them.</td></tr>
+<tr><td>Library (left)</td><td><b>Presets</b>: ready motions. <b>Workspace</b>: your own code, styles and fonts. <b>Templates</b>: complete projects.</td></tr>
+<tr><td>Preview (middle)</td><td>Drag a layer to move it, a corner to scale it, a side to stretch it, the round handle to turn it. It snaps to the center; <kbd>Alt</kbd> switches that off, <kbd>Shift</kbd> keeps the move straight. <kbd>Ctrl</kbd>+wheel zooms the preview, a click on the percentage fits it again.</td></tr>
+<tr><td>Bar below the preview</td><td><b>Camera view</b> or <b>Whole scene</b>, the paths of moving layers, and the <b>Safe area</b> that phone and TV players do not cover.</td></tr>
+<tr><td>Properties and Code (right)</td><td>The values of the selected layer, or of the project when nothing is selected. Drag the name of a number left or right to change it (<kbd>Shift</kbd> faster, <kbd>Alt</kbd> finer).</td></tr>
+<tr><td>Bars between the panes</td><td>Drag them to change the size of a pane.</td></tr>
+</table>
+<h3>Timeline</h3>
+<figure><img src="guide-img/timeline.jpg" width="1392" height="252" alt="The timeline with the camera row, layers and keyframes of the selected layer."><figcaption>Play buttons, the camera row, one row per layer, and the keyframes of the selected layer.</figcaption></figure>
+<table>
+<tr><td>Play buttons</td><td>To the start, one frame back, play or pause, one frame forward, repeat, and repeat only a range (set it with <kbd>I</kbd> and <kbd>O</kbd>).</td></tr>
+<tr><td>Speed list</td><td>Plays slower or faster to check details. Exports are not affected.</td></tr>
+<tr><td>Bars</td><td>Drag to move a layer in time, drag an end to change its length. They snap to other layers, markers and the playhead; <kbd>Alt</kbd> switches that off.</td></tr>
+<tr><td>Lock and eye</td><td>Protect a row from changes, or hide it.</td></tr>
+<tr><td>Arrows</td><td>Move the selected layer in front of or behind others. The top row is in front.</td></tr>
+</table>
+
+<h2 id="layers">Layers</h2>
+<ul>
+<li><kbd>Shift</kbd>+click selects several layers. A change then applies to all of the same type.</li>
+<li><b>Edit &gt; Split into words, lines or letters</b> turns one text into several layers that stay where they were.</li>
+<li><b>Edit &gt; Play one after another</b> and <b>Start 0.1 s apart</b> arrange the selected layers in time.</li>
+<li><b>Copy style</b> and <b>Paste style</b> transfer look and motion, but not the text.</li>
+<li>The six align buttons at the top of Properties place a layer at the edges or the center of the canvas.</li>
+</ul>
+
+<h2 id="text">Text and fonts</h2>
+<div class="figs">
+<figure><img src="guide-img/fonts.jpg" width="316" height="518" alt="The font list. Every name is written in its own font."><figcaption>Every name is written in its own font.</figcaption></figure>
+</div>
+<p>Click the font to open the list. Type to search, or use the up and down keys to try fonts on the text.</p>
+<h3 id="fonts">Your own font files</h3>
+<ol>
+<li>Click <b>Upload</b> in the font list, or drop the files onto the window. TTF, OTF, WOFF and WOFF2 work, several at once.</li>
+<li>The font is used for the selected text and appears under <b>Your fonts</b> in every project.</li>
+</ol>
+<p>A project file carries the uploaded fonts it uses, so it looks the same on another computer. The Weight setting changes uploaded fonts only if the file is a variable font; otherwise upload the bold file as well. Check the license of a font before you publish with it.</p>
+<table>
+<tr><td>Fit</td><td>Makes the text as large as the canvas allows.</td></tr>
+<tr><td>Accent words</td><td>Puts a second color on the words between <code>*asterisks*</code>.</td></tr>
+<tr><td>Fill and outline</td><td>Solid color, gradient or no fill, and an outline of any width.</td></tr>
+<tr><td>Shadow and blend</td><td>Shadow or glow, and how the layer mixes with what is behind it.</td></tr>
+</table>
+
+<h2 id="presets">Presets</h2>
+<p>Point at a tile to see it move, click it to use it. Every preset can be adjusted under Properties:</p>
+<table>
+<tr><td>Time per unit, Delay between</td><td>How long one letter takes, and how much later the next one starts.</td></tr>
+<tr><td>Move by</td><td>Letters, words, lines or the whole text.</td></tr>
+<tr><td>Order</td><td>First to last, last to first, from the center, or random.</td></tr>
+<tr><td>Strength</td><td>How far it moves, turns and scales. 1 is the original, a negative value reverses it.</td></tr>
+<tr><td>Custom</td><td>Set the start values yourself: shift, scale, rotation, opacity, blur.</td></tr>
+</table>
+
+<h2 id="keyframes">Keyframes</h2>
+<ol>
+<li>Select a layer and move the playhead to the start of the move.</li>
+<li>Press ◆ next to a property, for example X.</li>
+<li>Move the playhead and change the value. The next keyframe is made for you.</li>
+</ol>
+<p>Click a keyframe in the timeline to change its time, value and easing. Drag it to move it; <kbd>Shift</kbd>+drag moves all that follow. <kbd>J</kbd> and <kbd>L</kbd> jump between keyframes. <kbd>Ctrl+C</kbd> and <kbd>Ctrl+V</kbd> copy a selected keyframe to the playhead, also to another layer. ◆ on an existing keyframe removes it.</p>
+
+<h2 id="easing">Easing</h2>
+<figure><img src="guide-img/easing.jpg" width="316" height="518" alt="Easing settings: family, direction, sliders and the curve."><figcaption>Bounce with its two settings.</figcaption></figure>
+<p>Easing decides how a move speeds up and slows down. <b>Out</b> suits entrances, <b>In</b> suits exits.</p>
+<table>
+<tr><td>Ease, Expo</td><td>Strength: how sharp the start or the stop is.</td></tr>
+<tr><td>Back</td><td>Overshoot: how far it goes past the end before it returns.</td></tr>
+<tr><td>Elastic</td><td>Swings and damping.</td></tr>
+<tr><td>Bounce</td><td>Number of bounces, and how much height each one keeps.</td></tr>
+<tr><td>Steps</td><td>Number of jumps instead of a smooth move.</td></tr>
+<tr><td>Custom curve</td><td>Drag the two yellow points, or type their coordinates.</td></tr>
+</table>
+<p><b>Save curve</b> keeps a curve for every project.</p>
+
+<h2 id="stretch">Squash and stretch</h2>
+<figure><img src="guide-img/stretch.jpg" width="708" height="367" alt="A stretched text with handles on its sides."><figcaption>Drag the flat handles on the sides to stretch or squash a layer.</figcaption></figure>
+<p>There are three ways, from quick to exact:</p>
+<ul>
+<li><b>By hand:</b> drag a side handle in the preview, or set <b>Stretch X</b> and <b>Stretch Y</b>. With ◆ both can change over time.</li>
+<li><b>Ready made:</b> Presets &gt; Code &gt; Squash bounce, Drop and squash, Jelly, Taffy, Dash in, Beat squash. Each has sliders.</li>
+<li><b>In code:</b> see the next part.</li>
+</ul>
+
+<h2 id="code">Motion code</h2>
+<figure><img src="guide-img/code.jpg" width="1124" height="518" alt="The Code tab next to the preview."><figcaption>The Code tab. The preview follows while you type.</figcaption></figure>
+<p>The code is worked out again for every frame and every letter. It says where the letter is at that moment.</p>
+<h3>First code</h3>
+<ol>
+<li>Select a text and open the <b>Code</b> tab on the right. Choose <b>New code</b> under Motion.</li>
+<li>Replace the code with this line and press play:</li>
+</ol>
+<pre>y = -100 * abs(wave(t))</pre>
+<p><code>t</code> is the time in seconds. <code>wave(t)</code> swings between -1 and 1 once a second, and <code>abs</code> folds it upwards. The letters jump 100 pixels. Up is negative.</p>
+<p>Make each letter start a little later with <code>i</code>, its number in the text:</p>
+<pre>y = -100 * abs(wave(t - i * 0.05))</pre>
+<p>Now flatten the letters when they touch the ground. <code>squash</code> above 0 is flat and wide, below 0 tall and thin. <code>anchory = 1</code> keeps the feet on the baseline:</p>
+<pre>jump = abs(wave(t - i * 0.05))
+y = -100 * jump
+squash = 0.4 * (1 - smooth(0, 0.4, jump))
+anchory = 1</pre>
+<h3>Sliders</h3>
+<p>A line that starts with <code>param</code> makes a slider: name, value, lowest, highest. Then you can adjust the motion without touching the code.</p>
+<pre>param height = 100, 0, 600   <i># not allowed: "height" is already a result</i>
+param hop = 100, 0, 600      <i># fine</i>
+y = -hop * abs(wave(t))</pre>
+<h3>Moving from one place to another</h3>
+<p><code>keys</code> writes keyframes as text: time, value, and the easing to the next one.</p>
+<pre>x = keys(t, 0, -800, "back(out,2)", 0.6, 0, "hold", 2, 0, "power(in,3)", 2.5, 900)
+squash = keys(t, 0, -0.5, "easeOut", 0.5, 0.3, "elastic(out,3,5)", 1.3, 0)</pre>
+<h3>Conditions</h3>
+<pre>if t &lt; 0.5 {
+  opacity = t * 2
+} else {
+  rotate = 5 * wave(t)
+}
+color = i % 2 == 0 ? "#ffcc00" : "#ff5533"</pre>
+<h3>Moving to the music</h3>
+<p><code>beat</code> is the time since the last marker. Set markers with Audio &gt; Detect beats first.</p>
+<pre>squash = 0.4 * exp(-7 * beat) * cos(beat * 18)
+anchory = 1</pre>
+<div class="tip">If something is wrong, the line number turns red and the message names the mistake, for example: <i>Line 2: "sizee" has no value yet. Did you mean "size"?</i></div>
+<p>The code adds to the In, Loop and Out motions and works on curved text, shapes and images too. It can only calculate. It cannot read files or reach the internet, so a project from someone else is safe to open.</p>
+
+<h2 id="reference">Code reference</h2>
+<p>The same lists are at the bottom of the Code tab. A click there puts the word into the code.</p>
+<h3>Results you can set</h3>
+<table>
+<tr><td><code>x</code></td><td>Move right, in pixels</td></tr>
+<tr><td><code>y</code></td><td>Move down, in pixels</td></tr>
+<tr><td><code>squash</code></td><td>Above 0 flat and wide, below 0 tall and thin. The area stays the same.</td></tr>
+<tr><td><code>width</code></td><td>Stretch sideways, 1 is normal</td></tr>
+<tr><td><code>height</code></td><td>Stretch upright, 1 is normal</td></tr>
+<tr><td><code>scale</code></td><td>Size, 1 is normal</td></tr>
+<tr><td><code>rotate</code></td><td>Turn, in degrees</td></tr>
+<tr><td><code>slant</code></td><td>Slant, in degrees</td></tr>
+<tr><td><code>opacity</code></td><td>0 to 1</td></tr>
+<tr><td><code>blur</code></td><td>In pixels</td></tr>
+<tr><td><code>anchorx</code></td><td>Point that stays in place: 0 left, 1 right</td></tr>
+<tr><td><code>anchory</code></td><td>Point that stays in place: 0 top, 1 baseline</td></tr>
+<tr><td><code>color</code></td><td>A color: "#ffcc00", hsl(), mix()</td></tr>
+</table>
+<h3>Values you can read</h3>
+<table>
+<tr><td><code>t</code></td><td>Seconds since the layer started</td></tr>
+<tr><td><code>left</code></td><td>Seconds until the layer ends</td></tr>
+<tr><td><code>length</code></td><td>Length of the layer in seconds</td></tr>
+<tr><td><code>p</code></td><td>Progress of the layer, 0 to 1</td></tr>
+<tr><td><code>i</code></td><td>Number of the letter, word or line, from 0</td></tr>
+<tr><td><code>n</code></td><td>How many there are</td></tr>
+<tr><td><code>w</code></td><td>Its width in pixels</td></tr>
+<tr><td><code>h</code></td><td>Its line height in pixels</td></tr>
+<tr><td><code>size</code></td><td>Font size, or the height of a shape</td></tr>
+<tr><td><code>cx</code></td><td>Its distance from the center, sideways</td></tr>
+<tr><td><code>cy</code></td><td>Its distance from the center, downwards</td></tr>
+<tr><td><code>beat</code></td><td>Seconds since the last marker (99 before the first)</td></tr>
+<tr><td><code>beats</code></td><td>Markers passed so far</td></tr>
+<tr><td><code>time</code></td><td>Seconds since the project started</td></tr>
+<tr><td><code>pi</code></td><td>3.14159</td></tr>
+<tr><td><code>tau</code></td><td>6.28318, a full turn for sin and cos</td></tr>
+</table>
+<h3>Functions</h3>
+<table>
+<tr><td><code>wave(v)</code></td><td>Sine wave that repeats every 1</td></tr>
+<tr><td><code>ease(v, "back(out,2)")</code></td><td>Any easing of the program, for v from 0 to 1</td></tr>
+<tr><td><code>spring(t, speed, damping)</code></td><td>Goes from 0 to 1 and swings around it</td></tr>
+<tr><td><code>keys(t, 0,-200,"bounceOut", 0.6,0)</code></td><td>Keyframes: time, value, and the easing to the next</td></tr>
+<tr><td><code>smooth(a, b, v)</code></td><td>0 below a, 1 above b, soft in between</td></tr>
+<tr><td><code>map(v, a, b, c, d)</code></td><td>Turns the range a..b into c..d</td></tr>
+<tr><td><code>lerp(a, b, k)</code></td><td>Blend of two numbers</td></tr>
+<tr><td><code>mix("#f00", "#00f", k)</code></td><td>Blend of two colors</td></tr>
+<tr><td><code>hsl(hue, saturation, lightness)</code></td><td>Color from 0..360, 0..100, 0..100</td></tr>
+<tr><td><code>rand(i, seed)</code></td><td>Fixed random number from 0 to 1</td></tr>
+<tr><td><code>noise(v, seed)</code></td><td>Soft random movement from -1 to 1</td></tr>
+<tr><td><code>clamp(v, a, b)</code></td><td>Keeps v between a and b</td></tr>
+<tr><td><code>fract  mod  floor  ceil  round</code></td><td>Rounding and remainders</td></tr>
+<tr><td><code>sin  cos  tan  atan2  abs  sign  sqrt  pow  exp  log  min  max</code></td><td>The usual functions</td></tr>
+</table>
+<h3>Easing names for ease() and keys()</h3>
+<p><code>linear</code>, <code>hold</code>, <code>power(out,3)</code>, <code>expo(out,10)</code>, <code>back(out,1.7)</code>, <code>elastic(out,3,5)</code>, <code>bounce(out,3,0.25)</code>, <code>steps(5)</code>, <code>bezier(0.4,0,0.2,1)</code>. Write <code>in</code>, <code>out</code> or <code>inOut</code> first, then the settings.</p>
+<h3>Signs</h3>
+<p><code>+ - * / %</code>, <code>^</code> for powers, <code>&lt; &gt; &lt;= &gt;= == !=</code>, <code>and or not</code>, <code>a ? b : c</code>, <code>+= -= *= /=</code>. <code>#</code> starts a comment. One instruction per line, or <code>;</code> between them. There are no loops, because the code already runs for every letter and frame.</p>
+
+<h2 id="workspace">Workspace</h2>
+<div class="figs"><figure><img src="guide-img/workspace.jpg" width="260" height="619" alt="The Workspace with saved code, a saved style and an uploaded font."><figcaption>Saved code, styles and fonts.</figcaption></figure></div>
+<p>The Workspace keeps what you made for every project.</p>
+<table>
+<tr><td>Code</td><td>Name your code at the top of the Code tab and click <b>Add to workspace</b>. Later, one click on its tile applies it. The slider positions are kept as well. Adding a code with the same name replaces the old one.</td></tr>
+<tr><td>Styles</td><td>Look and motion of a layer together.</td></tr>
+<tr><td>Fonts</td><td>Your uploaded font files.</td></tr>
+<tr><td>Save workspace, Open</td><td>Writes everything into one file and reads it again, for another browser or the desktop program. Opening adds to what is there.</td></tr>
+</table>
+<div class="tip">The Workspace is stored in the browser. Clearing the data of this website deletes it, so save the file now and then.</div>
+
+<h2 id="curve">Curved text</h2>
+<p>Select a text, open <b>Curve</b> and choose what it follows: <b>Arc</b>, <b>Circle</b>, <b>Wave</b> or <b>Free curve</b>. A free curve has four yellow handles in the preview.</p>
+<ul>
+<li><b>Bend</b> and <b>Along the curve</b> can be keyframed.</li>
+<li><b>Turn once around</b> or <b>Run along the curve</b> makes those keyframes for you.</li>
+<li><b>Close the circle</b> sets the radius so that the text goes around exactly once.</li>
+</ul>
+
+<h2 id="camera">Camera</h2>
+<figure><img src="guide-img/scene.jpg" width="1124" height="518" alt="The whole scene with the frame and the path of the camera."><figcaption>Whole scene: the green frame is what the camera sees.</figcaption></figure>
+<table>
+<tr><td>Select it</td><td>Press <kbd>C</kbd>. Drag the preview to pan, turn the wheel to zoom.</td></tr>
+<tr><td>Keyframe it</td><td><kbd>K</kbd> keeps the present position. <kbd>F</kbd> moves the camera to the selected layer.</td></tr>
+<tr><td>Quick moves</td><td>Push in, pull out, drift, tilt, punch on beats, shake.</td></tr>
+<tr><td>Fly through layers</td><td>Write a sentence, use <b>Edit &gt; Split into words</b>, then <b>Build flight</b>. The camera visits every word.</td></tr>
+<tr><td>Depth</td><td>Layers with a larger Depth lie farther away and move less. <b>Depth blur</b> under Lens blurs what is out of focus.</td></tr>
+<tr><td>Ignore the camera</td><td>Keeps a layer in place, for example a logo.</td></tr>
+</table>
+<p>The camera cannot tip letters backwards in space; layers always face it.</p>
+
+<h2 id="music">Music and lyrics</h2>
+<ol>
+<li><b>Audio &gt; Add music</b>. MP3, WAV, M4A, OGG and FLAC work in most browsers.</li>
+<li><b>Audio &gt; Detect beats</b> puts a marker on every beat. <kbd>M</kbd> sets or removes one by hand, also while playing.</li>
+<li>Layers and keyframes snap to the markers. <b>Place selection on markers</b> gives each selected layer its own beat.</li>
+<li><b>Audio &gt; Lyrics</b>: paste the words, open an LRC or SRT file, or tap along with <b>Tap to time</b>.</li>
+</ol>
+<p>All lyric lines share one row. Click the name of the row to select them all and style the whole song at once.</p>
+
+<h2 id="export">Saving and export</h2>
+<table>
+<tr><td>Save</td><td>A <code>.kinetype</code> file you can open again and give to others.</td></tr>
+<tr><td>MP4</td><td>For almost everything. No transparency.</td></tr>
+<tr><td>WebM</td><td>Smaller, and keeps a transparent background.</td></tr>
+<tr><td>GIF</td><td>For chats and short loops. Large files, no sound.</td></tr>
+<tr><td>PNG</td><td>A still picture of the present frame.</td></tr>
+</table>
+<p>For a transparent background, set Background to <b>None</b> in the project properties.</p>
+
+<h2 id="desktop">Desktop program</h2>
+<p>The <a href="https://github.com/4330cfHelioChrome/kinetype/releases">desktop program</a> does everything the website does, plus 1440p and 4K, ProRes 4444, PNG sequences, motion blur, the fonts installed on the computer, and batch export: write <code>{{name}}</code> in a text and load a CSV file with a <code>name</code> column in the Export window. Every row becomes one video. To take your workspace along, save it on the website and open the file in the program.</p>
+
+<h2 id="devices">Phones and tablets</h2>
+<div class="figs">
+<figure><img src="guide-img/phone.jpg" width="260" height="563" alt="The editor on a phone."><figcaption>Upright phone.</figcaption></figure>
+<figure><img src="guide-img/phone-side.jpg" width="560" height="259" alt="The editor on a phone on its side."><figcaption>Phone on its side.</figcaption></figure>
+</div>
+<p>On a small screen the preview and the play buttons stay in view. The bar at the bottom switches between <b>Library</b>, <b>Properties</b> and <b>Timeline</b>; tap the open one again to fold it away. <b>Multi</b> below the preview stands in for <kbd>Shift</kbd>: every tap adds a layer to the selection. − and + zoom the preview.</p>
+
+<h2 id="keys">All shortcuts</h2>
+<p>On a Mac, use Cmd in place of Ctrl.</p>
+<table>
+<tr><td><kbd>Space</kbd></td><td>Play or pause</td></tr>
+<tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>One frame back or forward (<kbd>Shift</kbd>: 10)</td></tr>
+<tr><td><kbd>Home</kbd> <kbd>End</kbd></td><td>Start or end</td></tr>
+<tr><td><kbd>J</kbd> <kbd>L</kbd></td><td>Previous or next keyframe</td></tr>
+<tr><td><kbd>I</kbd> <kbd>O</kbd></td><td>Start or end of the range to repeat</td></tr>
+<tr><td><kbd>T</kbd></td><td>Add text</td></tr>
+<tr><td><kbd>S</kbd></td><td>Split the selected layers at the playhead</td></tr>
+<tr><td><kbd>M</kbd></td><td>Set or remove a marker</td></tr>
+<tr><td><kbd>C</kbd> <kbd>F</kbd> <kbd>K</kbd></td><td>Camera: select, show the selection, keyframe the position</td></tr>
+<tr><td><kbd>Alt</kbd>+arrows</td><td>Nudge by 1 px (<kbd>Shift</kbd>: 10)</td></tr>
+<tr><td><kbd>Ctrl+Z</kbd> <kbd>Ctrl+Shift+Z</kbd></td><td>Undo, redo</td></tr>
+<tr><td><kbd>Ctrl+C</kbd> <kbd>Ctrl+V</kbd> <kbd>Ctrl+D</kbd></td><td>Copy, paste, duplicate</td></tr>
+<tr><td><kbd>Ctrl+Alt+C</kbd> <kbd>Ctrl+Alt+V</kbd></td><td>Copy style, paste style</td></tr>
+<tr><td><kbd>Ctrl+]</kbd> <kbd>Ctrl+[</kbd></td><td>Move the layer to the front or back</td></tr>
+<tr><td><kbd>Ctrl+A</kbd> <kbd>Esc</kbd></td><td>Select all, select nothing</td></tr>
+<tr><td><kbd>Delete</kbd></td><td>Delete the layer or keyframe</td></tr>
+<tr><td><kbd>Ctrl+S</kbd> <kbd>Ctrl+O</kbd> <kbd>Ctrl+E</kbd></td><td>Save, open, export</td></tr>
+<tr><td><kbd>Ctrl</kbd>+wheel</td><td>Zoom the preview or the timeline</td></tr>
+<tr><td><kbd>?</kbd></td><td>Quick help</td></tr>
+</table>
+
+<h2 id="problems">If something is wrong</h2>
+<table>
+<tr><td>MP4 or WebM cannot be chosen</td><td>The browser has no video encoder for it. Use a current Chrome or Edge, or the desktop program.</td></tr>
+<tr><td>Playback is not smooth</td><td>Make the window smaller, or reduce blur and shadows. Exports are always complete, however slow the preview is.</td></tr>
+<tr><td>A font shows "(missing)"</td><td>The project uses a font that is not in its file, for example one installed on another computer. Upload it or choose another.</td></tr>
+<tr><td>A letter motion looks cut off</td><td>The layer is shorter than its In and Out motions together. Drag the end of its bar.</td></tr>
+<tr><td>Found a mistake in the program</td><td><a href="https://github.com/4330cfHelioChrome/kinetype/issues">Report it</a>.</td></tr>
+</table>
+</main>
+</body>
+</html>
