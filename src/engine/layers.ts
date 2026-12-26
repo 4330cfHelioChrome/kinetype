@@ -1,7 +1,9 @@
 import { makeText, uid } from './project'
-import { scalePath } from './curve'
+import { renumber } from './bits'
+import { makePath, scalePath } from './curve'
 import { curveAt, layerBox, layoutOf } from './render'
-import type { Layer, Project, TextLayer, Unit } from './types'
+import { scaleNodes } from './pen'
+import type { Layer, Project, ShapeLayer, TextLayer, Unit } from './types'
 
 /** Turns one text layer into one layer per letter, word or line, each in its present place. */
 export function splitText(l: TextLayer, unit: Exclude<Unit, 'layer'>): TextLayer[] {
@@ -14,8 +16,9 @@ export function splitText(l: TextLayer, unit: Exclude<Unit, 'layer'>): TextLayer
     const x = (bent ? bent.x - Math.sin(bent.a) * mid : curve ? 0 : g.x + g.w / 2) * sx, y = (bent ? bent.y + Math.cos(bent.a) * mid : ring ? 0 : mid) * sy
     // A line keeps its accents by taking the original text with its asterisks.
     const text = unit === 'line' ? l.text.split('\n')[r.idx.line] : r.accent ? `*${r.text}*` : r.text
+    const own = runs.char.filter((c) => (unit === 'char' ? c === r : c.idx[unit] === r.idx[unit])).map((c) => c.idx.char)
     return makeText(text, {
-      ...structuredClone(l), id: uid(), row: uid(), name: r.text, text, counter: unit === 'line' ? l.counter : null, align: unit === 'line' && curve ? l.align : 'center', tracks: {},
+      ...structuredClone(l), bits: structuredClone(renumber(l, (i) => (own.includes(i) ? own.indexOf(i) : null)).bits), id: uid(), row: uid(), name: r.text, text, counter: unit === 'line' ? l.counter : null, align: unit === 'line' && curve ? l.align : 'center', tracks: {},
       path: unit !== 'line' || !l.path ? null : ring ? { ...l.path, radius: l.path.radius + (l.path.inside ? mid : -mid) } : l.path,
       props: { ...l.props, x: Math.round(l.props.x + x * Math.cos(a) - y * Math.sin(a)), y: Math.round(l.props.y + x * Math.sin(a) + y * Math.cos(a)), rotation: l.props.rotation + (bent ? Math.round((bent.a * 1800) / Math.PI) / 10 : 0) },
     })
@@ -52,7 +55,7 @@ export function sequence(layers: Layer[], gap: number | null): Map<string, { sta
 }
 
 const TEXT = ['font', 'size', 'weight', 'italic', 'lineHeight', 'accent', 'mark', 'letters'] as const, INK = ['fill', 'stroke', 'strokeWidth'] as const, LINE = ['dash', 'gap', 'march', 'round'] as const
-const MOTION = ['in', 'loop', 'out', 'code', 'blend', 'shadow', 'depth', 'split', 'copies', 'choppy', 'tint'] as const
+const MOTION = ['in', 'loop', 'out', 'more', 'code', 'blend', 'shadow', 'depth', 'split', 'copies', 'choppy', 'tint'] as const
 export type Style = Partial<Omit<TextLayer, 'id' | 'type' | 'props' | 'tracks' | 'text'>>
 export function styleOf(l: Layer): Style {
   const keys = [...(l.type === 'text' ? TEXT : []), ...(l.type === 'image' ? [] : INK), ...(l.type === 'shape' ? LINE : []), ...MOTION]
@@ -60,6 +63,13 @@ export function styleOf(l: Layer): Style {
 }
 /** Applies only what the layer can have: a shape takes the colors and motion of a text style. */
 export const withStyle = <L extends Layer>(l: L, s: Style): L => ({ ...l, ...structuredClone(Object.fromEntries(Object.entries(s).filter(([k]) => k in l))) })
+
+/** Lays the text along a drawing: it takes over the line and its place. */
+export function followDrawing(l: TextLayer, d: ShapeLayer): TextLayer {
+  const s = d.props.scale / (l.props.scale || 1), ns = scaleNodes(d.nodes, d.w * s * d.props.sx, d.h * s * d.props.sy), nodes = d.closed && ns.length ? [...ns, ns[0]] : ns
+  const { x: _x, y: _y, rotation: _r, ...tracks } = l.tracks
+  return { ...l, tracks, path: { ...(l.path ?? makePath('arc', l.size)), kind: 'drawn', nodes, lift: Math.round(l.size * 0.42 + (d.strokeWidth / 2) * s) }, props: { ...l.props, x: d.props.x, y: d.props.y, rotation: d.props.rotation, sx: 1, sy: 1, skew: 0 } }
+}
 
 /** Gives the circle the radius at which the text goes around exactly once, with a normal gap where its ends meet. */
 export function closeCircle(l: TextLayer): TextLayer {
