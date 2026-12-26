@@ -1,21 +1,24 @@
 import { makeAnim, makeLoop } from './presets'
-import { ANIM_PROPS, type AnimProp, type ImageLayer, type Layer, type Project, type ShapeKind, type ShapeLayer, type TextLayer } from './types'
+import { ANIM_PROPS, CAM_PROPS, type AnimProp, type Camera, type CamProp, type ImageLayer, type Layer, type Project, type ShapeKind, type ShapeLayer, type TextLayer } from './types'
 
 export const uid = () => Math.random().toString(36).slice(2, 10)
-export const REST_PROPS: Record<AnimProp, number> = { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1, blur: 0, tracking: 0 }
+export const REST_PROPS: Record<AnimProp, number> = { x: 0, y: 0, z: 0, scale: 1, rotation: 0, skew: 0, opacity: 1, blur: 0, tracking: 0 }
+
+export const REST_CAMERA: Record<CamProp, number> = { x: 0, y: 0, z: 0, zoom: 1, rotation: 0, shake: 0, dof: 0, focus: 0 }
+export const makeCamera = (): Camera => ({ props: { ...REST_CAMERA }, tracks: {} })
 
 type Over<L> = Partial<Omit<L, 'props'>> & { props?: Partial<Record<AnimProp, number>> }
 function base(name: string, o: Over<Layer>) {
   const id = uid()
   return {
-    id, name, row: id, start: 0, end: 4, visible: true, locked: false, tracks: {},
+    id, name, row: id, start: 0, end: 4, visible: true, locked: false, pinned: false, tracks: {},
     in: null, loop: null, out: null, blend: 'source-over' as const, shadow: null,
     ...o, props: { ...REST_PROPS, ...o.props },
   }
 }
 export const makeText = (text: string, o: Over<TextLayer> = {}): TextLayer => ({
   ...base('Text', o as Over<Layer>), type: 'text', text, font: 'Inter', size: 160, weight: 800, italic: false, align: 'center', lineHeight: 1.15,
-  fill: { color: '#ffffff', color2: null, angle: 90 }, stroke: '#000000', strokeWidth: 0, ...strip(o),
+  fill: { color: '#ffffff', color2: null, angle: 90 }, stroke: '#000000', strokeWidth: 0, accent: null, ...strip(o),
 } as TextLayer)
 export const makeShape = (shape: ShapeKind, o: Over<ShapeLayer> = {}): ShapeLayer => ({
   ...base(shape[0].toUpperCase() + shape.slice(1), o as Over<Layer>), type: 'shape', shape, w: 400, h: shape === 'line' ? 1 : 400, radius: 0,
@@ -30,7 +33,7 @@ function strip<T extends object>(o: T) {
 
 export const emptyProject = (o: Partial<Project> = {}): Project => ({
   version: 1, name: 'Untitled', width: 1920, height: 1080, fps: 60, duration: 5,
-  background: { type: 'solid', color: '#101216', color2: '#2b3a55', angle: 90 }, layers: [], audio: null, markers: [], assets: {}, ...o,
+  background: { type: 'solid', color: '#101216', color2: '#2b3a55', angle: 90 }, layers: [], camera: makeCamera(), audio: null, markers: [], assets: {}, ...o,
 })
 
 /** Drops embedded files that nothing refers to any more. Fonts stay: the user added them on purpose. */
@@ -52,9 +55,13 @@ export function parseProject(json: string): Project {
     const full = l.type === 'text' ? makeText('', l) : l.type === 'shape' ? makeShape(l.shape, l) : l.type === 'image' ? makeImage(l.asset, l.w, l.h, l) : null
     if (!full || !isNum(full.start) || !isNum(full.end)) throw new Error('This project contains a layer that cannot be read.')
     for (const p of ANIM_PROPS) if (!isNum(full.props[p])) full.props[p] = REST_PROPS[p]
+    // Fields that version 0.1 did not have.
+    for (const k of ['in', 'out'] as const) { const s = full[k]; if (s) full[k] = { ...s, amount: s.amount ?? 1, from: s.from ?? null } }
     return full
   })
-  return { ...emptyProject(), ...raw, layers, assets: raw.assets ?? {}, markers: (raw.markers ?? []).filter(isNum) }
+  const camera = { props: { ...REST_CAMERA, ...raw.camera?.props }, tracks: raw.camera?.tracks ?? {} }
+  for (const p of CAM_PROPS) if (!isNum(camera.props[p])) camera.props[p] = REST_CAMERA[p]
+  return { ...emptyProject(), ...raw, layers, camera, assets: raw.assets ?? {}, markers: (raw.markers ?? []).filter(isNum) }
 }
 
 /** `peek` is a moment that shows the template well. */
@@ -71,6 +78,14 @@ export const TEMPLATES: Template[] = [
       makeText('MAKE IT MOVE', { font: 'Anton', weight: 400, size: 330, fill: solid('#111111'), in: makeAnim('rise'), out: { ...makeAnim('fall'), order: 'reverse', stagger: 0.02, duration: 0.5 } }),
       makeText('a short film about type', { name: 'Subtitle', size: 54, weight: 400, start: 0.7, props: { y: 260 }, fill: solid('#111111'), in: makeAnim('up'), out: makeAnim('fade') }),
     ] }) },
+  { id: 'flight', name: 'Camera flight', note: 'The camera flies from word to word', peek: 6.9, make: () => {
+    const word = (t: string, x: number, y: number, rotation: number, size: number, color = '#f2efe6') => makeText(t, { name: t, font: 'Anton', weight: 400, size, end: 7, props: { x, y, rotation }, fill: solid(color) })
+    const layers = [word('THE', -700, -330, 0, 200), word('CAMERA', 60, -290, 0, 330), word('TURNS', 890, 60, 90, 300, '#ff8a5c'), word('ZOOMS', 160, 80, 0, 420), word('and', -610, -40, -90, 170, '#ff8a5c'), word('FLIES', 60, 470, 0, 330)]
+    // Position and zoom that put each word straight and large in the frame.
+    const stops = [[-700, -330, 4, 0], [60, -290, 2, 0], [890, 60, 2.2, 90], [160, 80, 2.1, 0], [-610, -40, 5.6, -90], [60, 470, 2.2, 0], [130, 90, 0.8, 0]]
+    const track = (n: number) => stops.flatMap((s, i) => (i ? [key(i * 0.9 - 0.25, stops[i - 1][n], 'power(inOut,4)')] : []).concat(key(i ? i * 0.9 + 0.25 : 0, s[n], 'power(inOut,4)')))
+    return emptyProject({ name: 'Camera flight', duration: 7, background: bg('#1b2a41'), layers, camera: { props: { ...REST_CAMERA }, tracks: { x: track(0), y: track(1), zoom: track(2), rotation: track(3) } } })
+  } },
   { id: 'words', name: 'Word by word', note: 'One word at a time, slammed in', peek: 1.7, make: () => emptyProject({
     name: 'Word by word', duration: 3.6, background: bg('#f4d03f'), layers: ['SAY', 'IT', 'LOUD', 'AND', 'CLEAR'].map((w, i, a) =>
       makeText(w, { name: w, row: 'words', font: 'Archivo Black', weight: 400, size: w.length > 4 ? 400 : 480, fill: solid('#141414'), start: i * 0.6, end: i === a.length - 1 ? 3.6 : (i + 1) * 0.6, in: { ...makeAnim('slam'), duration: 0.2 }, tracks: { scale: [key(0.2, 1, 'linear'), key(1.2, 1.08, 'linear')] } })) }) },
