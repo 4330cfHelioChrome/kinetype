@@ -3,7 +3,8 @@ import { makePath } from './curve'
 import { makeCopies, makeDepth, makeMark, makeSplit } from './effects'
 import { PATTERN } from './look'
 import { COUNTER } from './text'
-import { ANIM_PROPS, CAM_PROPS, type AnimProp, type Camera, type CamProp, type CodeSpec, type ImageLayer, type Layer, type Project, type ShapeKind, type ShapeLayer, type TextLayer } from './types'
+import { PART } from './tempo'
+import { ANIM_PROPS, CAM_PROPS, type AnimProp, type Camera, type CamProp, type CodeSpec, type ImageLayer, type Layer, type Project, type ShapeKind, type ShapeLayer, type Tempo, type TextLayer } from './types'
 
 export const uid = () => Math.random().toString(36).slice(2, 10)
 export const REST_PROPS: Record<AnimProp, number> = { x: 0, y: 0, z: 0, scale: 1, sx: 1, sy: 1, rotation: 0, skew: 0, opacity: 1, blur: 0, tracking: 0, bend: 120, along: 0, mix: 0, fx: 1, trimStart: 0, trimEnd: 1, trimShift: 0 }
@@ -37,7 +38,7 @@ function strip<T extends object>(o: T) {
 
 export const emptyProject = (o: Partial<Project> = {}): Project => ({
   version: 1, name: 'Untitled', width: 1920, height: 1080, fps: 60, duration: 5,
-  background: { type: 'solid', color: '#101216', color2: '#2b3a55', angle: 90, pattern: null }, look: { grain: 0, vignette: 0, scanlines: 0 }, layers: [], camera: makeCamera(), audio: null, markers: [], assets: {}, ...o,
+  background: { type: 'solid', color: '#101216', color2: '#2b3a55', angle: 90, pattern: null }, look: { grain: 0, vignette: 0, scanlines: 0 }, layers: [], camera: makeCamera(), audio: null, markers: [], tempo: null, assets: {}, ...o,
 })
 
 /** Drops embedded files that nothing refers to any more. Fonts stay: the user added them on purpose. */
@@ -55,6 +56,12 @@ function group<T extends object>(raw: unknown, def: T): T | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
   return Object.fromEntries(Object.entries(def).map(([k, d]) => { const v = r[k]; return [k, d === null ? (typeof v === 'string' ? v : null) : typeof v === typeof d && (typeof v !== 'number' || Number.isFinite(v)) ? v : d] })) as T
+}
+
+function readTempo(raw: Partial<Tempo> | null | undefined): Tempo | null {
+  const list = Array.isArray(raw?.parts) ? raw.parts : [], lim = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
+  const parts = list.flatMap((r) => { const p = group(r, PART); return p ? [{ at: Math.max(0, p.at), bpm: lim(p.bpm, 20, 400), beats: lim(Math.round(p.beats), 1, 32), unit: [1, 2, 4, 8, 16].includes(p.unit) ? p.unit : 4, div: lim(Math.round(p.div), 0, 8), swing: lim(p.swing, 0, 1), hits: p.hits }] : [] })
+  return parts.length ? { snap: raw!.snap !== false, parts: parts.sort((a, b) => a.at - b.at) } : null
 }
 
 /** Reads a project file. Missing optional fields get defaults, so files of older versions keep opening. */
@@ -82,7 +89,7 @@ export function parseProject(json: string): Project {
   const camera = { props: { ...REST_CAMERA, ...raw.camera?.props }, tracks: raw.camera?.tracks ?? {} }
   for (const p of CAM_PROPS) if (!isNum(camera.props[p])) camera.props[p] = REST_CAMERA[p]
   const empty = emptyProject()
-  return { ...empty, ...raw, background: { ...empty.background, ...raw.background, pattern: group(raw.background?.pattern, PATTERN) }, look: group(raw.look, empty.look) ?? empty.look, layers, camera, assets: raw.assets ?? {}, markers: (raw.markers ?? []).filter(isNum) }
+  return { ...empty, ...raw, background: { ...empty.background, ...raw.background, pattern: group(raw.background?.pattern, PATTERN) }, look: group(raw.look, empty.look) ?? empty.look, layers, camera, assets: raw.assets ?? {}, markers: (raw.markers ?? []).filter(isNum), tempo: readTempo(raw.tempo) }
 }
 
 /** `peek` is a moment that shows the template well. */
