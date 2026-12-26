@@ -35,7 +35,7 @@ figure { margin: 16px 0; } figure img { display: block; max-width: 100%; height:
 <p><a href="./index.html">← Back to Kinetype</a></p>
 <h1>Kinetype · Guide</h1>
 <p class="lead">An editor for typography and motion graphics. This guide goes through the screen, every tool and every shortcut. Your projects stay on your computer; nothing is uploaded.</p>
-<nav class="toc" aria-label="Contents"><a href="#start">Quick start</a><a href="#screen">The screen</a><a href="#menus">Right-click menus</a><a href="#layers">Layers</a><a href="#text">Text and fonts</a><a href="#presets">Presets</a><a href="#effects">Effects</a><a href="#numbers">Counting numbers</a><a href="#masks">Masks</a><a href="#background">Background and finish</a><a href="#keyframes">Keyframes</a><a href="#easing">Easing</a><a href="#stretch">Squash and stretch</a><a href="#code">Motion code</a><a href="#reference">Code reference</a><a href="#workspace">Workspace</a><a href="#curve">Curved text</a><a href="#camera">Camera</a><a href="#beat">Beat</a><a href="#music">Music and lyrics</a><a href="#export">Saving and export</a><a href="#desktop">Desktop program</a><a href="#devices">Phones and tablets</a><a href="#keys">All shortcuts</a><a href="#problems">If something is wrong</a></nav>
+<nav class="toc" aria-label="Contents"><a href="#start">Quick start</a><a href="#screen">The screen</a><a href="#menus">Right-click menus</a><a href="#layers">Layers</a><a href="#text">Text and fonts</a><a href="#presets">Presets</a><a href="#effects">Effects</a><a href="#numbers">Counting numbers</a><a href="#masks">Masks</a><a href="#background">Background and finish</a><a href="#keyframes">Keyframes</a><a href="#easing">Easing</a><a href="#stretch">Squash and stretch</a><a href="#code">Motion code</a><a href="#reference">Code reference</a><a href="#workspace">Workspace</a><a href="#curve">Curved text</a><a href="#camera">Camera</a><a href="#beat">Beat</a><a href="#music">Music and lyrics</a><a href="#export">Saving and export</a><a href="#desktop">Desktop program</a><a href="#library">Library</a><a href="#devices">Phones and tablets</a><a href="#keys">All shortcuts</a><a href="#problems">If something is wrong</a></nav>
 
 <h2 id="start">Quick start</h2>
 <figure><img src="guide-img/overview.jpg" width="1440" height="900" alt="The editor with the library on the left, the preview in the middle, the properties on the right and the timeline below."><figcaption>Library on the left, preview in the middle, properties on the right, timeline below.</figcaption></figure>
@@ -371,6 +371,21 @@ anchory = 1</pre>
 <h2 id="desktop">Desktop program</h2>
 <p>The <a href="https://4330cfheliochrome.github.io/kinetype/download.html">desktop program</a> does everything the website does, plus 1440p and 4K, ProRes 4444, PNG sequences, motion blur, the fonts installed on the computer, and batch export: write <code>{{name}}</code> in a text and load a CSV file with a <code>name</code> column in the Export window. Every row becomes one video. It looks for a new version at each start and installs it when you close the program; on macOS, <b>Help &gt; Check for updates</b> opens the download page. To take your workspace along, save it on the website and open the file in the program.</p>
 
+<h2 id="library">Library (desktop program)</h2>
+<figure><img src="guide-img/library.jpg" width="1040" height="760" alt="The library with two folders and six projects, each with a picture, name and date."><figcaption>Every project has a picture. The open one has a white frame.</figcaption></figure>
+<p>The library is a normal folder on your computer. The first time you save, the program makes it: <b>Kinetype</b> in your Documents folder. Open it with the <b>Library</b> button or <kbd>Ctrl+L</kbd>.</p>
+<table>
+<tr><td>Save</td><td><kbd>Ctrl+S</kbd> puts a new project into the folder of the library that you looked at last. After that it saves to the same file. A dot on the Save button means that something is not saved yet.</td></tr>
+<tr><td>Save as</td><td><kbd>Ctrl+Shift+S</kbd> saves under another name or in another place, also outside the library.</td></tr>
+<tr><td>Open</td><td>Click a project. If the open one has unsaved changes, the program asks first.</td></tr>
+<tr><td>Folders</td><td><b>New folder</b> makes one. Drag projects onto a folder, or onto the path at the top to take them out again.</td></tr>
+<tr><td>Icon and color</td><td>Right-click a folder to give it a color and an icon, or your own picture. <b>More &gt; Look of folders</b> sets it for all folders without their own.</td></tr>
+<tr><td>Search and sort</td><td>The search also looks into the folders inside. Sort by date or name.</td></tr>
+<tr><td>Rename, copy, move, delete</td><td>Right-click a card, or click its ⋯ button. Deleted projects go to the recycle bin of the system.</td></tr>
+<tr><td>Export all</td><td>Right-click a folder, or <b>More</b>, to make a video of every project in it. Folders inside stay folders.</td></tr>
+<tr><td>Another place</td><td><b>More &gt; Change the library folder</b>. Choose a synchronised folder to have the same projects on several computers.</td></tr>
+</table>
+
 <h2 id="devices">Phones and tablets</h2>
 <div class="figs">
 <figure><img src="guide-img/phone.jpg" width="260" height="563" alt="The editor on a phone."><figcaption>Upright phone.</figcaption></figure>
@@ -392,6 +407,8 @@ anchory = 1</pre>
 <tr><td><kbd>Q</kbd></td><td>Move the selected layers or keyframes to the beat</td></tr>
 <tr><td><kbd>,</kbd> <kbd>.</kbd></td><td>Previous or next beat</td></tr>
 <tr><td>Right-click, or hold a finger</td><td>Menu of what is under the pointer</td></tr>
+<tr><td><kbd>Ctrl+L</kbd></td><td>Library (desktop program)</td></tr>
+<tr><td><kbd>Ctrl+Shift+S</kbd></td><td>Save as (desktop program)</td></tr>
 <tr><td><kbd>M</kbd></td><td>Set or remove a marker</td></tr>
 <tr><td><kbd>C</kbd> <kbd>F</kbd> <kbd>K</kbd></td><td>Camera: select, show the selection, keyframe the position</td></tr>
 <tr><td><kbd>Alt</kbd>+arrows</td><td>Nudge by 1 px (<kbd>Shift</kbd>: 10)</td></tr>
