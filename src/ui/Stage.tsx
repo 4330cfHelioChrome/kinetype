@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as PE } from 'react'
-import { focusText, isMulti, setMulti, setScene, useUi } from '../actions'
+import { editParts, focusText, getTool, isMulti, setMulti, setTool, setScene, useUi } from '../actions'
 import { drawOrder, FOCAL, poseOf, sceneBox, viewAt, type View } from '../engine/camera'
 import { propAt, withProp } from '../engine/keyframes'
 import { curveAt, layerBox, renderFrame } from '../engine/render'
@@ -8,6 +8,7 @@ import { images, loadAssets, loadFonts, onMedia } from '../media'
 import { isPlaying, now, subscribe as onPlayer, usePlayer } from '../player'
 import { openMenu } from './ContextMenu'
 import { Icon } from './icons'
+import { LetterTool, PenTool, PointTool, sceneAt, TOOL_HELP } from './StageTools'
 import { cameraMenu, layerMenu, pickLayer, stageMenu } from './menus'
 import { CAMERA, endGesture, get, project, select, subscribe as onStore, update, updateLayers, useStore } from '../store'
 
@@ -33,7 +34,7 @@ const setCam = (fn: (c: Camera) => Camera, tag: string) => update((p) => ({ ...p
 
 export function Stage() {
   const host = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null)
-  const W = useStore((s) => s.project.width), H = useStore((s) => s.project.height), { scene, multi } = useUi()
+  const W = useStore((s) => s.project.width), H = useStore((s) => s.project.height), { scene, multi, tool } = useUi()
   const camSelected = useStore((s) => s.selected[0] === CAMERA)
   const [fit, setFit] = useState(0.3), [zoom, setZoom] = useState(1), [safe, setSafe] = useState(false), [path, setPath] = useState(true)
   const [wide, setWide] = useState<View | null>(null)
@@ -89,9 +90,10 @@ export function Stage() {
       <div className={`stage${camSelected ? ' cam' : ''}${zoom > 1 ? ' zoomed' : ''}`} ref={host}>
         <div className={`frame${bgType === 'transparent' ? ' checker' : ''}`} style={{ width: W * k, height: H * k }}>
           <canvas ref={canvas} style={{ width: W * k, height: H * k }} />
-          <Overlay zoomed={zoom > 1} k={k} W={W} H={H} safe={safe} wide={wide} path={path} />
+          <Overlay key="overlay" zoomed={zoom > 1} k={k} W={W} H={H} safe={safe} wide={wide} path={path} />
         </div>
       </div>
+      {tool && <div className="toolhelp"><span>{TOOL_HELP[tool]}</span><button type="button" onClick={() => setTool('')}>Done</button></div>}
       <div className="stagebar">
         <button type="button" title="Show what the camera sees" aria-pressed={!scene} onClick={() => setScene(false)}>Camera view</button>
         <button type="button" title="Show everything, with the camera's frame drawn in" aria-pressed={scene} onClick={() => { setScene(true); if (scene) setWide(sceneView()) }}>Whole scene</button>
@@ -115,7 +117,10 @@ function Overlay({ zoomed, k, W, H, safe, wide, path }: { zoomed: boolean; k: nu
   const [guide, setGuide] = useState<{ x: boolean; y: boolean }>({ x: false, y: false })
   const time = usePlayer((s) => s.time), playing = usePlayer((s) => s.playing)
   const selected = useStore((s) => s.selected), p = useStore((s) => s.project)
-  const [, redraw] = useState(0)
+  const [, redraw] = useState(0), { tool } = useUi(), chosen = selected.length === 1 ? p.layers.find((l) => l.id === selected[0]) : undefined
+  // Letters and points belong to one layer, so another selection ends the tool.
+  useEffect(() => { const u = getTool(); if (u === 'letters' || u === 'points') setTool('') }, [selected[0], selected.length])
+  const parts = chosen && live(chosen, time) && !playing && ((tool === 'letters' && chosen.type === 'text') || (tool === 'points' && chosen.type === 'shape' && chosen.shape === 'path')) ? chosen : null
   useEffect(() => onMedia(() => redraw((n) => n + 1)), [])
   const viewNow = () => wide ?? viewAt(project().camera, now())
   const view = wide ?? viewAt(p.camera, time)
@@ -133,9 +138,8 @@ function Overlay({ zoomed, k, W, H, safe, wide, path }: { zoomed: boolean; k: nu
     const q = at(e), under = hits(q.x, q.y).reverse(), l = under.find((x) => get().selected.includes(x.id)) ?? under[0], v = viewNow()
     if (l) { pickLayer(l.id); openMenu(e, ...layerMenu(l, under)); return }
     if (get().selected[0] === CAMERA) { openMenu(e, ...cameraMenu()); return }
-    // The place in the scene, at depth 0, that lies under the pointer.
-    const cam = (v.zoom * FOCAL) / Math.max(40, FOCAL - v.z), a = v.rotation * DEG, dx = (q.x - W / 2) / cam, dy = (q.y - H / 2) / cam
-    openMenu(e, ...stageMenu({ x: Math.round(v.x + dx * Math.cos(a) - dy * Math.sin(a)), y: Math.round(v.y + dx * Math.sin(a) + dy * Math.cos(a)) }, !!wide))
+    const s = sceneAt(v, W, H, q)
+    openMenu(e, ...stageMenu({ x: Math.round(s.x), y: Math.round(s.y) }, !!wide))
   }
   const begin = (e: PE, mode: Drag['mode'], center?: { x: number; y: number }, point?: number) => {
     if (e.button) return
@@ -229,14 +233,14 @@ function Overlay({ zoomed, k, W, H, safe, wide, path }: { zoomed: boolean; k: nu
   const trail = wide && path && (p.camera.tracks.x || p.camera.tracks.y) ? Array.from({ length: 241 }, (_, i) => toFrame((i / 240) * p.duration)).join(' ') : ''
   return (
     <svg ref={svg} viewBox={`0 0 ${W} ${H}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={menu}
-      onDoubleClick={(e) => { const q = at(e); if (!camOn && hit(q.x, q.y)?.type === 'text') focusText() }}>
+      onDoubleClick={(e) => { const q = at(e); const l = camOn ? undefined : hit(q.x, q.y); if (l?.type === 'text') focusText(); else if (l?.type === 'shape' && l.shape === 'path') editParts() }}>
       {/* Catches clicks around the frame. Not when zoomed in, where it would stretch the scroll area. */}
       {zoomed ? <rect width={W} height={H} fill="transparent" /> : <rect x={-9999} y={-9999} width={W + 19998} height={H + 19998} fill="transparent" />}
       {safe && !wide && <g className="safe"><rect x={W * 0.05} y={H * 0.05} width={W * 0.9} height={H * 0.9} /><rect x={W * 0.1} y={H * 0.1} width={W * 0.8} height={H * 0.8} /></g>}
       {guide.x && <line className="guide" x1={origin.x} x2={origin.x} y1={0} y2={H} />}
       {guide.y && <line className="guide" y1={origin.y} y2={origin.y} x1={0} x2={W} />}
       {trail && <polyline className="trail camtrail" points={trail} />}
-      {!playing && p.layers.filter((l) => selected.includes(l.id) && live(l, time)).map((l) => {
+      {!playing && !parts && tool !== 'pen' && tool !== 'draw' && p.layers.filter((l) => selected.includes(l.id) && live(l, time)).map((l) => {
         const q = poseOf(p, l, time, view)
         if (!q) return null
         const box = layerBox(l, time - l.start), b = { x: box.x * q.s, y: box.y * q.s, w: box.w * q.s, h: box.h * q.s }, len = l.end - l.start
@@ -280,6 +284,9 @@ function Overlay({ zoomed, k, W, H, safe, wide, path }: { zoomed: boolean; k: nu
           {camOn && [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => <rect key={`${i}${j}`} className="grip" x={(i * W * frame.s) / 2 - h / 2} y={(j * H * frame.s) / 2 - h / 2} width={h} height={h} style={{ cursor: i === j ? 'nwse-resize' : 'nesw-resize' }} onPointerDown={(e) => begin(e, 'framezoom', frame)} />)}
         </g>
       )}
+      {parts?.type === 'text' && <g className="sel"><LetterTool p={p} l={parts} time={time} view={view} k={k} grip={coarse ? 15 : 9} /></g>}
+      {parts?.type === 'shape' && <g className="sel"><PointTool key={parts.id} p={p} l={parts} time={time} view={view} k={k} grip={coarse ? 15 : 9} /></g>}
+      {(tool === 'pen' || tool === 'draw') && <g className="sel"><PenTool key={tool} mode={tool} W={W} H={H} view={view} k={k} /></g>}
     </svg>
   )
 }
