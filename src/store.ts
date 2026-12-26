@@ -2,6 +2,7 @@ import { embedFonts } from './library'
 import { useSyncExternalStore } from 'react'
 import { splitText, styleOf, withStyle, type Style } from './engine/layers'
 import { dropKeys, setKey, type Animated, type KeyRef } from './engine/keyframes'
+import { readPath } from './engine/paths'
 import { emptyProject, pruneAssets, uid } from './engine/project'
 import type { Keyframe, Layer, Project, TextLayer } from './engine/types'
 
@@ -18,6 +19,8 @@ export interface State {
 
 /** Stands for the camera wherever a layer id is expected. */
 export const CAMERA = 'camera'
+/** The same for the project itself: keyframes of its background and finish. */
+export const PROJECT = 'project'
 
 let state: State = { project: emptyProject(), selected: [], key: null, keys: [], past: [], future: [] }
 const subs = new Set<() => void>()
@@ -46,7 +49,7 @@ export function load(p: Project) {
   state = { project: p, selected: [], key: null, keys: [], past: [], future: [] }
   emit()
 }
-const keepSel = (p: Project) => state.selected.filter((id) => id === CAMERA || p.layers.some((l) => l.id === id))
+const keepSel = (p: Project) => state.selected.filter((id) => id === CAMERA || id === PROJECT || p.layers.some((l) => l.id === id))
 export function undo() {
   const prev = state.past.at(-1)
   if (!prev) return
@@ -61,7 +64,7 @@ export function redo() {
   state = { project: next, selected: keepSel(next), key: null, keys: [], past: [...state.past, state.project], future: rest }
   emit()
 }
-export function select(ids: string[], key: State['key'] = null, keys: KeyRef[] = key ? [{ prop: key.prop, t: key.t }] : []) { state = { ...state, selected: ids, key, keys }; emit() }
+export function select(ids: string[], key: State['key'] = null, keys: KeyRef[] = key ? [{ prop: key.prop, t: key.t }] : []) { state = { ...state, selected: ids.length > 1 ? ids.filter((i) => i !== PROJECT) : ids, key, keys }; emit() }
 /** Selects several keyframes of a layer or the camera. */
 export const selectKeys = (id: string, refs: KeyRef[]) => select([id], refs.length ? { layer: id, ...refs[refs.length - 1] } : null, refs)
 
@@ -71,10 +74,11 @@ export const updateLayers = (ids: string[], fn: (l: Layer) => Layer, tag = '') =
 /** Changes a layer or the camera through what they share: properties with keyframes. */
 export function updateAnimated(id: string, fn: (o: Animated<string>) => Animated<string>, tag = '') {
   if (id === CAMERA) update((p) => ({ ...p, camera: fn(p.camera as Animated<string>) as Project['camera'] }), tag)
+  else if (id === PROJECT) update((p) => { const { props: _none, ...next } = fn({ ...p, props: {} }) as Project & { props: object }; return next }, tag)
   else updateLayers([id], (l) => fn(l as unknown as Animated<string>) as unknown as Layer, tag)
 }
 export const animated = (id: string): Animated<string> | undefined =>
-  (id === CAMERA ? state.project.camera : state.project.layers.find((l) => l.id === id)) as Animated<string> | undefined
+  (id === CAMERA ? state.project.camera : id === PROJECT ? { ...state.project, props: {} } : state.project.layers.find((l) => l.id === id)) as Animated<string> | undefined
 export const keysOf = (id: string, prop: string): Keyframe[] => animated(id)?.tracks[prop] ?? []
 
 export function addLayers(layers: Layer[]) {
@@ -88,7 +92,7 @@ export function removeSelected() {
     select(selected)
     return
   }
-  if (!selected.length) return
+  if (!state.project.layers.some((l) => selected.includes(l.id))) return
   update((p) => ({ ...p, layers: p.layers.filter((l) => !selected.includes(l.id) || l.locked) }))
   select([])
 }
@@ -111,7 +115,7 @@ export const copy = () => {
 }
 /** Puts the copied keyframes on the selected layer or the camera at project time `t`. */
 export function pasteKey(t: number): boolean {
-  const id = state.selected[0], o = id ? animated(id) : undefined, use = o ? keyClip.filter((c) => c.prop in o.props) : []
+  const id = state.selected[0], o = id ? animated(id) : undefined, use = o ? keyClip.filter((c) => c.prop in o.props || readPath(o, c.prop) !== undefined) : []
   if (!use.length) return false
   const at = t - (state.project.layers.find((l) => l.id === id)?.start ?? 0)
   if (at < 0) return false
@@ -142,10 +146,10 @@ export function splitAt(t: number) {
     layers: p.layers.flatMap((l) => {
       if (!hit.includes(l)) return [l]
       const off = t - l.start
-      const tracks = Object.fromEntries(Object.entries(l.tracks).map(([k, keys]) => [k, keys.map((q) => ({ ...q, t: q.t - off }))]))
+      const tracks = Object.fromEntries(Object.entries(l.tracks).map(([k, keys]) => [k, (keys ?? []).map((q) => ({ ...q, t: q.t - off }))]))
       // Numbers and marks go on where the first half stops.
       const later = l.type === 'text' ? { counter: l.counter && { ...l.counter, delay: l.counter.delay - off }, mark: l.mark && { ...l.mark, delay: l.mark.delay - off } } : {}
-      return [{ ...l, end: t, out: null }, { ...structuredClone(l), ...later, id: uid(), start: t, in: null, tracks, code: l.code && { ...l.code, offset: l.code.offset + off } } as Layer]
+      return [{ ...l, end: t, out: null, more: l.more.filter((m) => m.phase !== 'out') }, { ...structuredClone(l), ...later, id: uid(), start: t, in: null, more: l.more.filter((m) => m.phase !== 'in'), tracks, code: l.code && { ...l.code, offset: l.code.offset + off } } as Layer]
     }),
   }))
 }
