@@ -1,32 +1,45 @@
-# Builds the desktop edition and publishes it as a release. Two ways to start it:
-# - Actions > Release desktop edition > Run workflow (branch main). It uses the version in package.json and creates the tag.
-# - Push a tag such as v0.1.0. It must match the version in package.json.
-# The release stays a draft until every system has been built, so nobody sees one with missing files.
+# Publishes the desktop edition by itself: every push to main compares the version in package.json with the releases.
+# A version without a release is built for Windows, macOS and Linux and published. Any other push ends after the first job.
+# The release stays a draft until every system has been built, so neither people nor the update check of installed
+# programs see one with missing files. After a failed build, push the fix or use Actions > Release desktop edition > Run workflow.
 name: Release desktop edition
 on:
   push:
-    tags: ['v*']
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
 env:
   GH_TOKEN: ${{ github.token }}
 jobs:
   draft:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.make.outputs.tag }}
+      needed: ${{ steps.make.outputs.needed }}
     steps:
       - uses: actions/checkout@v4
       - id: make
         run: |
-          TAG="v$(node -p "require('./package.json').version")"
-          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" != "$TAG" ]; then echo "The tag does not match package.json ($TAG)."; exit 1; fi
-          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then echo "$TAG is already released. Raise the version in package.json."; exit 1; fi
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Kinetype $TAG" --notes-file .github/release-notes.md
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="v$VERSION"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          STATE=$(gh release list --limit 100 --json tagName,isDraft --jq ".[] | select(.tagName == \"$TAG\") | if .isDraft then \"draft\" else \"public\" end")
+          if [ "$STATE" = public ]; then echo "$TAG is already released."; echo "needed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # The changes of this version from the README, then how to install.
+          awk -v v="### $VERSION" '$0 == v { on = 1; next } /^##/ { on = 0 } on' README.md > notes.md
+          grep -q '[^[:space:]]' notes.md || { echo "README.md has no changes under \"### $VERSION\"."; exit 1; }
+          cat .github/release-notes.md >> notes.md
+          if [ "$STATE" = draft ]; then gh release edit "$TAG" --target "$GITHUB_SHA" --notes-file notes.md
+          else gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Kinetype $VERSION" --notes-file notes.md; fi
+          echo "needed=true" >> "$GITHUB_OUTPUT"
   build:
     needs: draft
+    if: needs.draft.outputs.needed == 'true'
     env:
       TAG: ${{ needs.draft.outputs.tag }}
     strategy:
@@ -43,10 +56,13 @@ jobs:
       - run: npm run dist
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
+      # The .yml and .blockmap files tell installed programs about the update. macOS only updates signed programs, so its files are not used.
       - shell: bash
         run: |
           shopt -s nullglob
-          gh release upload "$TAG" release/*.exe release/*.dmg release/*.AppImage --clobber
+          FILES=(release/*.exe release/*.dmg release/*.AppImage)
+          [ ${#FILES[@]} -gt 0 ] || { echo "No installer was built."; exit 1; }
+          gh release upload "$TAG" "${FILES[@]}" release/*.exe.blockmap release/latest*.yml --clobber
   publish:
     needs: [draft, build]
     env:
