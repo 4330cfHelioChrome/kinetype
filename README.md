@@ -75,7 +75,8 @@ npm install
 ## Publishing
 
 - **Web:** every push to `main` deploys. Settings > Pages > Source must be "GitHub Actions".
-- **Desktop:** raise `version` in `package.json`, then open Actions > Release desktop edition > Run workflow. Pushing a tag with the same number, for example `v0.2.0`, does the same.
+- **Desktop:** also automatic. Add `### <version>` with the changes at the top of Changes below, raise the version with `npm version <version> --no-git-tag-version`, and push to `main`. The workflow sees that the version has no release, builds Windows, macOS and Linux, then publishes. Pushes with an unchanged version publish nothing.
+- **If a build fails**, the release stays a hidden draft. Push the fix, or use Actions > Release desktop edition > Run workflow.
 
 ## License
 
@@ -95,6 +96,8 @@ The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separat
 - Icons for play, undo, align and the other tools.
 - Layouts for phones (upright and on the side), tablets and large screens. Larger touch targets, Multi button to select several layers.
 - Guide with pictures, a code reference and all shortcuts.
+- Desktop: looks for new versions at the start and installs them on closing (Windows and Linux). Help > Check for updates does it at once; on macOS it opens the download page.
+- New versions are released automatically.
 
 ### 0.3.0
 - Text on a curve: arc, circle, wave, or a free curve with four handles in the preview. All presets, accents and splitting work on it.
