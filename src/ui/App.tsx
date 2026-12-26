@@ -36,7 +36,7 @@ const MENUS: [string, Item[]][] = [
   ['Add', [['Text', () => addText(), 'T', 'text'], ['Counting number', () => addCounter(), '', 'number'], ...SHAPES.map(([k, n]): Item => [n, () => addShape(k), '', k]), ['Image', () => void pickImage(), '', 'image'], ['Font files', () => void pickFont(), '', 'font']]],
   ['Camera', [['Select the camera', camera, 'C'], ['Show the selection here', frameSelection, 'F'], ['Keyframe the position', keyAll, 'K'], null, ['Camera view', () => setScene(false)], ['Whole scene', () => setScene(true)]]],
   ['Audio', [['Add music', () => void pickAudio()], ['Lyrics', () => openDialog('lyrics')], null, ['Set the beat', () => openBeat(), 'B'], ['Change the beat here', changeBeatHere, 'Shift+B'], ['Beat from the music', beatFromMusic], ['Move selection to the beat', snapToBeat, 'Q'], ['Place selection on beats', cutToMarkers], null, ['Detect beats', beats], ['Set marker', addMarker, 'M'], ['Clear markers', () => update((p) => ({ ...p, markers: [] }))]]],
-  ['Help', [['Quick help', () => openDialog('help'), '?'], ['Guide ↗', guide], ...(desktop ? [['Check for updates', () => void desktop!.update()] satisfies Item] : []), ['GitHub repository ↗', () => void open(REPO, '_blank', 'noopener')]]],
+  ['Help', [['Quick help', () => openDialog('help'), '?'], ['Guide ↗', guide], desktop ? ['Check for updates', () => void desktop!.update()] : ['Install the program ↗', () => void open('./download.html', '_blank', 'noopener')], ['GitHub repository ↗', () => void open(REPO, '_blank', 'noopener')]]],
 ]
 
 function Tool({ icon, label, title, onClick, disabled, pressed }: { icon: IconName; label?: string; title: string; onClick: () => void; disabled?: boolean; pressed?: boolean }) {
@@ -171,7 +171,7 @@ export function App() {
         <button type="button" className="dbtn" onClick={() => openDialog('export')}>Export</button>
         <button type="button" className="dbtn" onClick={save}>Save</button>
         <span className="grow" />
-        {!desktop && <a className="installbtn" href={`${REPO}/releases/latest`} target="_blank" rel="noopener" title="Desktop program: 4K, ProRes, motion blur, system fonts, batch export">↓ Install the program</a>}
+        {!desktop && <a className="installbtn" href="./download.html" target="_blank" rel="noopener" title="Desktop program: 4K, ProRes, motion blur, system fonts, batch export">↓ Install the program</a>}
       </header>
       <main className="studio" data-panel={ui.panel} style={{ '--l': `${dim.l}px`, '--r': `${dim.r}px`, '--b': `${dim.b}px` } as CSSProperties}>
         <section className="pane left" aria-label="Library">
