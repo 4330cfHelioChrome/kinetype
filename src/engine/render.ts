@@ -1,14 +1,15 @@
+import { drawOrder, poseOf, viewAt, type View } from './camera'
 import { easing } from './easing'
 import { propAt } from './keyframes'
-import { inOutPreset, loopPreset, progress, rand, specLength, state, type Ctx, type UnitState } from './presets'
+import { animState, loopPreset, progress, rand, specLength, state, type Ctx, type UnitState } from './presets'
 import type { Layer, Paint, Project, ShapeLayer, TextLayer, Unit } from './types'
 
 type C2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 export type Images = Map<string, CanvasImageSource>
 export interface Box { x: number; y: number; w: number; h: number }
 type Index = Record<Unit, number>
-interface Run { text: string; x: number; y: number; w: number; idx: Index }
-interface Layout { runs: Record<Unit, Run[]>; groups: Record<Unit, Box[]> }
+interface Run { text: string; x: number; y: number; w: number; idx: Index; accent: boolean }
+export interface Layout { runs: Record<Unit, Run[]>; groups: Record<Unit, Box[]>; accents: boolean }
 
 const RANK: Unit[] = ['char', 'word', 'line', 'layer']
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
@@ -16,11 +17,22 @@ export const graphemes = (s: string) => Array.from(segmenter.segment(s), (g) => 
 
 export const fontOf = (l: TextLayer) => `${l.italic ? 'italic ' : ''}${l.weight} ${l.size}px "${l.font}", "Noto Sans KR", sans-serif`
 
+/** Splits "a *b* c" into the plain text and a flag per character for the accented part. */
+export function parseAccents(line: string, on: boolean): { text: string; mark: boolean[] } {
+  let text = ''
+  const mark: boolean[] = []
+  const add = (s: string, m: boolean) => { text += s; for (let i = 0; i < s.length; i++) mark.push(m) }
+  let at = 0
+  if (on) for (const m of line.matchAll(/\*([^*\n]+)\*/g)) { add(line.slice(at, m.index), false); add(m[1], true); at = m.index + m[0].length }
+  add(line.slice(at), false)
+  return { text, mark }
+}
+
 let layouts = new Map<string, Layout>()
 export const clearLayouts = () => { layouts = new Map() }
 
 function layoutText(ctx: C2D, l: TextLayer, tracking: number): Layout {
-  const key = [l.text, l.font, l.size, l.weight, l.italic, l.align, l.lineHeight, tracking].join('|')
+  const key = [l.text, l.font, l.size, l.weight, l.italic, l.align, l.lineHeight, tracking, l.accent !== null].join('|')
   const hit = layouts.get(key)
   if (hit) return hit
   if (layouts.size > 400) layouts.clear()
@@ -28,13 +40,13 @@ function layoutText(ctx: C2D, l: TextLayer, tracking: number): Layout {
   ctx.font = fontOf(l)
   ctx.letterSpacing = `${tracking}px`
   const width = (s: string) => (s ? ctx.measureText(s).width : 0)
-  const lines = l.text.split('\n')
+  const parsed = l.text.split('\n').map((s) => parseAccents(s, l.accent !== null)), lines = parsed.map((q) => q.text)
   const lh = l.size * l.lineHeight
   const widths = lines.map((s) => Math.max(0, width(s) - (s ? tracking : 0)))
   const W = Math.max(1, ...widths), H = lh * lines.length
   // The layer's origin is the edge the text is aligned to, so that edge stays put when the text changes.
   const left = l.align === 'left' ? 0 : l.align === 'right' ? -W : -W / 2
-  const out: Layout = { runs: { char: [], word: [], line: [], layer: [] }, groups: { char: [], word: [], line: [], layer: [{ x: left, y: -H / 2, w: W, h: H }] } }
+  const out: Layout = { runs: { char: [], word: [], line: [], layer: [] }, groups: { char: [], word: [], line: [], layer: [{ x: left, y: -H / 2, w: W, h: H }] }, accents: parsed.some((q) => q.mark.includes(true)) }
   lines.forEach((line, li) => {
     const x0 = l.align === 'left' ? 0 : l.align === 'right' ? -widths[li] : -widths[li] / 2
     const top = -H / 2 + li * lh, y = top + lh / 2 + l.size * 0.35
@@ -44,7 +56,7 @@ function layoutText(ctx: C2D, l: TextLayer, tracking: number): Layout {
       const idx = { char: out.groups.char.length, word: out.groups.word.length, line: li, layer: 0 }
       if (unit === 'char') idx.word = wordAt
       out.groups[unit].push({ x, y: top, w, h: lh })
-      out.runs[unit].push({ text, x, y, w, idx })
+      out.runs[unit].push({ text, x, y, w, idx, accent: !!parsed[li].mark[before.length] })
     }
     let wordAt = 0, before = ''
     for (const part of line.split(/(\s+)/)) {
@@ -56,7 +68,7 @@ function layoutText(ctx: C2D, l: TextLayer, tracking: number): Layout {
       }
       before += part
     }
-    const run = { text: line, x: x0, y, w: widths[li], idx: { char: 0, word: 0, line: li, layer: 0 } }
+    const run = { text: line, x: x0, y, w: widths[li], idx: { char: 0, word: 0, line: li, layer: 0 }, accent: false }
     out.runs.line.push(run)
     out.runs.layer.push(run)
   })
@@ -65,6 +77,7 @@ function layoutText(ctx: C2D, l: TextLayer, tracking: number): Layout {
   return out
 }
 
+export const layoutOf = (l: TextLayer) => layoutText(measureCtx(), l, l.props.tracking)
 function measureCtx(): C2D {
   scratch ??= new OffscreenCanvas(1, 1).getContext('2d')!
   return scratch
@@ -103,12 +116,12 @@ function modsOf(l: Layer, t: number, groups: Record<Unit, Box[]>): Mod[] {
   })
   const mods: Mod[] = []
   for (const phase of ['in', 'out'] as const) {
-    const spec = l[phase], preset = spec && inOutPreset(spec.preset)
-    if (!spec || !preset) continue
+    const spec = l[phase]
+    if (!spec) continue
     const ease = easing(spec.ease)
     const mod = each(spec.unit, (c) => {
       const raw = progress(spec, phase, c.i, c.n, t, length, squeeze)
-      return raw >= 1 ? {} : preset.fn(ease(raw), raw, c)
+      return raw >= 1 ? {} : animState(spec, ease(raw), raw, c)
     })
     mods.push(mod)
   }
@@ -166,26 +179,28 @@ function applyMods(ctx: C2D, mods: Mod[], idx: Index, groups: Record<Unit, Box[]
   return { color, draw, glyph }
 }
 
-function drawLayer(ctx: C2D, l: Layer, time: number, project: Project, px: number, images: Images) {
+function drawLayer(ctx: C2D, l: Layer, time: number, project: Project, screen: number, images: Images, view: View) {
   if (!l.visible || time < l.start || time >= l.end) return
   const t = time - l.start
-  const opacity = propAt(l, 'opacity', t), scale = propAt(l, 'scale', t)
-  if (opacity <= 0 || scale === 0) return
+  const pose = poseOf(project, l, time, view), opacity = propAt(l, 'opacity', t) * (pose?.alpha ?? 0)
+  if (!pose || opacity <= 0 || pose.s === 0) return
+  // Blur and shadow do not follow the canvas transform, so the camera's enlargement is applied by hand.
+  const px = screen * pose.cam, skew = propAt(l, 'skew', t)
   ctx.save()
-  ctx.translate(project.width / 2 + propAt(l, 'x', t), project.height / 2 + propAt(l, 'y', t))
-  ctx.rotate((propAt(l, 'rotation', t) * Math.PI) / 180)
-  ctx.scale(scale, scale)
+  ctx.translate(pose.x, pose.y)
+  ctx.rotate((pose.r * Math.PI) / 180)
+  if (skew) ctx.transform(1, 0, -Math.tan((Math.min(80, Math.max(-80, skew)) * Math.PI) / 180), 1, 0, 0)
+  ctx.scale(pose.s, pose.s)
   ctx.globalAlpha = Math.min(1, opacity)
   ctx.globalCompositeOperation = l.blend
   ctx.lineJoin = 'round'
   if (l.shadow) {
-    // Canvas shadows ignore the transform, so they are scaled by hand.
     ctx.shadowColor = l.shadow.color
     ctx.shadowBlur = l.shadow.blur * px
     ctx.shadowOffsetX = l.shadow.x * px
     ctx.shadowOffsetY = l.shadow.y * px
   }
-  const blur = Math.max(0, propAt(l, 'blur', t))
+  const blur = Math.max(0, propAt(l, 'blur', t)) + pose.blur / pose.cam
 
   /** Fill and stroke with support for the self-drawing outline. */
   const ink = (box: Box, base: Paint | null, stroke: string, strokeWidth: number, length: number, color: string | null, draw: number, op: (kind: 'fill' | 'stroke') => void) => {
@@ -210,9 +225,9 @@ function drawLayer(ctx: C2D, l: Layer, time: number, project: Project, px: numbe
 
   if (l.type === 'text') {
     const tracking = propAt(l, 'tracking', t)
-    const { runs, groups } = layoutText(ctx, l, tracking)
+    const { runs, groups, accents } = layoutText(ctx, l, tracking)
     const mods = modsOf(l, t, groups)
-    const finest = RANK.find((u) => mods.some((m) => m.unit === u)) ?? 'line'
+    const finest = accents ? 'char' : RANK.find((u) => mods.some((m) => m.unit === u)) ?? 'line'
     ctx.font = fontOf(l)
     ctx.letterSpacing = `${tracking}px`
     for (const r of runs[finest]) {
@@ -222,7 +237,7 @@ function drawLayer(ctx: C2D, l: Layer, time: number, project: Project, px: numbe
         const text = s.glyph ? graphemes(r.text).map((c, i) => (c.trim() ? substitute(c, s.glyph + i) : c)).join('') : r.text
         const x = s.glyph ? r.x + (r.w - ctx.measureText(text).width) / 2 : r.x
         // The stroke sits outside the letters: it is drawn at double width and the fill covers the inner half.
-        ink(groups.layer[0], l.fill, l.stroke, l.strokeWidth * 2, l.size * 5, s.color, s.draw, (k) => (k === 'fill' ? ctx.fillText(text, x, r.y) : ctx.strokeText(text, x, r.y)))
+        ink(groups.layer[0], l.fill, l.stroke, l.strokeWidth * 2, l.size * 5, s.color ?? (r.accent ? l.accent : null), s.draw, (k) => (k === 'fill' ? ctx.fillText(text, x, r.y) : ctx.strokeText(text, x, r.y)))
       }
       ctx.restore()
     }
@@ -242,7 +257,7 @@ function drawLayer(ctx: C2D, l: Layer, time: number, project: Project, px: numbe
 }
 
 /** Draws one frame. Everything depends only on the arguments, so preview and export match. `px` is device pixels per project pixel. */
-export function renderFrame(ctx: C2D, project: Project, time: number, px: number, images: Images) {
+export function renderFrame(ctx: C2D, project: Project, time: number, px: number, images: Images, view: View = viewAt(project.camera, time)) {
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
   ctx.setTransform(px, 0, 0, px, 0, 0)
@@ -251,5 +266,5 @@ export function renderFrame(ctx: C2D, project: Project, time: number, px: number
     ctx.fillStyle = bg.type === 'gradient' ? gradient(ctx, bg.angle, box, bg.color, bg.color2) : bg.color
     ctx.fillRect(0, 0, box.w, box.h)
   }
-  for (const l of project.layers) drawLayer(ctx, l, time, project, px, images)
+  for (const l of drawOrder(project, time)) drawLayer(ctx, l, time, project, px, images, view)
 }
