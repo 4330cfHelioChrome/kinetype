@@ -1,5 +1,7 @@
-export type AnimProp = 'x' | 'y' | 'scale' | 'rotation' | 'opacity' | 'blur' | 'tracking'
-export const ANIM_PROPS: AnimProp[] = ['x', 'y', 'scale', 'rotation', 'opacity', 'blur', 'tracking']
+export type AnimProp = 'x' | 'y' | 'z' | 'scale' | 'rotation' | 'skew' | 'opacity' | 'blur' | 'tracking'
+export const ANIM_PROPS: AnimProp[] = ['x', 'y', 'z', 'scale', 'rotation', 'skew', 'opacity', 'blur', 'tracking']
+export type CamProp = 'x' | 'y' | 'z' | 'zoom' | 'rotation' | 'shake' | 'dof' | 'focus'
+export const CAM_PROPS: CamProp[] = ['x', 'y', 'z', 'zoom', 'rotation', 'shake', 'dof', 'focus']
 
 /** Keyframe time is in seconds from the start of the layer. The easing shapes the segment that follows. */
 export interface Keyframe { t: number; v: number; ease: string }
@@ -7,7 +9,15 @@ export interface Keyframe { t: number; v: number; ease: string }
 export type Unit = 'char' | 'word' | 'line' | 'layer'
 export type Order = 'forward' | 'reverse' | 'center' | 'random'
 
-export interface AnimSpec { preset: string; duration: number; stagger: number; unit: Unit; order: Order; ease: string }
+/** Hidden state of a hand-made entrance or exit. x and y are in pixels. */
+export interface FromState { x: number; y: number; scale: number; rotation: number; opacity: number; blur: number; clip: boolean }
+export interface AnimSpec {
+  preset: string; duration: number; stagger: number; unit: Unit; order: Order; ease: string
+  /** How far the preset moves, turns and scales. 1 is the original. */
+  amount: number
+  /** Only for the preset "custom". */
+  from: FromState | null
+}
 export interface LoopSpec { preset: string; speed: number; amount: number; stagger: number; unit: Unit; color: string }
 
 export interface Paint { color: string; color2: string | null; angle: number }
@@ -21,6 +31,8 @@ interface LayerBase {
   end: number
   visible: boolean
   locked: boolean
+  /** Stays in place on the screen when the camera moves. */
+  pinned: boolean
   props: Record<AnimProp, number>
   tracks: Partial<Record<AnimProp, Keyframe[]>>
   in: AnimSpec | null
@@ -42,6 +54,8 @@ export interface TextLayer extends LayerBase {
   fill: Paint | null
   stroke: string
   strokeWidth: number
+  /** Color of the words between *asterisks*, or null to show asterisks as they are. */
+  accent: string | null
 }
 export type ShapeKind = 'rect' | 'ellipse' | 'triangle' | 'star' | 'polygon' | 'line'
 export interface ShapeLayer extends LayerBase {
@@ -63,6 +77,8 @@ export interface Asset { name: string; kind: 'image' | 'audio' | 'font'; data: s
 
 export interface AudioTrack { asset: string; start: number; trim: number; volume: number; fadeOut: number }
 
+export interface Camera { props: Record<CamProp, number>; tracks: Partial<Record<CamProp, Keyframe[]>> }
+
 export interface Project {
   version: 1
   name: string
@@ -73,6 +89,7 @@ export interface Project {
   background: { type: 'solid' | 'gradient' | 'transparent'; color: string; color2: string; angle: number }
   /** Drawing order: the last layer is on top. */
   layers: Layer[]
+  camera: Camera
   audio: AudioTrack | null
   markers: number[]
   assets: Record<string, Asset>
