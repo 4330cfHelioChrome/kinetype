@@ -8,6 +8,8 @@ The desktop edition of Kinetype. It has everything the web edition has, plus 4K 
 | macOS (Apple silicon) | `.dmg` |
 | Linux (x64) | `.AppImage` |
 
+The macOS file can arrive later than the others.
+
 The files are not signed with a paid certificate, so the system warns on the first start.
 - **Windows:** More info > Run anyway.
 - **macOS:** System Settings > Privacy & Security > Open Anyway.
