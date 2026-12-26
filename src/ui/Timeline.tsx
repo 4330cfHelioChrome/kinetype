@@ -49,6 +49,12 @@ export function Timeline() {
     ro.observe(box.current!)
     return () => ro.disconnect()
   }, [HEAD])
+  const view = useRef({ zoom, pps, HEAD }), hold = useRef<{ t: number; x: number } | null>(null)
+  useLayoutEffect(() => {
+    view.current = { zoom, pps, HEAD }
+    if (hold.current) box.current!.scrollLeft = hold.current.t * pps - hold.current.x
+    hold.current = null
+  }, [zoom, pps, HEAD])
   useLayoutEffect(() => {
     const place = () => {
       const x = now() * pps, el = box.current!
@@ -60,12 +66,20 @@ export function Timeline() {
     return onPlayer(place)
   }, [pps, playing, p.fps, HEAD])
 
+  // The wheel zooms around the pointer. Over the names, with Alt or sideways it scrolls.
   useEffect(() => {
     const el = box.current!
     const wheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return
+      const v = view.current, pinch = e.ctrlKey || e.metaKey, x = e.clientX - el.getBoundingClientRect().left - v.HEAD, dy = e.deltaY * (e.deltaMode ? 33 : 1)
+      if (!pinch && (x < 0 || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY))) return
       e.preventDefault()
-      setZoom((z) => Math.min(60, Math.max(1, z * Math.exp(-e.deltaY * 0.002))))
+      if (e.altKey) { el.scrollTop += dy; return }
+      // A pinch on a touchpad arrives as Ctrl+wheel with small steps.
+      const next = Math.min(60, Math.max(1, v.zoom * Math.exp(-dy * (pinch && Math.abs(dy) < 50 ? 0.01 : 0.002))))
+      if (next === v.zoom) return
+      hold.current ??= { t: (Math.max(0, x) + el.scrollLeft) / v.pps, x: Math.max(0, x) }
+      v.zoom = next
+      setZoom(next)
     }
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
