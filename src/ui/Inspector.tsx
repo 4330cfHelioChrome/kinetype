@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from 'react'
-import { beatFromMusic, changeBeatHere, openBeat, openTab, pickAudio, setBeat, snapToBeat, tapBeat, saveStyle, useUi, say, setPresetTab, addMotion, editParts, getTool, pickLetters } from '../actions'
+import { beatFromMusic, changeBeatHere, openBeat, openTab, pickAudio, setBeat, snapToBeat, tapBeat, saveStyle, useUi, say, setGroup, openDialog, setPresetTab, addMotion, editParts, getTool, pickLetters } from '../actions'
 import { desktop } from '../desktop'
 import { curveOf, makePath } from '../engine/curve'
 import { keepBits, lettersOf, makeBit, resetBits, withBits } from '../engine/bits'
@@ -20,10 +20,12 @@ import { CAMERA, get, PROJECT, rowsOf, update, updateAnimated, updateLayers, use
 import { CameraPane } from './CameraPane'
 import { CodePane, CodeSection } from './CodePane'
 import { Ease } from './Curve'
-import { Check, Color, Diamond, KeyContext, Num, Pick, Section, Seg, type Keying } from './fields'
+import { Check, Color, Diamond, GroupContext, KeyContext, Num, Pick, Section, Seg, type Keying } from './fields'
 import { FontPicker } from './FontPicker'
 import { openMenu } from './ContextMenu'
 import { Icon } from './icons'
+import { GROUPS } from '../find'
+import { didStep } from '../steps'
 import { BLENDS, propMenu } from './menus'
 import { KeyEditor } from './KeyEditor'
 
@@ -39,6 +41,7 @@ export function Inspector() {
     <div className="ptabs" role="tablist">
       <button type="button" role="tab" className="ptab" aria-selected={tab === 'props'} onClick={() => openTab('props')}>Properties</button>
       <button type="button" role="tab" className="ptab" aria-selected={tab === 'code'} onClick={() => openTab('code')}>Code</button>
+      <span className="grow" /><button type="button" className="finder" title="Find a setting (Ctrl+F)" aria-label="Find a setting" onClick={() => openDialog('find')}><Icon name="search" /></button>
     </div>
     {tab === 'code' ? <CodePane key={layer?.id} layer={layer} /> : <div className="props">{selected[0] === CAMERA ? <CameraPane /> : layer ? <LayerProps key={layer.id} layer={layer} count={selected.length} project={project} /> : <ProjectProps p={project} />}</div>}
   </>
@@ -93,7 +96,7 @@ function ProjectProps({ p }: { p: Project }) {
           <Num label="Volume" value={a.volume} step={0.05} min={0} max={2} onChange={(volume) => setA({ volume })} />
           <Num label="Fade out (s)" value={a.fadeOut} step={0.1} min={0} onChange={(fadeOut) => setA({ fadeOut })} />
           <div className="row wide"><button type="button" onClick={() => void pickAudio()}>Replace</button><button type="button" onClick={() => set({ audio: null })}>Remove</button></div>
-        </> : <div className="row wide"><button type="button" onClick={() => void pickAudio()}>Add music</button></div>}
+        </> : <div className="row wide" data-f="Add music"><button type="button" onClick={() => void pickAudio()}>Add music</button></div>}
       </Section>
     </KeyContext.Provider>
   )
@@ -102,7 +105,7 @@ function ProjectProps({ p }: { p: Project }) {
 const DIVS: [string, string][] = [['0', 'Bars only'], ['1', 'Beats'], ['2', '2 per beat'], ['3', '3 per beat (triplets)'], ['4', '4 per beat'], ['5', '5 per beat'], ['6', '6 per beat'], ['7', '7 per beat'], ['8', '8 per beat']]
 function BeatProps({ tempo, audio }: { tempo: Tempo | null; audio: boolean }) {
   const want = useUi().beat
-  if (!tempo) return <div id="beat"><Section title="Beat"><p className="note wide">Enter a tempo and a time signature, and everything snaps to it.</p><div className="row wide"><button type="button" onClick={() => openBeat()}>Set the beat</button>{audio && <button type="button" onClick={beatFromMusic}>From the music</button>}</div></Section></div>
+  if (!tempo) return <div id="beat"><Section title="Beat"><p className="note wide">Enter a tempo and a time signature, and everything snaps to it.</p><div className="row wide" data-f="Set the beat"><button type="button" onClick={() => openBeat()}>Set the beat</button>{audio && <button type="button" onClick={beatFromMusic}>From the music</button>}</div></Section></div>
   const i = Math.min(want, tempo.parts.length - 1), q = tempo.parts[i], bars = firstBars(tempo.parts), n = stepsOf(q), hits = Array.from({ length: n }, (_, k) => isHit(q, k))
   const save = (t: Tempo | null, tag = '') => update((p) => ({ ...p, tempo: t }), tag)
   const set = (o: Partial<TempoPart>) => save(editPart(tempo, i, o), 'beat' + i + Object.keys(o)[0])
@@ -139,7 +142,7 @@ const tempoOf = (l: Layer): TempoPart | null => { const { tempo } = get().projec
 
 function LayerProps({ layer: l, count, project }: { layer: Layer; count: number; project: Project }) {
   const time = usePlayer((s) => s.time), t = Math.min(l.end, Math.max(l.start, time)) - l.start
-  const selected = useStore((s) => s.selected)
+  const selected = useStore((s) => s.selected), group = useUi().group
   // An edit reaches every selected layer of the same type, so a whole lyric row can be restyled at once.
   const put = (o: object, tag = '') => updateLayers(selected, (x) => (x.type === l.type ? ({ ...x, ...o } as Layer) : x), tag + Object.keys(o))
   const only = (o: object, tag = '') => updateLayers([l.id], (x) => ({ ...x, ...o }) as Layer, tag + Object.keys(o))
@@ -177,6 +180,8 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
         <span className="grow" />
         <button type="button" title="Keep this look and motion for other projects (Workspace)" onClick={saveStyle}>Save style</button>
       </div>
+      <div className="groups" role="group" aria-label="Show settings">{GROUPS.map(([id, name, note]) => <button type="button" key={id} title={note} aria-pressed={group === id} onClick={() => setGroup(id)}>{name}</button>)}</div>
+      <GroupContext.Provider value={group}>
       {l.type === 'text' && <TextProps l={l} put={put} only={only} project={project} />}
       {l.type === 'text' && <LetterProps l={l} t={t} />}
       {l.type === 'text' && (
@@ -202,7 +207,7 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
           {l.shape !== 'line' && <Num k="h" label="Height" value={l.h} min={1} onChange={(h) => put({ h })} />}
           {(l.shape === 'rect' || l.shape === 'bubble') && <Num k="radius" label="Corner radius" value={l.radius} min={0} onChange={(radius) => put({ radius })} />}
           {l.shape === 'path' && <Check label="Closed" value={l.closed} onChange={(closed) => put({ closed, ...(closed || l.strokeWidth ? {} : { strokeWidth: 8 }) })} />}
-          <div className="row wide"><button type="button" title="Move, bend, add and remove the points in the preview (E)" onClick={editParts}>Edit points</button></div>
+          <div className="row wide" data-f="Edit points"><button type="button" title="Move, bend, add and remove the points in the preview (E)" onClick={editParts}>Edit points</button></div>
           {(l.shape === 'star' || l.shape === 'polygon') && <Num label="Points" value={l.points} step={1} min={3} max={40} onChange={(v) => put({ points: Math.round(v) })} />}
         </Section>
       )}
@@ -230,7 +235,7 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
             <Check label="Round ends" value={l.round} onChange={(round) => put({ round })} />
             <Num k="dash" label="Dash" value={l.dash} min={0} onChange={(dash) => put({ dash })} />
             {l.dash > 0 && <><Num k="gap" label="Gap" value={l.gap} min={0} onChange={(gap) => put({ gap })} /><Num label="Dash speed" value={l.march} step={5} onChange={(march) => put({ march })} /></>}
-            <div className="row wide"><button type="button" title="Adds two keyframes to Line end" onClick={() => updateLayers(selected, (x) => (x.type === 'shape' ? { ...x, tracks: { ...x.tracks, trimEnd: [{ t: 0, v: 0, ease: 'easeInOut' }, { t: Math.min(1.2, x.end - x.start), v: 1, ease: 'easeInOut' }] } } : x))}>Draw the line</button></div>
+            <div className="row wide" data-f="Draw the line"><button type="button" title="Adds two keyframes to Line end" onClick={() => updateLayers(selected, (x) => (x.type === 'shape' ? { ...x, tracks: { ...x.tracks, trimEnd: [{ t: 0, v: 0, ease: 'easeInOut' }, { t: Math.min(1.2, x.end - x.start), v: 1, ease: 'easeInOut' }] } } : x))}>Draw the line</button></div>
           </>}
         </Section>
       )}
@@ -252,6 +257,7 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
         <Num label="End (s)" value={l.end} step={0.05} min={l.start + 0.05} onChange={(end) => only({ end })} />
         {project.tempo && <div className="row wide"><button type="button" title="Moves start and end of the selected layers to the nearest beats (Q)" onClick={snapToBeat}>Move to the beat</button></div>}
       </Section>
+      </GroupContext.Provider>
     </fieldset></KeyContext.Provider>
   )
 }
@@ -292,7 +298,7 @@ function LetterProps({ l, t }: { l: TextLayer; t: number }) {
   const own = Object.keys(l.bits).length > 0
   return (
     <Section title="Single letters" open={tool === 'letters' || own}>
-      <div className="chars wide" role="group" aria-label="Letters">{all.slice(0, 400).map((c, n) => <button type="button" key={n} aria-pressed={ids.includes(n)} className={l.bits[n] ? 'changed' : ''} onClick={(e) => pickLetters(e.shiftKey || e.ctrlKey || e.metaKey ? (ids.includes(n) ? ids.filter((q) => q !== n) : [...ids, n]) : [n])}>{c}</button>)}</div>
+      <div className="chars wide" data-f="Letters one by one" role="group" aria-label="Letters">{all.slice(0, 400).map((c, n) => <button type="button" key={n} aria-pressed={ids.includes(n)} className={l.bits[n] ? 'changed' : ''} onClick={(e) => pickLetters(e.shiftKey || e.ctrlKey || e.metaKey ? (ids.includes(n) ? ids.filter((q) => q !== n) : [...ids, n]) : [n])}>{c}</button>)}</div>
       {i === undefined ? <p className="note wide">Pick letters here or in the preview (E). Shift+click picks several.</p> : <>
         {BIT_FIELDS.map(([name, label, step, min, max]) => <Num key={name} label={label} step={step} min={min} max={max} value={l.bits[i] ? propAt(l, path(name), t) : b[name] as number} onChange={(v) => each(name, (x, k) => withProp<string, TextLayer>(x, k, t, v), 'bit' + name)}
           extra={<Diamond label={label} on={!!l.tracks[path(name)]?.length} here={!!keyAt(l, path(name), t)} onClick={() => { const here = !!keyAt(l, path(name), t); each(name, (x, k) => (!!keyAt(x, k, t) === here ? toggleKey<string, TextLayer>(x, k, t) : x)) }} />} />)}
@@ -324,7 +330,7 @@ function realign(l: TextLayer, align: TextLayer['align']): TextLayer {
 function TextProps({ l, put, only, project }: { l: TextLayer; put: (o: object, t?: string) => void; only: (o: object, t?: string) => void; project: Project }) {
   return (
     <Section title="Text">
-      <textarea id="layer-text" className="wide" aria-label="Text" rows={3} value={l.text} style={{ textAlign: l.align }} onChange={(e) => { const text = e.target.value; if (getTool() === 'letters') pickLetters([]); updateLayers([l.id], (x) => (x.type === 'text' ? keepBits(x, { ...x, text }) : x), 'ttext') }} />
+      <textarea id="layer-text" data-f="Text" className="wide" aria-label="Text" rows={3} value={l.text} style={{ textAlign: l.align }} onChange={(e) => { const text = e.target.value; didStep('words'); if (getTool() === 'letters') pickLetters([]); updateLayers([l.id], (x) => (x.type === 'text' ? keepBits(x, { ...x, text }) : x), 'ttext') }} />
       <FontPicker value={l.font} onChange={(font) => put({ font })} />
       <Num k="size" label="Size" value={l.size} min={1} max={4000} onChange={(size) => put({ size })} extra={<button type="button" className="fit" title="Make the text as large as the canvas allows" onPointerDown={(e) => e.stopPropagation()} onClick={() => updateLayers(get().selected, (x) => (x.type === 'text' ? fitText(project, x) : x))}>Fit</button>} />
       <Pick label="Weight" value={String(l.weight)} options={[['300', 'Light'], ['400', 'Regular'], ['500', 'Medium'], ['700', 'Bold'], ['800', 'Extra bold'], ['900', 'Black']]} onChange={(v) => put({ weight: Number(v) })} />
@@ -468,7 +474,7 @@ function MoreMotion({ l, put }: { l: Layer; put: Put }) {
         </div>
       ))}
       {!list.length && <p className="note wide">Put any number of motions on top of each other, for example a letter motion and a line motion. Shift+click on a preset does the same.</p>}
-      <div className="row wide"><button type="button" onClick={() => addMotion('in', 'fade')}>+ In</button><button type="button" onClick={() => addMotion('loop', 'float')}>+ Loop</button><button type="button" onClick={() => addMotion('out', 'fade')}>+ Out</button></div>
+      <div className="row wide" data-f="Add a motion on top"><button type="button" onClick={() => addMotion('in', 'fade')}>+ In</button><button type="button" onClick={() => addMotion('loop', 'float')}>+ Loop</button><button type="button" onClick={() => addMotion('out', 'fade')}>+ Out</button></div>
     </Section>
   )
 }
