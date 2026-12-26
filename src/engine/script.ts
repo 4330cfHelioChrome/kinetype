@@ -61,7 +61,7 @@ const FUNCS = new Map<string, [number, number, (...a: Val[]) => Val]>([
 export const INPUTS: [string, string][] = [
   ['t', 'Seconds since the layer started'], ['left', 'Seconds until the layer ends'], ['length', 'Length of the layer in seconds'], ['p', 'Progress of the layer, 0 to 1'],
   ['i', 'Number of the letter, word or line, from 0'], ['n', 'How many there are'], ['w', 'Its width in pixels'], ['h', 'Its line height in pixels'], ['size', 'Font size, or the height of a shape'],
-  ['cx', 'Its distance from the center, sideways'], ['cy', 'Its distance from the center, downwards'], ['beat', 'Seconds since the last marker (99 before the first)'], ['beats', 'Markers passed so far'], ['time', 'Seconds since the project started'],
+  ['cx', 'Its distance from the center, sideways'], ['cy', 'Its distance from the center, downwards'], ['beat', 'Seconds since the last beat or marker (99 before the first)'], ['beats', 'Beats and markers passed so far'], ['time', 'Seconds since the project started'],
   ['pi', '3.14159'], ['tau', '6.28318, a full turn for sin and cos'],
 ]
 export const OUTPUTS: [string, string, number | null][] = [
