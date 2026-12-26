@@ -1,9 +1,9 @@
 import { makeAnim, makeLoop } from './presets'
 import { makePath } from './curve'
-import { ANIM_PROPS, CAM_PROPS, type AnimProp, type Camera, type CamProp, type ImageLayer, type Layer, type Project, type ShapeKind, type ShapeLayer, type TextLayer } from './types'
+import { ANIM_PROPS, CAM_PROPS, type AnimProp, type Camera, type CamProp, type CodeSpec, type ImageLayer, type Layer, type Project, type ShapeKind, type ShapeLayer, type TextLayer } from './types'
 
 export const uid = () => Math.random().toString(36).slice(2, 10)
-export const REST_PROPS: Record<AnimProp, number> = { x: 0, y: 0, z: 0, scale: 1, rotation: 0, skew: 0, opacity: 1, blur: 0, tracking: 0, bend: 120, along: 0 }
+export const REST_PROPS: Record<AnimProp, number> = { x: 0, y: 0, z: 0, scale: 1, sx: 1, sy: 1, rotation: 0, skew: 0, opacity: 1, blur: 0, tracking: 0, bend: 120, along: 0 }
 
 export const REST_CAMERA: Record<CamProp, number> = { x: 0, y: 0, z: 0, zoom: 1, rotation: 0, shake: 0, dof: 0, focus: 0 }
 export const makeCamera = (): Camera => ({ props: { ...REST_CAMERA }, tracks: {} })
@@ -13,7 +13,7 @@ function base(name: string, o: Over<Layer>) {
   const id = uid()
   return {
     id, name, row: id, start: 0, end: 4, visible: true, locked: false, pinned: false, tracks: {},
-    in: null, loop: null, out: null, blend: 'source-over' as const, shadow: null,
+    in: null, loop: null, out: null, code: null, blend: 'source-over' as const, shadow: null,
     ...o, props: { ...REST_PROPS, ...o.props },
   }
 }
@@ -44,6 +44,7 @@ export function pruneAssets(p: Project): Project {
   return { ...p, assets: Object.fromEntries(Object.entries(p.assets).filter(([id, a]) => a.kind === 'font' || used.has(id))) }
 }
 
+const UNITS = ['char', 'word', 'line', 'layer']
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
 /** Reads a project file. Missing optional fields get defaults, so files of older versions keep opening. */
@@ -58,6 +59,8 @@ export function parseProject(json: string): Project {
     for (const p of ANIM_PROPS) if (!isNum(full.props[p])) full.props[p] = REST_PROPS[p]
     // Fields that version 0.1 did not have.
     for (const k of ['in', 'out'] as const) { const s = full[k]; if (s) full[k] = { ...s, amount: s.amount ?? 1, from: s.from ?? null } }
+    const c = full.code as Partial<CodeSpec> | null | undefined
+    full.code = c && typeof c.source === 'string' ? { name: String(c.name ?? 'Code'), source: c.source, unit: UNITS.includes(c.unit!) ? c.unit! : 'char', values: Object.fromEntries(Object.entries(c.values ?? {}).filter(([, v]) => isNum(v))), offset: isNum(c.offset) ? c.offset : 0 } : null
     return full
   })
   const camera = { props: { ...REST_CAMERA, ...raw.camera?.props }, tracks: raw.camera?.tracks ?? {} }
