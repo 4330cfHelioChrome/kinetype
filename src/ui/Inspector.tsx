@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { openTab, pickAudio, saveStyle, useUi, say, setPresetTab } from '../actions'
+import { beatFromMusic, changeBeatHere, openBeat, openTab, pickAudio, setBeat, snapToBeat, tapBeat, saveStyle, useUi, say, setPresetTab } from '../actions'
 import { desktop } from '../desktop'
 import { curveOf, makePath } from '../engine/curve'
 import { keyAt, propAt, toggleKey, withProp } from '../engine/keyframes'
@@ -7,9 +7,10 @@ import { IN_OUT, LOOPS, makeAnim, makeLoop } from '../engine/presets'
 import { alignLayer, closeCircle, fitText, type AlignTo } from '../engine/layers'
 import { canHave, EFFECTS, makeCopies, makeDepth, makeMark, makeSplit, markColor, unitOf } from '../engine/effects'
 import { PATTERN } from '../engine/look'
+import { barLength, beatLength, editPart, firstBars, isHit, partAt, removePart, RHYTHMS, spread, stepLength, stepsOf, timeOfBar } from '../engine/tempo'
 import { COUNTER } from '../engine/text'
 import { layerBox, layoutOf } from '../engine/render'
-import type { AnimProp, AnimSpec, Copies, Counter, Depth, FromState, Layer, Look, Mark, Paint, Pattern, Project, Split, TextLayer, TextPath } from '../engine/types'
+import type { AnimProp, AnimSpec, Copies, Counter, Depth, FromState, Layer, Look, Mark, Paint, Pattern, Project, Split, Tempo, TempoPart, TextLayer, TextPath } from '../engine/types'
 import { seek, usePlayer } from '../player'
 import { CAMERA, get, rowsOf, update, updateLayers, useStore } from '../store'
 import { CameraPane } from './CameraPane'
@@ -65,6 +66,7 @@ function ProjectProps({ p }: { p: Project }) {
           <Num label="Pattern size" value={q.size} min={8} max={2000} onChange={(size) => setP({ size })} /><Num label="Pattern speed" value={q.speed} step={5} min={-2000} max={2000} onChange={(speed) => setP({ speed })} /><Num label="Pattern angle (°)" value={q.angle} step={5} onChange={(angle) => setP({ angle })} />
         </>}
       </Section>
+      <BeatProps tempo={p.tempo} audio={!!a} />
       <Section title="Finish">
         <Num label="Film grain" value={p.look.grain} step={0.02} min={0} max={1} onChange={(grain) => look({ grain })} />
         <Num label="Dark corners" value={p.look.vignette} step={0.02} min={0} max={1} onChange={(vignette) => look({ vignette })} />
@@ -83,6 +85,44 @@ function ProjectProps({ p }: { p: Project }) {
     </>
   )
 }
+
+const DIVS: [string, string][] = [['0', 'Bars only'], ['1', 'Beats'], ['2', '2 per beat'], ['3', '3 per beat (triplets)'], ['4', '4 per beat'], ['5', '5 per beat'], ['6', '6 per beat'], ['7', '7 per beat'], ['8', '8 per beat']]
+function BeatProps({ tempo, audio }: { tempo: Tempo | null; audio: boolean }) {
+  const want = useUi().beat
+  if (!tempo) return <div id="beat"><Section title="Beat"><p className="note wide">Enter a tempo and a time signature, and everything snaps to it.</p><div className="row wide"><button type="button" onClick={() => openBeat()}>Set the beat</button>{audio && <button type="button" onClick={beatFromMusic}>From the music</button>}</div></Section></div>
+  const i = Math.min(want, tempo.parts.length - 1), q = tempo.parts[i], bars = firstBars(tempo.parts), n = stepsOf(q), hits = Array.from({ length: n }, (_, k) => isHit(q, k))
+  const save = (t: Tempo | null, tag = '') => update((p) => ({ ...p, tempo: t }), tag)
+  const set = (o: Partial<TempoPart>) => save(editPart(tempo, i, o), 'beat' + i + Object.keys(o)[0])
+  const hit = (list: boolean[]) => set({ hits: list.every(Boolean) ? null : list.map((v) => (v ? '1' : '0')).join('') })
+  const now = RHYTHMS.find((r) => (r.hits(q) ?? '1'.repeat(n)) === hits.map((v) => (v ? '1' : '0')).join(''))
+  return (
+    <div id="beat"><Section title="Beat" extra={<button type="button" className="link" onClick={() => save(null)}>Remove</button>}>
+      <div className="wide parts" role="group" aria-label="Parts of the beat">
+        {tempo.parts.map((x, k) => <button type="button" key={k} aria-pressed={k === i} onClick={() => { setBeat(k); seek(x.at, true) }}><span>Bar {bars[k]}</span><b>{x.bpm} BPM</b><span>{x.beats}/{x.unit}</span></button>)}
+        <button type="button" title="Starts a new part at the playhead (Shift+B)" onClick={changeBeatHere}>+ Change the beat at the playhead</button>
+      </div>
+      <Num label="BPM" value={q.bpm} step={1} min={20} max={400} onChange={(bpm) => set({ bpm })} />
+      <div className="fld"><span>Find it</span><div className="row tight"><button type="button" title="Click in time with the music" onClick={() => tapBeat(i)}>Tap</button><button type="button" onClick={() => set({ bpm: Math.max(20, q.bpm / 2) })}>÷2</button><button type="button" onClick={() => set({ bpm: Math.min(400, q.bpm * 2) })}>×2</button></div></div>
+      <Num label="Beats in a bar" value={q.beats} min={1} max={32} onChange={(v) => set({ beats: Math.round(v) })} />
+      <Pick label="Beat is a" value={String(q.unit)} options={[['1', 'Whole note'], ['2', 'Half (x/2)'], ['4', 'Quarter (x/4)'], ['8', 'Eighth (x/8)'], ['16', 'Sixteenth (x/16)']]} onChange={(v) => set({ unit: Number(v) })} />
+      {i ? <Num label="Starts at bar" value={bars[i]} min={bars[i - 1] + 1} onChange={(v) => set({ at: timeOfBar(tempo, i, Math.round(v)) })} /> : null}
+      <Num label={i ? 'Starts at (s)' : 'First beat (s)'} value={q.at} step={0.01} min={0} onChange={(at) => set({ at })} />
+      <Pick label="Snap to" value={String(q.div)} options={DIVS} onChange={(v) => set({ div: Number(v) })} />
+      {q.div > 0 && q.div % 2 === 0 && <Num label="Swing" value={q.swing} step={0.01} min={0} max={1} onChange={(swing) => set({ swing })} />}
+      {n > 1 && <>
+        <Pick label="Rhythm" wide value={now?.id ?? 'own'} options={[...RHYTHMS.map((r): [string, string] => [r.id, r.name]), ...(now ? [] : [['own', 'Your own'] as [string, string]])]} onChange={(v) => { const r = RHYTHMS.find((x) => x.id === v); if (r) { const h = r.hits(q); set({ hits: h?.includes('1') ? h : null }) } }} />
+        <div className="wide steps" role="group" aria-label="Steps of a bar">{hits.map((on, k) => <button type="button" key={k} aria-pressed={on} aria-label={`Step ${k + 1}`} title={`Step ${k + 1}: click to use or skip it`} className={k % Math.max(1, q.div) === 0 ? 'first' : ''} onClick={() => { const next = hits.map((v, j) => (j === k ? !v : v)); if (next.some(Boolean)) hit(next) }} />)}</div>
+        <Num label="Hits, evenly spread" value={hits.filter(Boolean).length} min={1} max={n} onChange={(v) => set({ hits: Math.round(v) >= n ? null : spread(Math.round(v), n) })} />
+      </>}
+      <Check label="Snap to the beat" value={tempo.snap} onChange={(snap) => save({ ...tempo, snap })} />
+      <p className="note wide">A bar lasts {Number(barLength(q).toFixed(3))} s, a step {Number(stepLength(q).toFixed(3))} s. Hold Alt to move freely.</p>
+      <div className="row wide">{audio && <button type="button" onClick={beatFromMusic}>From the music</button>}{i > 0 && <button type="button" onClick={() => { save(removePart(tempo, i)); setBeat(i - 1) }}>Remove this part</button>}</div>
+    </Section></div>
+  )
+}
+
+/** Tempo that applies where a layer starts. */
+const tempoOf = (l: Layer): TempoPart | null => { const { tempo } = get().project; return tempo && tempo.parts[partAt(tempo, l.start)] }
 
 function LayerProps({ layer: l, count, project }: { layer: Layer; count: number; project: Project }) {
   const time = usePlayer((s) => s.time), t = Math.min(l.end, Math.max(l.start, time)) - l.start
@@ -183,6 +223,7 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
       <Section title="Timing">
         <Num label="Start (s)" value={l.start} step={0.05} min={0} max={l.end - 0.05} onChange={(start) => only({ start })} />
         <Num label="End (s)" value={l.end} step={0.05} min={l.start + 0.05} onChange={(end) => only({ end })} />
+        {project.tempo && <div className="row wide"><button type="button" title="Moves start and end of the selected layers to the nearest beats (Q)" onClick={snapToBeat}>Move to the beat</button></div>}
       </Section>
     </fieldset>
   )
@@ -302,6 +343,7 @@ function Motion({ phase, title, l, put }: { phase: 'in' | 'out'; title: string; 
           <Pick label="Move by" value={s.unit} options={UNITS} onChange={(v) => set({ unit: v as AnimSpec['unit'] })} />
           <Pick label="Order" value={s.order} options={[['forward', 'First to last'], ['reverse', 'Last to first'], ['center', 'From center'], ['random', 'Random']]} onChange={(v) => set({ order: v as AnimSpec['order'] })} />
         </>}
+        {l.type === 'text' && tempoOf(l) && <div className="row wide"><button type="button" title="The next unit starts one step of the beat later" onClick={() => set({ stagger: Number(stepLength(tempoOf(l)!).toFixed(4)) })}>One per step</button><button type="button" title="Each unit takes one beat" onClick={() => set({ duration: Number(beatLength(tempoOf(l)!).toFixed(4)) })}>One beat long</button></div>}
         <Num label="Strength" value={s.amount} step={0.05} min={-5} max={10} onChange={(amount) => set({ amount })} />
         <Ease value={s.ease} onChange={(ease) => set({ ease })} />
       </>}
@@ -316,6 +358,7 @@ function LoopProps({ l, put }: { l: Layer; put: (o: object, t?: string) => void 
       <Pick label="Motion" wide value={s?.preset ?? ''} options={[['', 'None'], ...LOOPS.map((p): [string, string] => [p.id, p.name])]} onChange={(v) => { setPresetTab('loop'); put({ loop: v ? makeLoop(v) : null }) }} />
       {s && <>
         <Num label="Speed" value={s.speed} step={0.05} min={0} max={60} onChange={(speed) => set({ speed })} />
+        {tempoOf(l) && s.preset !== 'karaoke' && <div className="row wide"><span>Once per</span>{([['step', stepLength], ['beat', beatLength], ['bar', barLength]] as const).map(([name, f]) => <button type="button" key={name} onClick={() => set({ speed: Number((1 / f(tempoOf(l)!)).toFixed(4)) })}>{name}</button>)}</div>}
         {s.preset === 'karaoke' ? <Color label="Sung color" value={s.color} onChange={(color) => set({ color })} /> : <Num label="Amount" value={s.amount} step={0.05} min={0} max={10} onChange={(amount) => set({ amount })} />}
         {l.type === 'text' && <><Pick label="Move by" value={s.unit} options={UNITS} onChange={(unit) => set({ unit })} />{s.preset !== 'karaoke' && <Num label="Offset per unit" value={s.stagger} step={0.01} onChange={(stagger) => set({ stagger })} />}</>}
       </>}
