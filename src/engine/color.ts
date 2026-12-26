@@ -15,4 +15,4 @@ export function mixColor(a: string, b: string, k: number): string {
 }
 /** Tells light colors from dark ones, for a second color that stands out. */
 export const isLight = (c: string) => { const p = parse(c); return !p || p[0] * 0.3 + p[1] * 0.59 + p[2] * 0.11 > 150 }
-export const mixPaint = (p: Paint, to: string, k: number): Paint => (k <= 0 ? p : { ...p, color: mixColor(p.color, to, k), color2: p.color2 && mixColor(p.color2, to, k) })
+export const mixPaint = (p: Paint, to: string, k: number): Paint => (k <= 0 ? p : { ...p, color: mixColor(p.color, to, k), color2: p.color2 && mixColor(p.color2, to, k), mid: p.mid?.map((s) => ({ ...s, color: mixColor(s.color, to, k) })) })
