@@ -1,17 +1,20 @@
 import { useSyncExternalStore } from 'react'
+import { dbGet, dbPut } from './db'
 import { detectBeats } from './engine/beats'
 import { sequence, styleOf } from './engine/layers'
 import { makeAnim, makeLoop } from './engine/presets'
 import { emptyProject, makeImage, makeShape, makeText, parseProject, uid } from './engine/project'
-import type { Layer, ShapeKind } from './engine/types'
+import { codeOf, compile, ScriptError } from './engine/script'
+import type { Layer, ShapeKind, Unit } from './engine/types'
 import { download, fileName } from './export/web'
+import { KOREAN_FONTS, LATIN_FONTS } from './fonts'
 import { audioBuffer, audioMono, decodeImage, loadAssets, readDataUrl } from './media'
-import { library, saveLibrary } from './library'
+import { cleanLibrary, embedFonts, library, loadLibraryFonts, saveLibrary, type SavedFont } from './library'
 import { now, pause, seek } from './player'
 import { addLayers, animated, CAMERA, get, load, project, select, serialize, update, updateLayers } from './store'
 
 export type DialogName = 'export' | 'lyrics' | 'help' | null
-let ui = { status: 'Click a preset to start, or pick a template', bad: false, dialog: null as DialogName, presetTab: 'in' as 'in' | 'loop' | 'out' | 'mine', scene: false }
+let ui = { status: 'Click a preset to start, or pick a template', bad: false, dialog: null as DialogName, presetTab: 'in' as 'in' | 'loop' | 'out' | 'code', scene: false, left: 'presets' as 'presets' | 'workspace' | 'templates', right: 'props' as 'props' | 'code', panel: 'time' as 'lib' | 'props' | 'time' | '', multi: false }
 const subs = new Set<() => void>()
 const set = (o: Partial<typeof ui>) => { ui = { ...ui, ...o }; subs.forEach((f) => f()) }
 export const useUi = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f) } }, () => ui)
@@ -21,6 +24,14 @@ export const openDialog = (dialog: DialogName) => { if (dialog) pause(); set({ d
 /** Shows the whole scene with the camera's frame in it, instead of what the camera sees. */
 export const setScene = (scene: boolean) => set({ scene })
 export const setPresetTab = (presetTab: typeof ui.presetTab) => set({ presetTab })
+export const setLeft = (left: typeof ui.left) => set({ left })
+/** Shows Properties or Code. On a small screen this also brings up the panel. */
+export const openTab = (right: typeof ui.right) => set({ right, panel: 'props' })
+/** Small screens show one panel at a time. Choosing the open one folds it away. */
+export const setPanel = (panel: typeof ui.panel) => set({ panel: ui.panel === panel ? '' : panel })
+/** Stands in for Shift on touch screens. */
+export const setMulti = (multi: boolean) => set({ multi })
+export const isMulti = () => ui.multi
 
 /** New layers start at the playhead, or at 0 when the playhead is at the end. */
 function span() {
@@ -32,7 +43,10 @@ export function addText() {
   addLayers([makeText('Your text', { size: Math.round(Math.min(height, width) * 0.16), ...span(), in: makeAnim('rise') })])
   requestAnimationFrame(focusText)
 }
-export const focusText = () => { const el = document.getElementById('layer-text') as HTMLTextAreaElement | null; el?.focus(); el?.select() }
+export const focusText = () => { openTab('props'); requestAnimationFrame(() => {
+  const el = document.getElementById('layer-text') as HTMLTextAreaElement | null; el?.focus()
+  el?.select()
+}) }
 export const addShape = (k: ShapeKind) => addLayers([makeShape(k, { ...span(), in: makeAnim(k === 'line' ? 'wipe' : 'pop') })])
 
 export function applyPreset(phase: 'in' | 'loop' | 'out', id: string | null) {
@@ -55,12 +69,31 @@ const openPicker = (accept: string, multiple = false) => new Promise<File[]>((ok
   el.oncancel = () => ok([])
   el.click()
 })
+/** Gives the selected layers a motion written as code, or takes it away. */
+export function applyCode(c: { name: string; unit: Unit; source: string; values?: Record<string, number> } | null) {
+  if (!project().layers.some((l) => get().selected.includes(l.id))) { if (!c) return; addText(); updateLayers(get().selected, (l) => ({ ...l, in: null })) }
+  updateLayers(get().selected, (l) => ({ ...l, code: c && { ...codeOf(c), unit: l.type === 'text' ? c.unit : 'layer' } }))
+  const l = project().layers.find((x) => x.id === get().selected[0])
+  if (l && c && (now() < l.start || now() >= l.end)) seek(l.start)
+}
+const kept = (ok: boolean, text: string) => (ok ? say(text) : say('This browser has no room to keep it. It stays until you close the page.', true))
+/** Adds the code of the selected layer to the workspace. A code with the same name is replaced. */
+export async function keepCode() {
+  const c = project().layers.find((x) => x.id === get().selected[0])?.code
+  if (!c || compile(c.source) instanceof ScriptError) { say('Select a layer with working code first.', true); return }
+  const name = c.name.trim() || 'My motion', codes = library().codes, old = codes.find((x) => x.name === name), item = { id: old?.id ?? uid(), name, unit: c.unit, source: c.source, values: c.values }
+  const ok = await saveLibrary({ codes: old ? codes.map((x) => (x === old ? item : x)) : [...codes, item] })
+  set({ left: 'workspace' })
+  kept(ok, old ? `${name} updated in the workspace.` : `${name} added to the workspace. Click it there to use it in any project.`)
+}
+
 const AUDIO = /\.(mp3|wav|m4a|aac|ogg|opus|flac)$/i, FONT = /\.(ttf|otf|woff2?)$/i, IMAGE = /\.(png|jpe?g|webp|gif|svg|avif|bmp)$/i
 
 export async function importFiles(files: File[]) {
   for (const f of files) {
     try {
       if (/\.kinetype$/i.test(f.name)) openText(await f.text())
+      else if (/\.json$/i.test(f.name)) await openWorkspace(await f.text())
       else if (AUDIO.test(f.name) || f.type.startsWith('audio/')) await importAudio(f)
       else if (FONT.test(f.name)) await importFont(f)
       else if (IMAGE.test(f.name) || f.type.startsWith('image/')) await importImage(f)
@@ -92,14 +125,44 @@ async function importAudio(f: File) {
   }))
   say(`${f.name} added. Audio > Detect beats puts a marker on every beat.`)
 }
+const register = (fonts: SavedFont[]) => loadAssets({ ...emptyProject(), assets: Object.fromEntries(fonts.map((f) => [f.id, { name: f.name, kind: 'font' as const, data: f.data }])) })
+export const startLibrary = async () => register(await loadLibraryFonts())
 async function importFont(f: File) {
-  const family = f.name.replace(/\.[^.]+$/, ''), data = await readDataUrl(f), id = uid()
-  try { await new FontFace(family, `url(${data})`).load() } catch { throw new Error(`${f.name} is not a font that can be read.`) }
-  const asset = { name: family, kind: 'font' as const, data }
-  await loadAssets({ ...emptyProject(), assets: { [id]: asset } })
-  update((p) => ({ ...p, assets: { ...p.assets, [id]: asset }, layers: p.layers.map((l) => (get().selected.includes(l.id) && l.type === 'text' ? { ...l, font: family } : l)) }))
-  say(`Font ${family} added to the project.`)
+  const data = await readDataUrl(f), base = f.name.replace(/\.[^.]+$/, '').replace(/["\\]/g, ''), fonts = library().fonts
+  let font = fonts.find((x) => x.data === data), ok = true
+  if (!font) {
+    try { await new FontFace('test', `url(${data})`).load() } catch { throw new Error(`${f.name} is not a font that can be read.`) }
+    const taken = new Set([...fonts.map((x) => x.name), ...Object.values(project().assets).map((x) => x.name), ...LATIN_FONTS, ...KOREAN_FONTS])
+    let name = base
+    for (let i = 2; taken.has(name); i++) name = `${base} ${i}`
+    font = { id: uid(), name, data }
+    await register([font])
+    ok = await saveLibrary({ fonts: [...fonts, font] })
+  }
+  const { name } = font
+  updateLayers(get().selected, (l) => (l.type === 'text' ? { ...l, font: name } : l))
+  kept(ok, `Font ${name} added to the workspace. It is in the font list of every project.`)
 }
+/** Takes a font out of the workspace. A project that uses it keeps its own copy. */
+export function removeFont(id: string) {
+  if (embedFonts(project()) !== project()) update((p) => embedFonts(p))
+  void saveLibrary({ fonts: library().fonts.filter((f) => f.id !== id) })
+}
+export function saveWorkspace() {
+  download(new Blob([JSON.stringify({ kinetypeWorkspace: 1, ...library() })], { type: 'application/json' }), 'kinetype-workspace.json')
+  say('Workspace saved. Open the file on another computer or in the desktop program.')
+}
+async function openWorkspace(text: string) {
+  let raw: unknown
+  try { raw = JSON.parse(text) } catch { raw = null }
+  if (!raw || typeof raw !== 'object' || !('kinetypeWorkspace' in raw)) throw new Error('This file is not a Kinetype workspace.')
+  const add = cleanLibrary(raw), old = library(), merge = <T extends { id: string }>(a: T[], b: T[]) => [...a, ...b.filter((x) => !a.some((y) => y.id === x.id))]
+  await register(add.fonts)
+  const ok = await saveLibrary({ curves: [...new Set([...old.curves, ...add.curves])], styles: merge(old.styles, add.styles), codes: merge(old.codes, add.codes), fonts: merge(old.fonts, add.fonts) })
+  set({ left: 'workspace' })
+  kept(ok, 'Workspace opened. Its codes, styles, curves and fonts were added to yours.')
+}
+export const pickWorkspace = async () => importFiles((await openPicker('.json')).slice(0, 1))
 
 export function beats() {
   const a = project().audio, m = a && audioMono(a.asset), b = a && audioBuffer(a.asset)
@@ -125,7 +188,7 @@ export function cutToMarkers() {
 }
 
 export const PROP_NAMES: Record<string, string> = {
-  x: 'X', y: 'Y', z: 'Depth', scale: 'Scale', rotation: 'Rotation', skew: 'Slant', opacity: 'Opacity', blur: 'Blur', tracking: 'Letter spacing', bend: 'Bend', along: 'Along the curve', zoom: 'Zoom', shake: 'Shake', dof: 'Depth blur', focus: 'Focus depth',
+  x: 'X', y: 'Y', z: 'Depth', scale: 'Scale', rotation: 'Rotation', skew: 'Slant', sx: 'Stretch X', sy: 'Stretch Y', opacity: 'Opacity', blur: 'Blur', tracking: 'Letter spacing', bend: 'Bend', along: 'Along the curve', zoom: 'Zoom', shake: 'Shake', dof: 'Depth blur', focus: 'Focus depth',
 }
 /** Jumps to the previous or next keyframe or edge of the selection. */
 export function seekKey(dir: 1 | -1) {
@@ -155,8 +218,8 @@ export function saveStyle() {
   const l = project().layers.find((x) => x.id === get().selected[0])
   if (!l) { say('Select the layer whose style you want to keep.', true); return }
   saveLibrary({ styles: [...library().styles, { id: uid(), name: l.name, type: l.type, style: styleOf(l) }] })
-  set({ presetTab: 'mine' })
-  say(`Style of ${l.name} saved under Presets > Mine. It is there in every project.`)
+  set({ left: 'workspace' })
+  say(`Style of ${l.name} added to the workspace. It is there in every project.`)
 }
 
 function openText(text: string) {
@@ -173,20 +236,10 @@ export function save() {
 }
 
 // The last project is kept in the browser, so a reload loses nothing.
-const db = () => new Promise<IDBDatabase>((ok, no) => {
-  const r = indexedDB.open('kinetype', 1)
-  r.onupgradeneeded = () => r.result.createObjectStore('kv')
-  r.onsuccess = () => ok(r.result)
-  r.onerror = () => no(r.error)
-})
-const tx = async <T,>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>) => {
-  const d = await db()
-  try { return await new Promise<T>((ok, no) => { const r = fn(d.transaction('kv', mode).objectStore('kv')); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) }) } finally { d.close() }
-}
-export const autosave = () => tx('readwrite', (s) => s.put(serialize(), 'last'))
+export const autosave = () => dbPut('last', serialize())
 export async function restore(): Promise<boolean> {
   try {
-    const text = await tx<string | undefined>('readonly', (s) => s.get('last'))
+    const text = await dbGet<string>('last')
     if (!text) return false
     const p = parseProject(text)
     if (!p.layers.length && !p.audio) return false
