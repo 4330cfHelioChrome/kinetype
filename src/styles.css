@@ -155,7 +155,10 @@ input[type=color]::-webkit-color-swatch-wrapper { padding: 0; } input[type=color
 .key { position: absolute; top: 5px; width: 10px; height: 10px; margin-left: -5px; padding: 0; transform: rotate(45deg); background: var(--dim); border: 1px solid var(--bg); touch-action: none; } .key:hover, .key.on { background: #e3c34a; }
 .arow { height: 44px; } .arow canvas { height: 40px; } .arow .nm { flex: none; background: var(--bg); border-right: 1px solid var(--line2); display: block; }
 .playhead { position: absolute; top: 0; bottom: 0; left: 0; width: 1px; background: #e8675a; z-index: 3; pointer-events: none; }
-.tempty { color: var(--dim); padding: 14px 20px; margin: 0; }
+.tempty { padding: 14px 0 14px var(--head); }
+/* Notes stay in view next to the names, and nothing that scrolls shows through the column of names. */
+.tempty em, .lane > em { position: sticky; left: calc(var(--head) + 10px); z-index: 2; display: inline-block; background: var(--bg); color: var(--dim); font-style: normal; padding: 0 6px; }
+.names { position: absolute; inset: 0; z-index: 3; pointer-events: none; } .names > div { position: sticky; left: 0; height: 100%; box-sizing: border-box; background: var(--bg); border-right: 1px solid var(--line2); }
 .status, footer { display: flex; justify-content: space-between; gap: 16px; font-size: 12px; color: var(--dim); padding: 6px 2px 4px; flex: none; }
 footer { border-top: 1px solid var(--line); padding-bottom: 0; }
 
