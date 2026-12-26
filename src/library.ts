@@ -50,7 +50,7 @@ export async function loadLibraryFonts() {
 
 /** Puts the workspace fonts that the project uses into it, so its file also works on other computers. */
 export function embedFonts(p: Project): Project {
-  const has = new Set(Object.values(p.assets).filter((a) => a.kind === 'font').map((a) => a.name)), used = new Set(p.layers.flatMap((l) => (l.type === 'text' ? [l.font] : [])))
+  const has = new Set(Object.values(p.assets).filter((a) => a.kind === 'font').map((a) => a.name)), used = new Set(p.layers.flatMap((l) => (l.type === 'text' ? [l.font, ...Object.values(l.bits).flatMap((b) => b.font ?? [])] : [])))
   const add = lib.fonts.filter((f) => used.has(f.name) && !has.has(f.name))
   return add.length ? { ...p, assets: { ...p.assets, ...Object.fromEntries(add.map((f) => [f.id, { name: f.name, kind: 'font' as const, data: f.data }])) } } : p
 }
