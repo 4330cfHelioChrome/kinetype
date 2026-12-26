@@ -6,17 +6,19 @@ import { sequence, styleOf } from './engine/layers'
 import { makeAnim, makeLoop } from './engine/presets'
 import { emptyProject, makeImage, makeShape, makeText, parseProject, uid } from './engine/project'
 import { COUNTER } from './engine/text'
+import { addPart, beatsOf, before, editPart, estimateTempo, hitsIn, makeTempo, nearest, next, partAt, tapTempo } from './engine/tempo'
 import { codeOf, compile, ScriptError } from './engine/script'
+import { changeKeys } from './engine/keyframes'
 import type { Layer, ShapeKind, Unit } from './engine/types'
 import { download, fileName } from './export/web'
 import { KOREAN_FONTS, LATIN_FONTS } from './fonts'
 import { audioBuffer, audioMono, decodeImage, loadAssets, readDataUrl } from './media'
 import { cleanLibrary, embedFonts, library, loadLibraryFonts, saveLibrary, type SavedFont } from './library'
 import { isPlaying, now, pause, seek } from './player'
-import { addLayers, animated, CAMERA, get, load, project, select, serialize, update, updateLayers } from './store'
+import { addLayers, animated, CAMERA, get, load, project, select, selectKeys, serialize, update, updateAnimated, updateLayers } from './store'
 
 export type DialogName = 'export' | 'lyrics' | 'help' | null
-let ui = { status: 'Click a preset to start, or pick a template', bad: false, dialog: null as DialogName, presetTab: 'in' as 'in' | 'loop' | 'out' | 'fx' | 'code', scene: false, left: 'presets' as 'presets' | 'workspace' | 'templates', right: 'props' as 'props' | 'code', panel: 'time' as 'lib' | 'props' | 'time' | '', multi: false }
+let ui = { status: 'Click a preset to start, or pick a template', bad: false, dialog: null as DialogName, presetTab: 'in' as 'in' | 'loop' | 'out' | 'fx' | 'code', scene: false, left: 'presets' as 'presets' | 'workspace' | 'templates', right: 'props' as 'props' | 'code', panel: 'time' as 'lib' | 'props' | 'time' | '', multi: false, beat: 0 }
 const subs = new Set<() => void>()
 const set = (o: Partial<typeof ui>) => { ui = { ...ui, ...o }; subs.forEach((f) => f()) }
 export const useUi = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f) } }, () => ui)
@@ -38,6 +40,10 @@ export const isMulti = () => ui.multi
 /** New layers start at the playhead, or at 0 when the playhead is at the end. */
 function span() {
   const p = project(), t = now() < p.duration - 0.2 ? now() : 0
+  if (p.tempo?.snap) {
+    const hits = hitsIn(p.tempo, p.duration), start = before(hits, t) ?? t, end = before(hits, Math.min(p.duration, start + 4))
+    return { start, end: end !== null && end > start + 0.2 ? end : Math.max(start + 0.5, Math.min(p.duration, start + 4)) }
+  }
   return { start: t, end: Math.max(t + 0.5, Math.min(p.duration, t + 4)) }
 }
 export function addText() {
@@ -193,16 +199,79 @@ export const addMarker = () => {
   const t = now()
   update((p) => ({ ...p, markers: p.markers.some((m) => Math.abs(m - t) < 0.02) ? p.markers.filter((m) => Math.abs(m - t) >= 0.02) : [...p.markers, t].sort((a, b) => a - b) }))
 }
-/** Starts each selected layer on its own marker, in order. */
+/** Which part of the beat the properties show. */
+export const setBeat = (beat: number) => set({ beat })
+/** Shows the beat settings, and starts with 120 BPM in 4/4 when the project has no beat yet. */
+export function openBeat(part?: number) {
+  if (!project().tempo) { update((p) => ({ ...p, tempo: makeTempo() })); say('Set the BPM and the time signature. Layers, keyframes and the playhead now snap to the beat.') }
+  select([])
+  openTab('props')
+  set({ beat: part ?? partAt(project().tempo!, now()) })
+  requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('beat')?.scrollIntoView({ block: 'start' })))
+}
+export function changeBeatHere() {
+  if (!project().tempo) { openBeat(); return }
+  const { tempo, index } = addPart(project().tempo!, now())
+  if (tempo === project().tempo) say('A part already starts here. Move the playhead to where the beat should change.', true)
+  else { update((p) => ({ ...p, tempo })); say('A new part starts here. Its settings do not touch the bars before.') }
+  openBeat(index)
+}
+export function beatFromMusic() {
+  const a = project().audio, m = a && audioMono(a.asset), b = a && audioBuffer(a.asset)
+  if (!a || !m || !b) { say('Add music first: Audio > Add music.', true); return }
+  const hit = estimateTempo(detectBeats(m, b.sampleRate).map((t) => t - a.trim + a.start).filter((t) => t >= 0))
+  if (!hit) { say('No steady beat found in this music. Type the BPM, or tap it.', true); return }
+  update((p) => ({ ...p, tempo: p.tempo ? editPart(p.tempo, 0, hit) : makeTempo(hit) }))
+  openBeat(0)
+  say(`${hit.bpm} BPM. If the bars start on the wrong beat, change First beat. If it counts half or double, press ×2 or ÷2.`)
+}
+let taps: number[] = []
+export function tapBeat(i: number) {
+  const t = performance.now() / 1000
+  taps = t - (taps.at(-1) ?? 0) > 2.5 ? [t] : [...taps.slice(-11), t]
+  const bpm = tapTempo(taps)
+  if (bpm) update((p) => ({ ...p, tempo: p.tempo && editPart(p.tempo, i, { bpm }) }), 'tap')
+  say(bpm ? `${bpm} BPM from ${taps.length} taps. Keep tapping for a better result.` : 'Keep tapping in time.')
+}
+export function toggleBeatSnap() {
+  const { tempo } = project()
+  if (!tempo) { openBeat(); return }
+  update((p) => ({ ...p, tempo: { ...tempo, snap: !tempo.snap } }))
+  say(tempo.snap ? 'Snapping to the beat is off.' : 'Snapping to the beat is on. Hold Alt to move freely.')
+}
+export function seekBeat(dir: 1 | -1) {
+  const list = beatsOf(project()), t = now(), to = dir > 0 ? next(list, t + 0.001) : before(list, t - 0.002)
+  if (!list.length) say('Set the beat first: Audio > Set the beat.', true)
+  else if (to !== null) seek(to, true)
+}
+/** Moves the selected keyframes, or else the edges of the selected layers, to the nearest beats. */
+export function snapToBeat() {
+  const { selected, key, keys, project: p } = get(), list = beatsOf(p)
+  if (!list.length) { say('Set the beat first: Audio > Set the beat.', true); return }
+  if (key) {
+    const l = p.layers.find((x) => x.id === key.layer), start = l?.start ?? 0, length = l ? l.end - l.start : p.duration, at = (t: number) => nearest(list, start + t)! - start
+    const done = changeKeys(animated(key.layer)!, keys, length, (k) => ({ ...k, t: at(k.t) }))
+    if (!done) { say('Two of these keyframes would land on the same beat, or outside the layer. Choose finer steps.', true); return }
+    updateAnimated(key.layer, () => done)
+    selectKeys(key.layer, keys.map((r) => ({ ...r, t: at(r.t) })))
+    say(`${keys.length} keyframe${keys.length > 1 ? 's' : ''} moved to the beat.`)
+    return
+  }
+  const n = p.layers.filter((l) => selected.includes(l.id) && !l.locked).length
+  if (!n) { say('Select layers or keyframes first.', true); return }
+  updateLayers(selected, (l) => { const start = nearest(list, l.start)!, end = nearest(list, l.end)!; return { ...l, start, end: end > start + 0.04 ? end : next(list, start) ?? start + l.end - l.start } })
+  say(`${n} layer${n > 1 ? 's' : ''} moved to the beat.`)
+}
+/** Starts each selected layer on its own beat or marker, in order. */
 export function cutToMarkers() {
-  const { selected, project: p } = get(), marks = p.markers
+  const { selected, project: p } = get(), marks = beatsOf(p)
   const layers = p.layers.filter((l) => selected.includes(l.id)).sort((a, b) => a.start - b.start)
-  if (!marks.length || layers.length < 2) { say('Select two or more layers and set some markers first.', true); return }
+  if (!marks.length || layers.length < 2) { say('Select two or more layers and set a beat or markers first.', true); return }
   const from = marks.findIndex((m) => m >= layers[0].start - 0.05), use = marks.slice(Math.max(0, from))
   const at = new Map<string, Partial<Layer>>()
   layers.forEach((l, i) => { if (use[i] !== undefined) at.set(l.id, { start: use[i], end: use[i + 1] ?? Math.max(use[i] + 0.5, p.duration) }) })
   update((q) => ({ ...q, layers: q.layers.map((l) => (at.has(l.id) ? ({ ...l, ...at.get(l.id) } as Layer) : l)) }))
-  say(`${at.size} layers placed on markers.`)
+  say(`${at.size} layers placed on beats.`)
 }
 
 export const PROP_NAMES: Record<string, string> = {
