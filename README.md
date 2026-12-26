@@ -9,8 +9,10 @@ An editor made only for typography and motion graphics. Pick a preset, change th
 
 | | Web | Desktop |
 |---|---|---|
-| 24 in/out presets, 13 loops, 7 templates | ✓ | ✓ |
-| Keyframes with easing and custom Bezier curves | ✓ | ✓ |
+| 24 in/out presets plus a custom one, 13 loops, 8 templates | ✓ | ✓ |
+| Camera: pan, zoom, rotation, depth, shake, depth blur, automatic flights from word to word | ✓ | ✓ |
+| Keyframes with adjustable easing (overshoot, bounces, swings, damping, steps, Bezier) | ✓ | ✓ |
+| Your own styles and curves, kept for every project | ✓ | ✓ |
 | Music, waveform, beat detection, snapping | ✓ | ✓ |
 | Lyrics: LRC/SRT import, tap to time, karaoke fill | ✓ | ✓ |
 | Text, shapes, images, your own font files | ✓ | ✓ |
@@ -23,11 +25,13 @@ An editor made only for typography and motion graphics. Pick a preset, change th
 
 Projects stay on your computer. Nothing is uploaded. A saved `.kinetype` file contains its images, music and fonts.
 
-## Three ways to work
+## Ways to work
 
 1. **Presets:** choose a template or click a preset, then edit the text under Properties.
 2. **Keyframes:** press ◆ next to a property, move the playhead, change the value. Click a keyframe to edit its curve.
 3. **Music:** Audio > Add music > Detect beats. Audio > Lyrics adds timed lines. To restyle a whole song, click the name of the lyrics row and edit once.
+
+4. **Camera:** press C, drag the preview to pan, turn the wheel to zoom, press K to keyframe. Or write a sentence, choose Edit > Split into words, then Fly through layers.
 
 **Batch export (desktop):** write `{{name}}` in a text layer, then load a CSV file with a `name` column in the Export window. Each row becomes one video.
 
@@ -68,6 +72,16 @@ MIT, see [LICENSE](LICENSE).
 The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separate program. Bundled fonts use the SIL Open Font License. Mediabunny is MPL-2.0.
 
 ## Changes
+
+### 0.2.0
+- Camera with keyframes: position, zoom, rotation, forward movement, shake and depth blur. Layers have a depth and can ignore the camera.
+- Fly through layers: builds a camera flight in one click, with six arrangements. Quick moves: push in, pull out, drift, tilt, punch on beats, shake.
+- Whole scene view that shows and moves the camera's frame.
+- Easing settings: strength, overshoot, swings, damping, number and height of bounces, steps, exact Bezier values, in / out / in-out. Curves can be saved.
+- Custom in/out motion with every start value, and a strength setting for all presets.
+- Split text into words, lines or letters. Accent words with a second color. Fit text to the canvas. Align buttons. Slant.
+- Copy and paste styles and keyframes. Save styles for other projects.
+- Motion paths, preview zoom, repeat range, slow playback, project color swatches, keyframe navigation, pixel nudging.
 
 ### 0.1.0
 - First version: web and desktop editions.
