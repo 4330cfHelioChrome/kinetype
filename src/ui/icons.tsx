@@ -12,6 +12,8 @@ const ICONS = {
   left: ['s', 'M4 6h16M4 12h10M4 18h13'], center: ['s', 'M4 6h16M7 12h10M5.500 18h13'], right: ['s', 'M4 6h16M10 12h10M7 18h13'],
   aleft: ['s', 'M4 3v18M8 7h12v3H8zM8 14h7v3H8z'], acenterX: ['s', 'M12 3v18M6 7h12v3H6zM8 14h8v3H8z'], aright: ['s', 'M20 3v18M4 7h12v3H4zM9 14h7v3H9z'],
   atop: ['s', 'M3 4h18M7 8v12h3V8zM14 8v7h3V8z'], acenterY: ['s', 'M3 12h18M7 6v12h3V6zM14 8v8h3V8z'], abottom: ['s', 'M3 20h18M7 4v12h3V4zM14 9v7h3V9z'],
+  beat: ['s', 'M9 3h6l3.5 18h-13zM12 15l7-9M7 15h10'],
+  magnet: ['s', 'M6 3v9a6 6 0 0 0 12 0V3h-4v9a2 2 0 0 1-4 0V3zM6 7h4M14 7h4'],
   multi: ['s', 'M4 4h10v10H4zM10 18v2h10V10h-2'], upload: ['s', 'M12 16V4M7 9l5-5 5 5M4 16v4h16v-4'], download: ['s', 'M12 4v12M7 11l5 5 5-5M4 16v4h16v-4'], library: ['s', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'], sliders: ['s', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4'], time: ['s', 'M3 6h12M8 12h13M5 18h9'],
 } as const
 export type IconName = keyof typeof ICONS
