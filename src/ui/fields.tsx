@@ -48,9 +48,12 @@ function palette(): string[] {
   const add = (c: string | null | undefined) => { if (c && /^#[0-9a-f]{6}$/i.test(c)) seen.add(c.toLowerCase()) }
   if (p.background.type !== 'transparent') add(p.background.color)
   if (p.background.type === 'gradient') add(p.background.color2)
+  add(p.background.pattern?.color)
   for (const l of p.layers) {
     if (l.type !== 'image') { add(l.fill?.color); add(l.fill?.color2); if (l.strokeWidth > 0) add(l.stroke) }
-    if (l.type === 'text') add(l.accent)
+    if (l.type === 'text') { add(l.accent); add(l.mark?.color) }
+    add(l.depth?.color); add(l.copies?.color)
+    if (l.tracks.mix || l.props.mix) add(l.tint)
     if (l.loop?.preset === 'karaoke') add(l.loop.color)
   }
   return [...seen].slice(0, 14)
