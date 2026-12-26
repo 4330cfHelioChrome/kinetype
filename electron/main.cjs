@@ -4,6 +4,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { startEncoder, safeName, removeQuietly } = require('./ffmpeg.cjs')
+const { checkUpdates } = require('./updates.cjs')
 
 const DIST = path.join(__dirname, '..', 'dist')
 const ORIGIN = 'app://kinetype'
@@ -101,6 +102,9 @@ handle('cancel', async (id) => {
 })
 handle('reveal', (p) => { if (written.has(p) || folders.has(p)) shell.showItemInFolder(p) })
 
+const exporting = () => jobs.size > 0
+handle('update', () => checkUpdates(true, exporting))
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1500, height: 940, minWidth: 900, minHeight: 600, backgroundColor: '#0f1114', autoHideMenuBar: true, title: 'Kinetype',
@@ -143,6 +147,7 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_w, p, done) => done(allowed.has(p)))
   session.defaultSession.setPermissionCheckHandler((_w, p) => allowed.has(p))
   createWindow()
+  setTimeout(() => checkUpdates(false, exporting), 4000)
   app.on('activate', () => { if (!win) createWindow() })
 })
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
