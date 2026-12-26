@@ -46,9 +46,10 @@ function span() {
   }
   return { start: t, end: Math.max(t + 0.5, Math.min(p.duration, t + 4)) }
 }
-export function addText() {
+/** `at` is a place in the scene; without it the layer goes to the center. */
+export function addText(at?: { x: number; y: number }) {
   const { height, width } = project()
-  addLayers([makeText('Your text', { size: Math.round(Math.min(height, width) * 0.16), ...span(), in: makeAnim('rise') })])
+  addLayers([makeText('Your text', { size: Math.round(Math.min(height, width) * 0.16), ...span(), props: at, in: makeAnim('rise') })])
   requestAnimationFrame(focusText)
 }
 export const focusText = () => { openTab('props'); requestAnimationFrame(() => {
@@ -56,13 +57,13 @@ export const focusText = () => { openTab('props'); requestAnimationFrame(() => {
   el?.select()
 }) }
 /** A number that counts from 0 to 100. The text around {n} stays. */
-export function addCounter() {
+export function addCounter(place?: { x: number; y: number }) {
   const { height, width } = project(), at = span()
-  addLayers([makeText('{n}', { name: 'Number', size: Math.round(Math.min(height, width) * 0.3), ...at, counter: { ...COUNTER, duration: Math.min(2, at.end - at.start) }, in: { ...makeAnim('fade'), unit: 'layer' } })])
+  addLayers([makeText('{n}', { name: 'Number', size: Math.round(Math.min(height, width) * 0.3), ...at, props: place, counter: { ...COUNTER, duration: Math.min(2, at.end - at.start) }, in: { ...makeAnim('fade'), unit: 'layer' } })])
   openTab('props')
   say('Write text around {n}, for example "${n}" or "{n}%". The numbers are under Counting number.')
 }
-export const addShape = (k: ShapeKind) => addLayers([makeShape(k, { ...span(), in: makeAnim(k === 'line' ? 'wipe' : 'pop') })])
+export const addShape = (k: ShapeKind, at?: { x: number; y: number }) => addLayers([makeShape(k, { ...span(), props: at, in: makeAnim(k === 'line' ? 'wipe' : 'pop') })])
 
 export function applyPreset(phase: 'in' | 'loop' | 'out', id: string | null) {
   if (!project().layers.some((l) => get().selected.includes(l.id))) { if (!id) return; addText() }
