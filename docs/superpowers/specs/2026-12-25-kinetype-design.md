@@ -31,6 +31,7 @@ Same visual language as Starblast Ship Studio: near-black panels, square corners
 - `src/engine`: pure logic. `renderFrame(ctx, project, time)` draws any frame; preview and export both call it.
 - `src/engine/script.ts`: the motion code language. A small interpreter without loops, property access or `eval`, so opening a project never runs foreign JavaScript.
 - `src/engine/effects.ts`, `look.ts`, `shapes.ts`, `text.ts`: effects as plain settings of a layer, background patterns and finish, outlines and their cuts, counting numbers. A layer with a mask or blend mode is put together on a spare canvas first, so its parts mix as one.
+- Library (desktop): `electron/folder.cjs` works on the files (tested, without Electron), `electron/library.cjs` holds the place, the pictures and what the page may write, `src/files.ts` ties the open project to its file, `src/ui/LibraryDialog.tsx` shows it. A browser has no such folder, so the web edition keeps saving by download.
 - `download.html` with `src/download.ts` is the install page; `src/releases.ts` picks the newest file of each system from the GitHub releases.
 - `src/ui/ContextMenu.tsx` draws the right-click menu and turns a long press into one; `src/ui/menus.ts` holds the entries for each kind of target.
 - `src/engine/tempo.ts`: the beat as a list of parts, each from a time on with BPM, time signature, steps, swing and rhythm. Everything that follows music reads `beatsOf(project)`, which joins beats and markers.
