@@ -1,21 +1,25 @@
 import { useSyncExternalStore } from 'react'
 import { detectBeats } from './engine/beats'
+import { sequence, styleOf } from './engine/layers'
 import { makeAnim, makeLoop } from './engine/presets'
 import { emptyProject, makeImage, makeShape, makeText, parseProject, uid } from './engine/project'
 import type { Layer, ShapeKind } from './engine/types'
 import { download, fileName } from './export/web'
 import { audioBuffer, audioMono, decodeImage, loadAssets, readDataUrl } from './media'
+import { library, saveLibrary } from './library'
 import { now, pause, seek } from './player'
-import { addLayers, get, load, project, serialize, update, updateLayers } from './store'
+import { addLayers, animated, CAMERA, get, load, project, select, serialize, update, updateLayers } from './store'
 
 export type DialogName = 'export' | 'lyrics' | 'help' | null
-let ui = { status: 'Click a preset to start, or pick a template', bad: false, dialog: null as DialogName, presetTab: 'in' as 'in' | 'loop' | 'out' }
+let ui = { status: 'Click a preset to start, or pick a template', bad: false, dialog: null as DialogName, presetTab: 'in' as 'in' | 'loop' | 'out' | 'mine', scene: false }
 const subs = new Set<() => void>()
 const set = (o: Partial<typeof ui>) => { ui = { ...ui, ...o }; subs.forEach((f) => f()) }
 export const useUi = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f) } }, () => ui)
 export const say = (status: string, bad = false) => set({ status, bad })
 export const fail = (e: unknown) => say(e instanceof Error ? e.message : String(e), true)
 export const openDialog = (dialog: DialogName) => { if (dialog) pause(); set({ dialog }) }
+/** Shows the whole scene with the camera's frame in it, instead of what the camera sees. */
+export const setScene = (scene: boolean) => set({ scene })
 export const setPresetTab = (presetTab: typeof ui.presetTab) => set({ presetTab })
 
 /** New layers start at the playhead, or at 0 when the playhead is at the end. */
@@ -32,7 +36,7 @@ export const focusText = () => { const el = document.getElementById('layer-text'
 export const addShape = (k: ShapeKind) => addLayers([makeShape(k, { ...span(), in: makeAnim(k === 'line' ? 'wipe' : 'pop') })])
 
 export function applyPreset(phase: 'in' | 'loop' | 'out', id: string | null) {
-  if (!get().selected.length) { if (!id) return; addText() }
+  if (!project().layers.some((l) => get().selected.includes(l.id))) { if (!id) return; addText() }
   const ids = get().selected
   updateLayers(ids, (l) => {
     if (phase === 'loop') return { ...l, loop: id ? { ...makeLoop(id), color: l.loop?.color ?? '#ffd23f' } : null }
@@ -118,6 +122,41 @@ export function cutToMarkers() {
   layers.forEach((l, i) => { if (use[i] !== undefined) at.set(l.id, { start: use[i], end: use[i + 1] ?? Math.max(use[i] + 0.5, p.duration) }) })
   update((q) => ({ ...q, layers: q.layers.map((l) => (at.has(l.id) ? ({ ...l, ...at.get(l.id) } as Layer) : l)) }))
   say(`${at.size} layers placed on markers.`)
+}
+
+export const PROP_NAMES: Record<string, string> = {
+  x: 'X', y: 'Y', z: 'Depth', scale: 'Scale', rotation: 'Rotation', skew: 'Slant', opacity: 'Opacity', blur: 'Blur', tracking: 'Letter spacing', zoom: 'Zoom', shake: 'Shake', dof: 'Depth blur', focus: 'Focus depth',
+}
+/** Jumps to the previous or next keyframe or edge of the selection. */
+export function seekKey(dir: 1 | -1) {
+  const { selected, project: p, key } = get(), t = now(), at: number[] = []
+  const sel = selected.length ? selected : [CAMERA, ...p.layers.map((l) => l.id)]
+  for (const id of sel) {
+    const l = p.layers.find((x) => x.id === id), from = l?.start ?? 0
+    if (l) at.push(l.start, l.end)
+    for (const keys of Object.values(animated(id)?.tracks ?? {})) for (const k of keys ?? []) at.push(from + k.t)
+  }
+  const near = at.filter((x) => (dir > 0 ? x > t + 0.004 : x < t - 0.004)), to = dir > 0 ? Math.min(...near) : Math.max(...near)
+  if (!Number.isFinite(to)) return
+  seek(to)
+  if (!key) return
+  const start = p.layers.find((l) => l.id === key.layer)?.start ?? 0, k = animated(key.layer)?.tracks[key.prop]?.find((q) => Math.abs(start + q.t - to) < 0.02)
+  if (k) select(selected, { ...key, t: k.t })
+}
+
+export function sequenceSelected(gap: number | null) {
+  const ls = project().layers.filter((l) => get().selected.includes(l.id) && !l.locked)
+  if (ls.length < 2) { say('Select two or more layers first.', true); return }
+  const at = sequence(ls, gap), end = Math.max(...[...at.values()].map((v) => v.end))
+  update((p) => ({ ...p, duration: Math.max(p.duration, end), layers: p.layers.map((l) => (at.has(l.id) ? { ...l, ...at.get(l.id) } : l)) }))
+}
+
+export function saveStyle() {
+  const l = project().layers.find((x) => x.id === get().selected[0])
+  if (!l) { say('Select the layer whose style you want to keep.', true); return }
+  saveLibrary({ styles: [...library().styles, { id: uid(), name: l.name, type: l.type, style: styleOf(l) }] })
+  set({ presetTab: 'mine' })
+  say(`Style of ${l.name} saved under Presets > Mine. It is there in every project.`)
 }
 
 function openText(text: string) {
