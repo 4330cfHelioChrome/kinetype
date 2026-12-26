@@ -1,21 +1,21 @@
-import { addCounter, addMarker, addShape, addText, applyCode, applyEffect, applyPreset, beatFromMusic, beats, changeBeatHere, cutToMarkers, focusText, keepCode, noEffects, openBeat, openDialog, openTab, pickAudio, pickImage, PROP_NAMES, saveStyle, say, sequenceSelected, setScene, snapToBeat } from '../actions'
+import { addCounter, addMarker, addMotion, editParts, setTool, addShape, addText, applyCode, applyEffect, applyPreset, beatFromMusic, beats, changeBeatHere, cutToMarkers, focusText, keepCode, noEffects, openBeat, openDialog, openTab, pickAudio, pickImage, propName, saveStyle, say, sequenceSelected, setScene, snapToBeat } from '../actions'
 import { desktop } from '../desktop'
 import { save } from '../files'
 import { canHave, EFFECTS } from '../engine/effects'
-import { changeKeys, dropKeys, keyAt, propAt, reverseKeys, toggleKey, type Animated, type KeyRef } from '../engine/keyframes'
+import { changeKeys, dropKeys, keyAt, propAt, reverseKeys, toggleKey, withKeys, type Animated, type KeyRef } from '../engine/keyframes'
 import { alignLayer, fitText, type AlignTo } from '../engine/layers'
 import { IN_OUT, LOOPS } from '../engine/presets'
 import { REST_CAMERA, REST_PROPS } from '../engine/project'
 import { firstBars, removePart } from '../engine/tempo'
 import type { Layer, ShapeKind } from '../engine/types'
 import { now, seek, setRange } from '../player'
-import { animated, CAMERA, canPaste, copy, copyStyle, duplicate, get, keysOf, paste, pasteKey, pasteStyle, project, redo, removeSelected, reorder, reorderTo, rowsOf, select, selectKeys, splitAt, splitSelected, undo, update, updateAnimated, updateLayers } from '../store'
+import { animated, CAMERA, canPaste, copy, copyStyle, duplicate, get, keysOf, PROJECT, paste, pasteKey, pasteStyle, project, redo, removeSelected, reorder, reorderTo, rowsOf, select, selectKeys, splitAt, splitSelected, undo, update, updateAnimated, updateLayers } from '../store'
 import { frameSelection, keyAll, resetCamera } from './CameraPane'
 import type { Entries, Entry } from './ContextMenu'
 
-export const SHAPES: [ShapeKind, string][] = [['rect', 'Rectangle'], ['ellipse', 'Ellipse'], ['line', 'Line'], ['arrow', 'Arrow'], ['bubble', 'Speech bubble'], ['heart', 'Heart'], ['cross', 'Plus'], ['triangle', 'Triangle'], ['star', 'Star'], ['polygon', 'Polygon']]
+export const SHAPES: [Exclude<ShapeKind, 'path'>, string][] = [['rect', 'Rectangle'], ['ellipse', 'Ellipse'], ['line', 'Line'], ['arrow', 'Arrow'], ['bubble', 'Speech bubble'], ['heart', 'Heart'], ['cross', 'Plus'], ['triangle', 'Triangle'], ['star', 'Star'], ['polygon', 'Polygon']]
 const EASES: [string, string][] = [['easeInOut', 'Smooth'], ['linear', 'Linear'], ['easeIn', 'Slow start'], ['easeOut', 'Slow end'], ['expoOut', 'Sharp stop'], ['backOut', 'Overshoot'], ['elasticOut', 'Elastic'], ['bounceOut', 'Bounce'], ['hold', 'Hold']]
-const BLENDS: [Layer['blend'], string][] = [['source-over', 'Normal'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['lighter', 'Add'], ['difference', 'Difference']]
+export const BLENDS: [Layer['blend'], string][] = [['source-over', 'Normal'], ['multiply', 'Multiply'], ['darken', 'Darken'], ['color-burn', 'Burn'], ['screen', 'Screen'], ['lighten', 'Lighten'], ['color-dodge', 'Dodge'], ['lighter', 'Add'], ['overlay', 'Overlay'], ['soft-light', 'Soft light'], ['hard-light', 'Hard light'], ['difference', 'Difference'], ['exclusion', 'Exclusion'], ['hue', 'Hue'], ['saturation', 'Saturation'], ['color', 'Color'], ['luminosity', 'Brightness']]
 const ALIGN: [AlignTo, string][] = [['left', 'Left'], ['centerX', 'Center horizontally'], ['right', 'Right'], ['top', 'Top'], ['centerY', 'Center vertically'], ['bottom', 'Bottom']]
 type Point = { x: number; y: number }
 /** Runs a command that works at the playhead at another time. */
@@ -38,6 +38,7 @@ export function layerMenu(l: Layer, under: Layer[] = []): [string, Entries] {
   const rows = rowsOf(p).filter((r) => !all.some((x) => x.row === r)).reverse(), inside = t > l.start && t < l.end
   return [title, [
     text && !many && { name: 'Edit text', run: focusText },
+    l.type !== 'image' && !many && { name: text ? 'Edit letters' : 'Edit points', key: 'E', run: editParts },
     l.type === 'shape' && { name: 'Change shape', more: SHAPES.map(([k, n]) => ({ name: n, on: l.shape === k, run: each((x) => (x.type === 'shape' ? { ...x, shape: k } : x)) })) },
     others,
     '',
@@ -46,6 +47,7 @@ export function layerMenu(l: Layer, under: Layer[] = []): [string, Entries] {
     { name: 'In motion', more: [{ name: 'None', on: !l.in, run: () => applyPreset('in', null) }, '', ...IN_OUT.map((x) => ({ name: x.name, on: l.in?.preset === x.id, run: () => applyPreset('in', x.id) }))] },
     { name: 'Loop', more: [{ name: 'None', on: !l.loop, run: () => applyPreset('loop', null) }, '', ...LOOPS.map((x) => ({ name: x.name, on: l.loop?.preset === x.id, run: () => applyPreset('loop', x.id) }))] },
     { name: 'Out motion', more: [{ name: 'None', on: !l.out, run: () => applyPreset('out', null) }, '', ...IN_OUT.map((x) => ({ name: x.name, on: l.out?.preset === x.id, run: () => applyPreset('out', x.id) }))] },
+    { name: 'Add motion on top', more: ([['in', 'In'], ['loop', 'Loop'], ['out', 'Out']] as const).map(([ph, n]) => ({ name: n, more: (ph === 'loop' ? LOOPS : IN_OUT).map((x) => ({ name: x.name, run: () => addMotion(ph, x.id) })) })) },
     { name: 'Effects', more: [...EFFECTS.filter((e) => canHave(e, l)).map((e) => ({ name: e.name, on: e.on(l), run: () => applyEffect(e) })), '', { name: 'Remove all', run: noEffects }] },
     { name: 'Motion code', more: [{ name: 'Edit code', run: () => openTab('code') }, l.code && { name: 'Add to workspace', run: () => void keepCode() }, l.code && { name: 'Remove code', run: () => applyCode(null) }] },
     '',
@@ -75,7 +77,7 @@ const dropKeysOf = (l: Layer, names: (keyof Layer['props'])[]): Layer => {
   return { ...l, tracks, props }
 }
 
-const addMore = (o?: Point): Entries => [{ name: 'Text', icon: 'text', key: 'T', run: () => addText(o) }, { name: 'Counting number', icon: 'number', run: () => addCounter(o) }, { name: 'Shape', icon: 'shape', more: SHAPES.map(([k, n]) => ({ name: n, icon: k, run: () => addShape(k, o) })) }, { name: 'Image', icon: 'image', run: () => void pickImage() }]
+const addMore = (o?: Point): Entries => [{ name: 'Text', icon: 'text', key: 'T', run: () => addText(o) }, { name: 'Counting number', icon: 'number', run: () => addCounter(o) }, { name: 'Shape', icon: 'shape', more: SHAPES.map(([k, n]) => ({ name: n, icon: k, run: () => addShape(k, o) })) }, { name: 'Pen', icon: 'pen', key: 'P', run: () => setTool('pen') }, { name: 'Freehand', icon: 'draw', key: 'D', run: () => setTool('draw') }, { name: 'Image', icon: 'image', run: () => void pickImage() }]
 export const stageMenu = (o: Point, scene: boolean): [string, Entries] => ['Canvas', [
   ...addMore(o), '', pasteHere(), { name: 'Select all', key: 'Ctrl+A', off: !project().layers.length, run: () => select(project().layers.map((l) => l.id)) }, '',
   { name: 'Background and size', run: () => { select([]); openTab('props') } }, { name: 'Whole scene', on: scene, run: () => setScene(!scene) }, { name: 'Select the camera', key: 'C', run: () => select([CAMERA]) }, '', ...history(),
@@ -94,7 +96,7 @@ const refsOf = (id: string, prop?: string): KeyRef[] => Object.entries(animated(
 export function keyMenu(id: string, prop: string, t: number, start: number, locked: boolean): [string, Entries] {
   if (!get().keys.some((r) => r.prop === prop && r.t === t) || get().key?.layer !== id) selectKeys(id, [{ prop, t }])
   const refs = get().keys, ease = keysOf(id, prop).find((k) => k.t === t)?.ease
-  const title = refs.length > 1 ? `${refs.length} keyframes` : `${PROP_NAMES[prop]} keyframe`
+  const title = refs.length > 1 ? `${refs.length} keyframes` : `${propName(prop)} keyframe`
   return [title, [
     { name: 'Go to it', run: () => seek(start + t, true) }, '',
     { name: 'Copy', key: 'Ctrl+C', run: copy }, { name: 'Delete', key: 'Del', off: locked, run: removeSelected }, '',
@@ -102,13 +104,13 @@ export function keyMenu(id: string, prop: string, t: number, start: number, lock
     { name: 'Edit curve', run: () => openTab('props') },
     refs.length > 1 && { name: 'Reverse', off: locked, run: () => { const r = reverseKeys(animated(id)!, refs); updateAnimated(id, () => r.next); selectKeys(id, r.refs) } },
     { name: 'Move to the beat', key: 'Q', off: locked, run: snapToBeat }, '',
-    { name: `Select all of ${PROP_NAMES[prop]}`, run: () => selectKeys(id, refsOf(id, prop)) }, { name: 'Select all keyframes', run: () => selectKeys(id, refsOf(id)) },
+    { name: `Select all of ${propName(prop)}`, run: () => selectKeys(id, refsOf(id, prop)) }, { name: 'Select all keyframes', run: () => selectKeys(id, refsOf(id)) },
   ]]
 }
 /** The free part of a keyframe row. */
 export function trackMenu(id: string, prop: string, t: number, start: number, length: number, locked: boolean): [string, Entries] {
   const local = Math.min(length, Math.max(0, t - start))
-  return [PROP_NAMES[prop], [
+  return [propName(prop), [
     { name: 'Add a keyframe here', off: locked, run: () => { updateAnimated(id, (o) => (keyAt(o, prop, local) ? o : toggleKey(o, prop, local))); selectKeys(id, [{ prop, t: local }]) } },
     { name: 'Paste keyframes here', off: locked || !canPaste().keys, run: () => { pasteKey(start + local) } }, '',
     { name: 'Select all of this row', run: () => selectKeys(id, refsOf(id, prop)) }, { name: 'Remove all of this row', off: locked, run: () => updateAnimated(id, (o) => dropKeys(o, refsOf(id, prop))) },
@@ -117,12 +119,12 @@ export function trackMenu(id: string, prop: string, t: number, start: number, le
 /** The name of a property in the panel on the right. `t` counts from the start of the layer. */
 export function propMenu(id: string, prop: string, label: string, t: number, targets: string[]): [string, Entries] {
   const o = animated(id)!, keys = o.tracks[prop] ?? [], here = keyAt(o, prop, t), rest = (id === CAMERA ? REST_CAMERA : REST_PROPS) as Record<string, number>
-  const all = (fn: (x: Animated<string>) => Animated<string>) => () => { if (id === CAMERA) updateAnimated(id, fn); else updateLayers(targets, (l) => fn(l as unknown as Animated<string>) as unknown as Layer) }
+  const all = (fn: (x: Animated<string>) => Animated<string>) => () => { if (id === CAMERA || id === PROJECT) updateAnimated(id, fn); else updateLayers(targets, (l) => fn(l as unknown as Animated<string>) as unknown as Layer) }
   return [label, [
     { name: here ? 'Remove this keyframe' : 'Add a keyframe here', run: () => updateAnimated(id, (x) => toggleKey(x, prop, t)) },
     keys.length > 0 && { name: 'Select its keyframes', run: () => selectKeys(id, refsOf(id, prop)) },
-    keys.length > 0 && { name: 'Remove all its keyframes', run: all((x) => { const v = propAt(x, prop, t), tracks = { ...x.tracks }; delete tracks[prop]; return { ...x, tracks, props: { ...x.props, [prop]: v } } }) }, '',
-    { name: `Reset to ${rest[prop]}`, run: all((x) => { const tracks = { ...x.tracks }; delete tracks[prop]; return { ...x, tracks, props: { ...x.props, [prop]: rest[prop] } } }) },
+    keys.length > 0 && { name: 'Remove all its keyframes', run: all((x) => { const v = propAt(x, prop, t), tracks = { ...x.tracks }; delete tracks[prop]; return withKeys<string, Animated<string>>({ ...x, tracks }, prop, [], v) }) }, '',
+    prop in rest && { name: `Reset to ${rest[prop]}`, run: all((x) => { const tracks = { ...x.tracks }; delete tracks[prop]; return { ...x, tracks, props: { ...x.props, [prop]: rest[prop] } } }) },
   ]]
 }
 
@@ -156,8 +158,9 @@ const set0 = () => update((p) => ({ ...p, audio: null }))
 export function presetMenu(phase: 'in' | 'out' | 'loop', id: string, name: string): [string, Entries] {
   const texts = project().layers.filter((l) => l.type === 'text' && !l.locked).map((l) => l.id)
   const every = (ph: typeof phase): Entry => ({ name: ph === 'loop' ? 'Use for all texts' : `Use for all texts as ${ph}`, off: !texts.length, run: () => { select(texts); applyPreset(ph, id) } })
-  if (phase === 'loop') return [name, [{ name: 'Use', run: () => applyPreset('loop', id) }, every('loop')]]
-  return [name, [{ name: 'Use as in', run: () => applyPreset('in', id) }, { name: 'Use as out', run: () => applyPreset('out', id) }, { name: 'Use for both', run: () => { applyPreset('out', id); applyPreset('in', id) } }, '', every('in'), every('out')]]
+  const top: Entry = { name: 'Add on top', key: 'Shift+click', off: !get().selected.length, run: () => addMotion(phase, id) }
+  if (phase === 'loop') return [name, [{ name: 'Use', run: () => applyPreset('loop', id) }, top, every('loop')]]
+  return [name, [{ name: 'Use as in', run: () => applyPreset('in', id) }, { name: 'Use as out', run: () => applyPreset('out', id) }, { name: 'Use for both', run: () => { applyPreset('out', id); applyPreset('in', id) } }, top, '', every('in'), every('out')]]
 }
 /** Everywhere else. */
 export const appMenu = (): [string, Entries] => ['Kinetype', [...history(), '', { name: 'Save', key: 'Ctrl+S', run: () => void save() }, !!desktop && { name: 'Library', key: 'Ctrl+L', run: () => openDialog('library') }, { name: 'Export', key: 'Ctrl+E', run: () => openDialog('export') }, '', { name: 'Quick help', key: '?', run: () => openDialog('help') }]]
