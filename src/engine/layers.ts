@@ -5,13 +5,13 @@ import type { Layer, Project, TextLayer, Unit } from './types'
 
 /** Turns one text layer into one layer per letter, word or line, each in its present place. */
 export function splitText(l: TextLayer, unit: Exclude<Unit, 'layer'>): TextLayer[] {
-  const { runs, groups } = layoutOf(l), a = (l.props.rotation * Math.PI) / 180, s = l.props.scale, curve = curveAt(l, 0)
+  const { runs, groups } = layoutOf(l), a = (l.props.rotation * Math.PI) / 180, sx = l.props.scale * l.props.sx, sy = l.props.scale * l.props.sy, curve = curveAt(l, 0)
   return runs[unit].filter((r) => r.text.trim()).map((r) => {
     const g = groups[unit][r.idx[unit]], mid = g.y + g.h / 2
     // On a curve, words and letters become straight pieces turned to its direction; lines keep the curve.
     const bent = unit !== 'line' && curve ? curve.at(g.x + g.w / 2) : null
     const ring = unit === 'line' && l.path?.kind === 'circle'
-    const x = (bent ? bent.x - Math.sin(bent.a) * mid : curve ? 0 : g.x + g.w / 2) * s, y = (bent ? bent.y + Math.cos(bent.a) * mid : ring ? 0 : mid) * s
+    const x = (bent ? bent.x - Math.sin(bent.a) * mid : curve ? 0 : g.x + g.w / 2) * sx, y = (bent ? bent.y + Math.cos(bent.a) * mid : ring ? 0 : mid) * sy
     // A line keeps its accents by taking the original text with its asterisks.
     const text = unit === 'line' ? l.text.split('\n')[r.idx.line] : r.accent ? `*${r.text}*` : r.text
     return makeText(text, {
@@ -51,7 +51,7 @@ export function sequence(layers: Layer[], gap: number | null): Map<string, { sta
   return out
 }
 
-const TEXT = ['font', 'size', 'weight', 'italic', 'lineHeight', 'accent'] as const, INK = ['fill', 'stroke', 'strokeWidth'] as const, MOTION = ['in', 'loop', 'out', 'blend', 'shadow'] as const
+const TEXT = ['font', 'size', 'weight', 'italic', 'lineHeight', 'accent'] as const, INK = ['fill', 'stroke', 'strokeWidth'] as const, MOTION = ['in', 'loop', 'out', 'code', 'blend', 'shadow'] as const
 export type Style = Partial<Omit<TextLayer, 'id' | 'type' | 'props' | 'tracks' | 'text'>>
 export function styleOf(l: Layer): Style {
   const keys = [...(l.type === 'text' ? TEXT : []), ...(l.type === 'image' ? [] : INK), ...MOTION]
