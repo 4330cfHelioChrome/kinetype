@@ -254,3 +254,6 @@ dialog input[type=text], dialog textarea, dialog select { background: var(--bg);
   .trow { height: 36px; } .krow { height: 30px; } .bar span { line-height: 28px; } .key { top: 9px; width: 12px; height: 12px; margin-left: -6px; } .key::before { content: ""; position: absolute; inset: -9px; } .mini-key { top: 13px; width: 8px; height: 8px; } .bar u { width: 14px; } .ruler { height: 30px; } .ticks i { line-height: 28px; } .camrow .lane em { line-height: 35px; }
   .del { opacity: 1; width: 24px; height: 24px; line-height: 22px; font-size: 11px; }
 }
+.marquee { position: absolute; z-index: 3; border: 1px solid #e3c34a; background: rgba(227, 195, 74, .15); pointer-events: none; }
+.more summary { cursor: pointer; color: var(--dim); font-size: 12px; padding: 2px 0 6px; }
+.nm em[title] { margin: 0 6px 0 0; }
