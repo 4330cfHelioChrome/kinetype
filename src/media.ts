@@ -65,6 +65,11 @@ export async function loadAssets(p: Project) {
   }))
 }
 
+/** Frees the decoded images and sounds of a project that was only looked at. `keep` is the project that stays open. */
+export function forgetAssets(p: Project, keep: Project) {
+  for (const [id, a] of Object.entries(p.assets)) if (a.kind !== 'font' && !(id in keep.assets)) { images.delete(id); buffers.delete(id); mono.delete(id); pending.delete(id) }
+}
+
 const loaded = new Set<string>()
 /** Fetches the font files for the letters in use. A canvas does not do that by itself. */
 export async function loadFonts(p: Project) {
