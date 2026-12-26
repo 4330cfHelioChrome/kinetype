@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type SyntheticEvent } from 'react'
+import { Icon, type IconName } from './icons'
 
 /** One entry: a command, a switch (`on` is set), or a group with more entries. False and null leave it out; a string is a dividing line with that name. */
-export interface Entry { name: string; run?: () => void; key?: string; on?: boolean; off?: boolean; more?: Entries }
+export interface Entry { name: string; run?: () => void; key?: string; on?: boolean; off?: boolean; icon?: IconName; more?: Entries }
 export type Entries = (Entry | string | null | false)[]
 
 let open: { x: number; y: number; title: string; items: Entries; back: Element | null } | null = null
@@ -60,7 +61,7 @@ function List({ items, x, y, title, flip, done }: { items: Entries; x: number; y
         <button type="button" key={i} role={it.on === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={it.on} disabled={it.off} aria-haspopup={it.more ? 'menu' : undefined} aria-expanded={it.more ? sub?.i === i : undefined}
           onPointerMove={(e) => { if (e.pointerType !== 'mouse' || over.current === i || !(e.movementX || e.movementY)) return; over.current = i; clearTimeout(timer.current); const el = e.currentTarget; timer.current = window.setTimeout(() => (it.more ? group(el, i) : setSub(null)), 130) }}
           onClick={(e) => { if (it.more) { clearTimeout(timer.current); group(e.currentTarget, i); return } closeMenu(); it.run?.() }}>
-          <i>{it.on ? '✓' : ''}</i><span>{it.name}</span>{it.key && <kbd>{it.key}</kbd>}{it.more && <em>▸</em>}
+          <i>{it.on ? '✓' : it.icon && <Icon name={it.icon} />}</i><span>{it.name}</span>{it.key && <kbd>{it.key}</kbd>}{it.more && <em>▸</em>}
         </button>
       )))}
     </div>
