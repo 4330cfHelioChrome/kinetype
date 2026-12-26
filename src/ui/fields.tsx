@@ -95,11 +95,11 @@ export function Seg<T extends string>({ label, value, onChange, options }: { lab
   )
 }
 
-export function Dialog({ title, onClose, children, busy }: { title: string; onClose: () => void; children: ReactNode; busy?: boolean }) {
+export function Dialog({ title, onClose, children, busy, className }: { className?: string; title: string; onClose: () => void; children: ReactNode; busy?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { ref.current?.showModal() }, [])
   return (
-    <dialog ref={ref} aria-label={title} onCancel={(e) => { e.preventDefault(); if (!busy) onClose() }}>
+    <dialog ref={ref} className={className} aria-label={title} onCancel={(e) => { e.preventDefault(); if (!busy) onClose() }}>
       <div className="dhead"><h2>{title}</h2><button type="button" className="x" aria-label="Close" disabled={busy} onClick={onClose}>✕</button></div>
       {children}
     </dialog>
