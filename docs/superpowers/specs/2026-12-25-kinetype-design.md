@@ -37,4 +37,4 @@ Same visual language as Starblast Ship Studio: near-black panels, square corners
 - A project is one JSON file (`.kinetype`) with its images, audio and fonts embedded.
 
 ## Delivery
-Push to `main` deploys the web edition. Pushing a `v*` tag builds Windows, macOS and Linux installers and attaches them to a release.
+Push to `main` deploys the web edition. A push that raises the version in `package.json` also builds Windows, macOS and Linux installers and publishes them as a release. Installed programs on Windows and Linux update from it.
