@@ -4,6 +4,7 @@ An editor made only for typography and motion graphics. Pick a preset, change th
 
 - **Web edition:** https://4330cfheliochrome.github.io/kinetype/
 - **Desktop edition:** [Releases](https://github.com/4330cfHelioChrome/kinetype/releases/latest)
+- **Guide:** https://4330cfheliochrome.github.io/kinetype/guide.html
 
 ## What it does
 
@@ -13,10 +14,13 @@ An editor made only for typography and motion graphics. Pick a preset, change th
 | Text on an arc, circle, wave or free curve, with every preset and keyframes | ✓ | ✓ |
 | Camera: pan, zoom, rotation, depth, shake, depth blur, automatic flights from word to word | ✓ | ✓ |
 | Keyframes with adjustable easing (overshoot, bounces, swings, damping, steps, Bezier) | ✓ | ✓ |
-| Your own styles and curves, kept for every project | ✓ | ✓ |
+| Squash and stretch: side handles, keyframes, ready motions with sliders | ✓ | ✓ |
+| Motion code: write how letters move and stretch, with live errors and your own sliders | ✓ | ✓ |
+| Workspace: your code, styles, curves and fonts, kept for every project | ✓ | ✓ |
 | Music, waveform, beat detection, snapping | ✓ | ✓ |
 | Lyrics: LRC/SRT import, tap to time, karaoke fill | ✓ | ✓ |
-| Text, shapes, images, your own font files | ✓ | ✓ |
+| Text, shapes, images, uploaded font files (TTF, OTF, WOFF, WOFF2) | ✓ | ✓ |
+| Layouts for phones, tablets and large screens | ✓ | |
 | MP4, WebM, GIF, PNG up to 1080p | ✓ | ✓ |
 | 1440p and 4K export | | ✓ |
 | ProRes 4444 and PNG sequence with transparency | | ✓ |
@@ -35,6 +39,12 @@ Projects stay on your computer. Nothing is uploaded. A saved `.kinetype` file co
 4. **Camera:** press C, drag the preview to pan, turn the wheel to zoom, press K to keyframe. Or write a sentence, choose Edit > Split into words, then Fly through layers.
 
 5. **Curved text:** select a text, open Curve in the properties and choose what it follows. Drag the yellow handles of a free curve in the preview.
+
+6. **Motion code:** select a text and open the Code tab, or start from Presets > Code. `y = -100 * abs(wave(t - i * 0.05))` makes the letters jump one after another. **Add to workspace** keeps the code for every project. The [guide](https://4330cfheliochrome.github.io/kinetype/guide.html#code) explains the language.
+
+**Fonts:** open the font list and click Upload, or drop font files onto the window.
+
+**Moving the workspace:** File > Save workspace writes your code, styles, curves and fonts into one file. File > Open workspace adds them in another browser or the desktop edition.
 
 **Batch export (desktop):** write `{{name}}` in a text layer, then load a CSV file with a `name` column in the Export window. Each row becomes one video.
 
@@ -60,6 +70,7 @@ npm install
 | `src/export` | Video, GIF and image export |
 | `src/ui` | Interface |
 | `electron` | Desktop shell and FFmpeg |
+| `public/guide.html` | The guide. Its pictures are in `public/guide-img`. |
 
 ## Publishing
 
@@ -75,6 +86,15 @@ MIT, see [LICENSE](LICENSE).
 The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separate program. Bundled fonts use the SIL Open Font License. Mediabunny is MPL-2.0.
 
 ## Changes
+
+### 0.4.0
+- Motion code: a small, safe language for moving, squashing, stretching, turning and coloring letters, words, lines, shapes and images. Live errors with line numbers, `param` lines become sliders, 8 examples to start from.
+- Workspace: keeps your code, styles, curves and fonts for every project, and saves them to a file for other computers.
+- Stretch X and Stretch Y with keyframes, and side handles in the preview.
+- Fonts: upload button for several files at once. The font list shows every name in its own font, with search and arrow keys.
+- Icons for play, undo, align and the other tools.
+- Layouts for phones (upright and on the side), tablets and large screens. Larger touch targets, Multi button to select several layers.
+- Guide with pictures, a code reference and all shortcuts.
 
 ### 0.3.0
 - Text on a curve: arc, circle, wave, or a free curve with four handles in the preview. All presets, accents and splitting work on it.
