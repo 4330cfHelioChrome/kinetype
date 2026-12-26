@@ -2,7 +2,7 @@ import type { AnimSpec, FromState, LoopSpec, Unit } from './types'
 
 /** How one unit (letter, word, line or layer) is displaced from its rest position. */
 export interface UnitState {
-  dx: number; dy: number; sx: number; sy: number; rot: number; op: number; blur: number
+  dx: number; dy: number; sx: number; sy: number; rot: number; skew: number; op: number; blur: number
   /** Hides everything outside the line box, so the unit can rise out of its baseline. */
   clip: boolean
   /** Visible part from the left, 0..1. */
@@ -12,8 +12,10 @@ export interface UnitState {
   /** Seed for a substitute letter, or 0 for the real one. */
   glyph: number
   color: string | null
+  /** Point that turning and scaling leave in place, measured from the centre. */
+  ox: number; oy: number
 }
-const REST: UnitState = { dx: 0, dy: 0, sx: 1, sy: 1, rot: 0, op: 1, blur: 0, clip: false, reveal: 1, draw: 1, glyph: 0, color: null }
+const REST: UnitState = { ox: 0, oy: 0, dx: 0, dy: 0, sx: 1, sy: 1, rot: 0, skew: 0, op: 1, blur: 0, clip: false, reveal: 1, draw: 1, glyph: 0, color: null }
 
 export interface Ctx {
   i: number; n: number; w: number; h: number
