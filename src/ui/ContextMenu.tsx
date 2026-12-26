@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type SyntheticEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { Icon, type IconName } from './icons'
 
 /** One entry: a command, a switch (`on` is set), or a group with more entries. False and null leave it out; a string is a dividing line with that name. */
@@ -120,5 +121,6 @@ export function ContextMenu() {
       if (m.back instanceof HTMLElement && m.back.isConnected && (!document.activeElement || document.activeElement === document.body)) m.back.focus({ preventScroll: true })
     }
   }, [m])
-  return m && <div onContextMenu={(e) => e.preventDefault()}><List key={`${m.x},${m.y},${m.title}`} items={m.items} x={m.x} y={m.y} title={m.title} done={closeMenu} /></div>
+  // An open dialog covers the rest of the page, so the menu has to be in it.
+  return m && createPortal(<div onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }}><List key={`${m.x},${m.y},${m.title}`} items={m.items} x={m.x} y={m.y} title={m.title} done={closeMenu} /></div>, document.querySelector('dialog[open]') ?? document.body)
 }
