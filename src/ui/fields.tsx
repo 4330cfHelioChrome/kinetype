@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { endGesture } from '../store'
+import { endGesture, project } from '../store'
 
 export function Section({ title, extra, open = true, children }: { title: string; extra?: ReactNode; open?: boolean; children: ReactNode }) {
   const [on, setOn] = useState(open)
@@ -39,15 +39,30 @@ export function Num({ label, value, onChange, step = 1, min = -Infinity, max = I
   )
 }
 
+/** Every color the project uses, so a palette stays consistent. */
+function palette(): string[] {
+  const p = project(), seen = new Set<string>()
+  const add = (c: string | null | undefined) => { if (c && /^#[0-9a-f]{6}$/i.test(c)) seen.add(c.toLowerCase()) }
+  if (p.background.type !== 'transparent') add(p.background.color)
+  if (p.background.type === 'gradient') add(p.background.color2)
+  for (const l of p.layers) {
+    if (l.type !== 'image') { add(l.fill?.color); add(l.fill?.color2); if (l.strokeWidth > 0) add(l.stroke) }
+    if (l.type === 'text') add(l.accent)
+    if (l.loop?.preset === 'karaoke') add(l.loop.color)
+  }
+  return [...seen].slice(0, 14)
+}
+
 export function Color({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  const [text, setText] = useState(value)
+  const [text, setText] = useState(value), [open, setOpen] = useState(false)
   useEffect(() => setText(value), [value])
   return (
-    <div className="fld"><span>{label}</span>
+    <div className="fld" onFocus={() => setOpen(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }}><span>{label}</span>
       <div className="color">
         <input type="color" aria-label={`${label}, color picker`} value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#000000'} onChange={(e) => onChange(e.target.value)} />
         <input type="text" aria-label={label} value={text} spellCheck={false} onChange={(e) => { setText(e.target.value); if (/^#[0-9a-f]{6}$/i.test(e.target.value)) onChange(e.target.value.toLowerCase()) }} onBlur={() => setText(value)} />
       </div>
+      {open && <div className="swatches">{palette().map((c) => <button type="button" key={c} title={`${c}, used in this project`} aria-label={`Use ${c}`} style={{ background: c }} onMouseDown={(e) => e.preventDefault()} onClick={() => onChange(c)} />)}</div>}
     </div>
   )
 }
