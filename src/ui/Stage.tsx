@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as PE } from 'react'
-import { editParts, focusText, getTool, isMulti, setMulti, setTool, setScene, useUi } from '../actions'
+import { addText, pickAudio, pickImage, setLeft, editParts, focusText, getTool, isMulti, setMulti, setTool, setScene, useUi } from '../actions'
 import { drawOrder, FOCAL, poseOf, sceneBox, viewAt, type View } from '../engine/camera'
 import { propAt, withProp } from '../engine/keyframes'
 import { curveAt, layerBox, renderFrame } from '../engine/render'
@@ -34,7 +34,7 @@ const setCam = (fn: (c: Camera) => Camera, tag: string) => update((p) => ({ ...p
 
 export function Stage() {
   const host = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null)
-  const W = useStore((s) => s.project.width), H = useStore((s) => s.project.height), { scene, multi, tool } = useUi()
+  const W = useStore((s) => s.project.width), H = useStore((s) => s.project.height), empty = useStore((s) => !s.project.layers.length), { scene, multi, tool } = useUi()
   const camSelected = useStore((s) => s.selected[0] === CAMERA)
   const [fit, setFit] = useState(0.3), [zoom, setZoom] = useState(1), [safe, setSafe] = useState(false), [path, setPath] = useState(true)
   const [wide, setWide] = useState<View | null>(null)
@@ -93,6 +93,9 @@ export function Stage() {
           <Overlay key="overlay" zoomed={zoom > 1} k={k} W={W} H={H} safe={safe} wide={wide} path={path} />
         </div>
       </div>
+      {empty && !tool && <div className="begin"><p>What do you want to start with?</p><div className="row">
+        <button type="button" onClick={() => addText()}><Icon name="text" />Text</button><button type="button" onClick={() => setLeft('templates')}><Icon name="library" />Template</button><button type="button" onClick={() => void pickImage()}><Icon name="image" />Image</button><button type="button" onClick={() => void pickAudio()}><Icon name="music" />Music</button>
+      </div></div>}
       {tool && <div className="toolhelp"><span>{TOOL_HELP[tool]}</span><button type="button" onClick={() => setTool('')}>Done</button></div>}
       <div className="stagebar">
         <button type="button" title="Show what the camera sees" aria-pressed={!scene} onClick={() => setScene(false)}>Camera view</button>
