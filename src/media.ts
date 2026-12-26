@@ -77,8 +77,10 @@ export async function loadFonts(p: Project) {
   for (const l of p.layers) {
     if (l.type !== 'text') continue
     const chars = [...new Set(l.text)].sort().join('')
-    const font = fontOf({ ...l, size: 20 })
-    if (!loaded.has(font + chars)) want.set(font + chars, font)
+    for (const name of new Set([l.font, ...Object.values(l.bits).flatMap((b) => b.font ?? [])])) {
+      const font = fontOf({ ...l, font: name, size: 20 })
+      if (!loaded.has(font + chars)) want.set(font + chars, font)
+    }
   }
   if (!want.size) return
   await Promise.all([...want].map(async ([k, font]) => {
