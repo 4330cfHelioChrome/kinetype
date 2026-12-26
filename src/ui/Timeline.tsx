@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { Icon } from './icons'
 import { isMulti, PROP_NAMES, say } from '../actions'
 import { peaks } from '../engine/beats'
+import { changeKeys, type KeyRef } from '../engine/keyframes'
 import { ANIM_PROPS, CAM_PROPS, type Keyframe, type Layer } from '../engine/types'
+import { maskRows } from '../engine/render'
 import { audioMono, onMedia } from '../media'
 import { now, seek, setLooping, setRange, setSpeed, step, subscribe as onPlayer, toggle, usePlayer } from '../player'
-import { CAMERA, endGesture, get, keysOf, project, reorder, rowsOf, select, update, updateAnimated, updateLayers, useStore } from '../store'
+import { animated, CAMERA, endGesture, get, project, reorder, rowsOf, select, selectKeys, update, updateAnimated, updateLayers, useStore } from '../store'
 
 /** The same condition as in styles.css, where the names column gets narrower. */
 const SMALL = matchMedia('(max-width: 860px), (max-height: 480px)')
@@ -28,7 +30,7 @@ function snap(t: number, near: number, skip: string[], off: boolean): number {
 
 export function Timeline() {
   const HEAD = useSyncExternalStore(onSmall, () => SMALL.matches) ? 122 : 190
-  const p = useStore((s) => s.project), selected = useStore((s) => s.selected), key = useStore((s) => s.key)
+  const p = useStore((s) => s.project), selected = useStore((s) => s.selected), key = useStore((s) => s.key), picked = useStore((s) => s.keys)
   const playing = usePlayer((s) => s.playing), looping = usePlayer((s) => s.looping), speed = usePlayer((s) => s.speed), range = usePlayer((s) => s.range)
   const box = useRef<HTMLDivElement>(null), head = useRef<HTMLDivElement>(null), clock = useRef<HTMLElement>(null)
   const [room, setRoom] = useState(800)
@@ -65,11 +67,11 @@ export function Timeline() {
   const timeAt = (e: { clientX: number }) => (e.clientX - box.current!.getBoundingClientRect().left + box.current!.scrollLeft - HEAD) / pps
   const scrub = (e: PE) => { if (e.buttons & 1) { e.currentTarget.setPointerCapture(e.pointerId); seek(timeAt(e)) } }
 
-  const gesture = (e: PE, onMove: (dt: number, ev: PointerEvent) => void) => {
+  const gesture = (e: PE, onMove: (dt: number, ev: PointerEvent) => void, onClick = () => {}) => {
     const x0 = e.clientX, s0 = box.current!.scrollLeft
     let on = false
     const move = (ev: PointerEvent) => { if (!on && Math.abs(ev.clientX - x0) < 3) return; on = true; onMove((ev.clientX - x0 + box.current!.scrollLeft - s0) / pps, ev) }
-    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); endGesture() }
+    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); endGesture(); if (!on) onClick() }
     addEventListener('pointermove', move)
     addEventListener('pointerup', up)
     addEventListener('pointercancel', up)
@@ -96,33 +98,62 @@ export function Timeline() {
       } else updateLayers(ids, (x) => ({ ...x, end: Math.max(l.start + 0.05, snap(l.end + dt, near, ids, ev.altKey)) }), 'bar')
     })
   }
+  /** Pulls a frame over the keyframes of the open layer and selects those inside. */
+  const boxKeys = (e: PE, id: string, start: number) => {
+    if (e.button) return
+    e.stopPropagation()
+    const add = e.shiftKey || e.ctrlKey || e.metaKey || isMulti(), before = add && get().key?.layer === id ? get().keys : []
+    if (!before.length) select([id])
+    const host = e.currentTarget.closest('.tin') as HTMLElement, o = host.getBoundingClientRect(), x0 = e.clientX - o.left, y0 = e.clientY - o.top, el = document.createElement('div')
+    el.className = 'marquee'
+    host.append(el)
+    addEventListener('pointerup', () => el.remove(), { once: true })
+    addEventListener('pointercancel', () => el.remove(), { once: true })
+    gesture(e, (_dt, ev) => {
+      const r = host.getBoundingClientRect(), x1 = ev.clientX - r.left, y1 = ev.clientY - r.top, [l, w, t, h] = [Math.min(x0, x1), Math.abs(x1 - x0), Math.min(y0, y1), Math.abs(y1 - y0)]
+      Object.assign(el.style, { left: `${l}px`, width: `${w}px`, top: `${t}px`, height: `${h}px` })
+      const a = (l - HEAD) / pps - start, b = (l + w - HEAD) / pps - start, refs: KeyRef[] = [...before]
+      for (const row of host.querySelectorAll<HTMLElement>('.krow')) {
+        const q = row.getBoundingClientRect(), prop = row.dataset.prop!
+        if (q.bottom - r.top < t || q.top - r.top > t + h) continue
+        for (const k of animated(id)?.tracks[prop] ?? []) if (k.t >= a && k.t <= b && !refs.some((x) => x.prop === prop && x.t === k.t)) refs.push({ prop, t: k.t })
+      }
+      selectKeys(id, refs)
+    })
+  }
   const keyDown = (e: PE, id: string, prop: string, t: number, start: number, length: number, locked: boolean) => {
     if (e.button) return
     e.stopPropagation()
-    select([id], { layer: id, prop, t })
+    const own = get().key?.layer === id ? get().keys : [], isOwn = (r: KeyRef) => r.prop === prop && r.t === t
+    if (e.ctrlKey || e.metaKey || isMulti()) {
+      if (own.some(isOwn)) { selectKeys(id, own.filter((r) => !isOwn(r))); return }
+      selectKeys(id, [...own, { prop, t }])
+    } else selectKeys(id, own.some(isOwn) ? [...own.filter((r) => !isOwn(r)), { prop, t }] : [{ prop, t }])
     if (locked) return
-    const orig = keysOf(id, prop), whole = e.shiftKey
+    const orig = animated(id)!, set = get().keys
+    // Shift moves this keyframe and all that follow, which keeps the rhythm of a finished move.
+    const moving = e.shiftKey ? [...set, ...(orig.tracks[prop] ?? []).filter((q) => q.t > t && !set.some((r) => r.prop === prop && r.t === q.t)).map((q) => ({ prop, t: q.t }))] : set
+    const lo = -Math.min(...moving.map((r) => r.t))
     gesture(e, (dt, ev) => {
-      const nt = Math.max(0, Math.min(length, snap(start + t + dt, 7 / pps, [], ev.altKey) - start)), d = nt - t
-      // Shift moves this keyframe and all that follow, which keeps the rhythm of a finished move.
-      const next = orig.map((q) => (q.t === t || (whole && q.t > t) ? { ...q, t: q.t + d } : q)).sort((x, y) => x.t - y.t)
-      if (next.some((q, i) => q.t > length + 0.001 || (i > 0 && q.t - next[i - 1].t < 0.004))) return
-      updateAnimated(id, (x) => ({ ...x, tracks: { ...x.tracks, [prop]: next } }), 'key')
-      select([id], { layer: id, prop, t: t + d })
-    })
+      const nt = Math.max(0, Math.min(length, snap(start + t + dt, 7 / pps, [], ev.altKey) - start)), d = Math.max(lo, nt - t)
+      const next = changeKeys(orig, moving, length, (q) => ({ ...q, t: q.t + d }))
+      if (!next) return
+      updateAnimated(id, (x) => ({ ...x, tracks: next.tracks }), 'key')
+      selectKeys(id, set.map((r) => ({ ...r, t: r.t + d })))
+    }, () => { if (!e.ctrlKey && !e.metaKey && !isMulti()) selectKeys(id, [{ prop, t }]) })
   }
   const keyRow = (id: string, prop: string, keys: Keyframe[], start: number, length: number, locked: boolean) => (
-    <div className="trow krow" key={id + prop}>
+    <div className="trow krow" data-prop={prop} key={id + prop}>
       <div className="thead">{PROP_NAMES[prop]}</div>
-      <div className="lane">
-        {keys.map((q) => <button type="button" key={q.t} aria-label={`${PROP_NAMES[prop]} keyframe at ${(start + q.t).toFixed(2)} s`} title="Drag to move. Shift+drag moves all that follow." className={`key${key?.layer === id && key.prop === prop && key.t === q.t ? ' on' : ''}`} style={{ left: (start + q.t) * pps }}
+      <div className="lane" onPointerDown={(e) => boxKeys(e, id, start)}>
+        {keys.map((q) => <button type="button" key={q.t} aria-label={`${PROP_NAMES[prop]} keyframe at ${(start + q.t).toFixed(2)} s`} title="Drag to move. Shift+drag moves all that follow. Ctrl+click selects several." className={`key${key?.layer === id && picked.some((r) => r.prop === prop && r.t === q.t) ? ' on' : ''}`} style={{ left: (start + q.t) * pps }}
           onPointerDown={(e) => keyDown(e, id, prop, q.t, start, length, locked)} onDoubleClick={() => seek(start + q.t)} />)}
       </div>
     </div>
   )
 
   const steps = [0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 120], tick = steps.find((s) => s * pps > 56) ?? 300
-  const rows = rowsOf(p).reverse(), camOn = selected[0] === CAMERA
+  const windows = maskRows(p), rows = rowsOf(p).reverse(), camOn = selected[0] === CAMERA
   return (
     <section className="pane timeline" aria-label="Timeline">
       <div className="ptabs"><span className="ptab on">Timeline</span>
@@ -170,7 +201,7 @@ export function Timeline() {
                 <div className={`trow${one ? ' sel' : ''}`}>
                   <div className="thead">
                     <button type="button" className="nm" title={ls.length > 1 ? 'Select all layers in this row' : first.name} onClick={() => { const cur = get().selected.filter((i) => i !== CAMERA); select(!isMulti() ? ids : ids.every((i) => cur.includes(i)) ? cur.filter((i) => !ids.includes(i)) : [...new Set([...cur, ...ids])]); if (ls.length > 1) say(`${ls.length} layers selected. Edits apply to all of them.`) }}>
-                      <i>{first.type === 'text' ? 'T' : first.type === 'image' ? '▣' : '◆'}</i>{first.name}{ls.length > 1 && <em>{ls.length}</em>}
+                      <i>{first.type === 'text' ? 'T' : first.type === 'image' ? '▣' : '◆'}</i>{windows.has(row) && <em title="Works as a mask for other layers and is not drawn itself">mask</em>}{first.name}{ls.length > 1 && <em>{ls.length}</em>}
                     </button>
                     <button type="button" className="eye" aria-label={first.locked ? 'Unlock' : 'Lock'} title={first.locked ? 'Unlock' : 'Lock'} aria-pressed={first.locked} onClick={() => flag({ locked: !first.locked })}><Icon name={first.locked ? 'lock' : 'open'} /></button>
                     <button type="button" className="eye" aria-label={first.visible ? 'Hide' : 'Show'} title={first.visible ? 'Hide' : 'Show'} aria-pressed={!first.visible} onClick={() => flag({ visible: !first.visible })}><Icon name={first.visible ? 'eye' : 'hidden'} /></button>
