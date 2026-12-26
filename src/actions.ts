@@ -11,6 +11,8 @@ import { codeOf, compile, ScriptError } from './engine/script'
 import { changeKeys } from './engine/keyframes'
 import { pathName } from './engine/paths'
 import { refit, toDrawing } from './engine/pen'
+import { groupOf, type Group, type Setting } from './find'
+import { didStep } from './steps'
 import type { Layer, PathNode, ShapeKind, Unit } from './engine/types'
 import { download, fileName } from './export/web'
 import { desktop } from './desktop'
@@ -21,14 +23,14 @@ import { cleanLibrary, embedFonts, library, loadLibraryFonts, saveLibrary, type 
 import { isPlaying, now, pause, seek } from './player'
 import { addLayers, animated, CAMERA, get, load, project, select, selectKeys, serialize, update, updateAnimated, updateLayers } from './store'
 
-export type DialogName = 'export' | 'lyrics' | 'help' | 'library' | null
-let ui = { status: 'Click a preset to start, or pick a template', bad: false, dialog: null as DialogName, presetTab: 'in' as 'in' | 'loop' | 'out' | 'fx' | 'code', scene: false, left: 'presets' as 'presets' | 'workspace' | 'templates', right: 'props' as 'props' | 'code', panel: 'time' as 'lib' | 'props' | 'time' | '', multi: false, beat: 0, tool: '' as '' | 'pen' | 'draw' | 'letters' | 'points', /** Letters chosen with the letter tool. */ picked: [] as number[], /** Projects of the library to export, instead of the open one. */ batch: null as { name: string; from: string; projects: string[] } | null }
+export type DialogName = 'export' | 'lyrics' | 'help' | 'library' | 'find' | null
+let ui = { status: 'Click a preset to start, or pick a template', bad: false, dialog: null as DialogName, presetTab: 'in' as 'in' | 'loop' | 'out' | 'fx' | 'code', scene: false, left: 'presets' as 'presets' | 'workspace' | 'templates', right: 'props' as 'props' | 'code', panel: 'time' as 'lib' | 'props' | 'time' | '', multi: false, beat: 0, /** Which settings of a layer are shown. */ group: 'all' as Group, /** A setting to scroll to and mark. */ reveal: null as Setting | null, tool: '' as '' | 'pen' | 'draw' | 'letters' | 'points', /** Letters chosen with the letter tool. */ picked: [] as number[], /** Projects of the library to export, instead of the open one. */ batch: null as { name: string; from: string; projects: string[] } | null }
 const subs = new Set<() => void>()
 const set = (o: Partial<typeof ui>) => { ui = { ...ui, ...o }; subs.forEach((f) => f()) }
 export const useUi = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f) } }, () => ui)
 export const say = (status: string, bad = false) => set({ status, bad })
 export const fail = (e: unknown) => say(e instanceof Error ? e.message : String(e), true)
-export const openDialog = (dialog: DialogName) => { if (dialog) pause(); set({ dialog, batch: null }) }
+export const openDialog = (dialog: DialogName) => { if (dialog) pause(); if (dialog === 'export') didStep('export'); set({ dialog, batch: null }) }
 export const exportProjects = (batch: NonNullable<typeof ui.batch>) => set({ dialog: 'export', batch })
 /** Shows the whole scene with the camera's frame in it, instead of what the camera sees. */
 export const setScene = (scene: boolean) => set({ scene })
@@ -39,6 +41,25 @@ export const openTab = (right: typeof ui.right) => set({ right, panel: 'props' }
 /** Small screens show one panel at a time. Choosing the open one folds it away. */
 export const setPanel = (panel: typeof ui.panel) => set({ panel: ui.panel === panel ? '' : panel })
 /** Stands in for Shift on touch screens. */
+export const setGroup = (group: Group) => set({ group })
+/** Goes to a setting: selects something that has it, opens its section and marks the field. */
+export function reveal(setting: Setting) {
+  // A new object each time, so that the same setting can be asked for twice in a row.
+  const s = { ...setting }
+  const p = project(), t = now(), has = (l: Layer) => s.owner === 'layer' ? !(s.section === 'Fill and outline' && l.type === 'image') : l.type === s.owner
+  if (s.owner === 'project') select([])
+  else if (s.owner === 'camera') select([CAMERA])
+  else {
+    const l = p.layers.find((x) => get().selected.includes(x.id) && has(x)) ?? p.layers.find((x) => has(x) && x.start <= t && x.end > t) ?? p.layers.find(has)
+    if (!l) { say(`${s.label} belongs to ${s.owner === 'text' || s.owner === 'layer' ? 'a text. Press T to add one' : s.owner === 'shape' ? 'a shape. Add one with Shape above the preview' : 'an image. Add one with Image above the preview'}, then search again.`, true); return }
+    if (get().selected[0] !== l.id) select([l.id])
+    if (t < l.start || t >= l.end) seek(l.start + Math.min(1.2, (l.end - l.start) / 2))
+  }
+  const g = groupOf(s.section)
+  set({ status: `${s.label}: ${s.help}`, bad: false, right: 'props', panel: 'props', reveal: s, ...(ui.group !== 'all' && g && g !== ui.group ? { group: g } : {}) })
+  // Only sections that are on the screen now may answer.
+  setTimeout(() => { if (ui.reveal === s) set({ reveal: null }) }, 700)
+}
 export const setMulti = (multi: boolean) => set({ multi })
 export const isMulti = () => ui.multi
 export const setTool = (tool: typeof ui.tool) => { if (tool) pause(); set({ tool, picked: [] }) }
@@ -69,6 +90,7 @@ function span() {
 export function addText(at?: { x: number; y: number }) {
   const { height, width } = project()
   addLayers([makeText('Your text', { size: Math.round(Math.min(height, width) * 0.16), ...span(), props: at, in: makeAnim('rise') })])
+  didStep('start')
   requestAnimationFrame(focusText)
 }
 export const focusText = () => { openTab('props'); requestAnimationFrame(() => {
@@ -100,6 +122,7 @@ export function addMotion(phase: 'in' | 'loop' | 'out', id: string) {
   if (l) { seek(phase === 'out' ? Math.max(l.start, l.end - 1.5) : l.start); say('Motion added on top. It is listed under More motions on the right.') }
 }
 export function applyPreset(phase: 'in' | 'loop' | 'out', id: string | null) {
+  if (id) didStep('motion')
   if (!project().layers.some((l) => get().selected.includes(l.id))) { if (!id) return; addText() }
   const ids = get().selected
   updateLayers(ids, (l) => {
