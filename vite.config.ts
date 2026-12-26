@@ -15,5 +15,5 @@ export default defineConfig({
     },
   ],
   build: { rolldownOptions: { input: ['index.html', 'download.html'] }, target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 1500 },
-  test: { include: ['tests/**/*.test.ts'] },
+  test: { include: ['tests/**/*.test.{ts,mjs}'] },
 })
