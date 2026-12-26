@@ -1,23 +1,35 @@
 import { easing, mirrorEase } from './easing'
+import { isColorPath, livePaths, mixNumber, readPath, writePath } from './paths'
 import type { Keyframe } from './types'
 
 /** Anything with keyframes: a layer or the camera. */
 export interface Animated<P extends string> { props: Record<P, number>; tracks: Partial<Record<P, Keyframe[]>> }
 
-export function evalTrack(keys: Keyframe[], t: number): number {
+export function evalTrack(keys: Keyframe[], t: number, color = false): number {
   if (t <= keys[0].t) return keys[0].v
   const last = keys[keys.length - 1]
   if (t >= last.t) return last.v
   let i = 0
   while (keys[i + 1].t <= t) i++
   const a = keys[i], b = keys[i + 1]
-  return a.v + (b.v - a.v) * easing(a.ease)((t - a.t) / (b.t - a.t))
+  return mixNumber(a.v, b.v, easing(a.ease)((t - a.t) / (b.t - a.t)), color)
 }
 
 /** For a layer, `t` is relative to its start. For the camera it is the project time. */
 export function propAt<P extends string>(o: Animated<P>, prop: P, t: number): number {
   const keys = o.tracks[prop]
-  return keys?.length ? evalTrack(keys, t) : o.props[prop]
+  return keys?.length ? evalTrack(keys, t, isColorPath(prop)) : prop in o.props ? o.props[prop] : readPath(o, prop) ?? 0
+}
+const rest = <P extends string, O extends Animated<P>>(o: O & Animated<P>, prop: P, v: number): O => (prop in o.props ? { ...o, props: { ...o.props, [prop]: v } } : writePath<O>(o, prop, v))
+
+/** The layer (or project) as it is at time t: values with keyframes outside of "props" are filled in. */
+export function still<O extends { tracks: Partial<Record<string, Keyframe[]>> }>(o: O, t: number): O {
+  const names = livePaths(o)
+  if (!names.length) return o
+  const tracks = { ...o.tracks }
+  let out = o
+  for (const n of names) { out = writePath(out, n, evalTrack(o.tracks[n]!, t, isColorPath(n))); delete tracks[n] }
+  return { ...out, tracks }
 }
 
 const EPS = 0.004
@@ -34,15 +46,15 @@ export function setKey(keys: Keyframe[], t: number, v: number, ease = 'easeInOut
 export function withProp<P extends string, O extends Animated<P>>(o: O & Animated<P>, prop: P, t: number, v: number): O {
   const keys = o.tracks[prop]
   if (keys?.length) return { ...o, tracks: { ...o.tracks, [prop]: setKey(keys, t, v) } }
-  return { ...o, props: { ...o.props, [prop]: v } }
+  return rest(o, prop, v)
 }
 
 /** Replaces the keys of a property. An empty list ends the animation and leaves the property at `rest`. */
-export function withKeys<P extends string, O extends Animated<P>>(o: O & Animated<P>, prop: P, keys: Keyframe[], rest: number): O {
+export function withKeys<P extends string, O extends Animated<P>>(o: O & Animated<P>, prop: P, keys: Keyframe[], value: number): O {
   const tracks = { ...o.tracks }
   if (keys.length) tracks[prop] = keys
   else delete tracks[prop]
-  return { ...o, tracks, props: keys.length ? o.props : { ...o.props, [prop]: rest } }
+  return keys.length ? { ...o, tracks } : rest<P, O>({ ...o, tracks }, prop, value)
 }
 
 export function toggleKey<P extends string, O extends Animated<P>>(o: O & Animated<P>, prop: P, t: number): O {
