@@ -1,5 +1,5 @@
-export type AnimProp = 'x' | 'y' | 'z' | 'scale' | 'rotation' | 'skew' | 'opacity' | 'blur' | 'tracking' | 'bend' | 'along'
-export const ANIM_PROPS: AnimProp[] = ['x', 'y', 'z', 'scale', 'rotation', 'skew', 'opacity', 'blur', 'tracking', 'bend', 'along']
+export type AnimProp = 'x' | 'y' | 'z' | 'scale' | 'sx' | 'sy' | 'rotation' | 'skew' | 'opacity' | 'blur' | 'tracking' | 'bend' | 'along'
+export const ANIM_PROPS: AnimProp[] = ['x', 'y', 'z', 'scale', 'sx', 'sy', 'rotation', 'skew', 'opacity', 'blur', 'tracking', 'bend', 'along']
 export type CamProp = 'x' | 'y' | 'z' | 'zoom' | 'rotation' | 'shake' | 'dof' | 'focus'
 export const CAM_PROPS: CamProp[] = ['x', 'y', 'z', 'zoom', 'rotation', 'shake', 'dof', 'focus']
 
@@ -20,6 +20,17 @@ export interface AnimSpec {
 }
 export interface LoopSpec { preset: string; speed: number; amount: number; stagger: number; unit: Unit; color: string }
 
+/** Motion written as code. See script.ts for the language. */
+export interface CodeSpec {
+  name: string
+  source: string
+  unit: Unit
+  /** Settings of the code (its "param" lines) that differ from their defaults. */
+  values: Record<string, number>
+  /** Seconds that had passed at the start of the layer. Not 0 only for the second half of a split layer. */
+  offset: number
+}
+
 export interface Paint { color: string; color2: string | null; angle: number }
 
 interface LayerBase {
@@ -38,6 +49,7 @@ interface LayerBase {
   in: AnimSpec | null
   loop: LoopSpec | null
   out: AnimSpec | null
+  code: CodeSpec | null
   blend: GlobalCompositeOperation
   shadow: { color: string; blur: number; x: number; y: number } | null
 }
