@@ -1,5 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent as PE } from 'react'
+import { openMenu } from './ContextMenu'
 import { Icon } from './icons'
+import { audioMenu, cameraMenu, keyMenu, laneMenu, layerMenu, markerMenu, partMenu, pickLayer, timeMenu, trackMenu } from './menus'
 import { isMulti, openBeat, PROP_NAMES, say, toggleBeatSnap } from '../actions'
 import { peaks } from '../engine/beats'
 import { changeKeys, type KeyRef } from '../engine/keyframes'
@@ -69,6 +71,8 @@ export function Timeline() {
   }, [])
 
   const timeAt = (e: { clientX: number }) => (e.clientX - box.current!.getBoundingClientRect().left + box.current!.scrollLeft - HEAD) / pps
+  /** Time under the pointer for a menu, on the beat or the frame grid. */
+  const spot = (e: { clientX: number; altKey: boolean }) => Math.min(p.duration, Math.max(0, snap(Math.max(0, timeAt(e)), 7 / pps, [], e.altKey)))
   const scrub = (e: PE) => { if (e.buttons & 1) { 
     e.currentTarget.setPointerCapture(e.pointerId)
     const t = timeAt(e), q = project(), b = q.tempo?.snap && !e.altKey ? nearest(hitsIn(q.tempo, q.duration), t) : null
@@ -154,9 +158,9 @@ export function Timeline() {
   const keyRow = (id: string, prop: string, keys: Keyframe[], start: number, length: number, locked: boolean) => (
     <div className="trow krow" data-prop={prop} key={id + prop}>
       <div className="thead">{PROP_NAMES[prop]}</div>
-      <div className="lane" onPointerDown={(e) => boxKeys(e, id, start)}>
+      <div className="lane" onPointerDown={(e) => boxKeys(e, id, start)} onContextMenu={(e) => openMenu(e, ...trackMenu(id, prop, spot(e), start, length, locked))}>
         {keys.map((q) => <button type="button" key={q.t} aria-label={`${PROP_NAMES[prop]} keyframe at ${(start + q.t).toFixed(2)} s`} title="Drag to move. Shift+drag moves all that follow. Ctrl+click selects several." className={`key${key?.layer === id && picked.some((r) => r.prop === prop && r.t === q.t) ? ' on' : ''}`} style={{ left: (start + q.t) * pps }}
-          onPointerDown={(e) => keyDown(e, id, prop, q.t, start, length, locked)} onDoubleClick={() => seek(start + q.t)} />)}
+          onPointerDown={(e) => keyDown(e, id, prop, q.t, start, length, locked)} onDoubleClick={() => seek(start + q.t)} onContextMenu={(e) => openMenu(e, ...keyMenu(id, prop, q.t, start, locked))} />)}
       </div>
     </div>
   )
@@ -184,19 +188,19 @@ export function Timeline() {
         <button type="button" className="mini" title="Move the selected layers down (Ctrl+[)" aria-label="Move down" disabled={!selected.length} onClick={() => reorder(-1)}><Icon name="down" /></button>
         <label className="zoom">Zoom<input type="range" min={0} max={1} step={0.01} value={Math.log(zoom) / Math.log(60)} onChange={(e) => setZoom(60 ** Number(e.target.value))} /></label>
       </div>
-      <div className="tbox" ref={box}>
+      <div className="tbox" ref={box} onContextMenu={(e) => openMenu(e, ...laneMenu(spot(e)))}>
         <div className="tin" style={{ width: HEAD + width + 24 }}>
-          <div className="ruler" onPointerDown={scrub} onPointerMove={scrub}>
+          <div className="ruler" onPointerDown={scrub} onPointerMove={scrub} onContextMenu={(e) => openMenu(e, ...timeMenu(spot(e), !!range))}>
             <span className="thead" />
             <div className="ticks">
               {p.tempo && <BarNumbers tempo={p.tempo} duration={p.duration} pps={pps} />}
               {range && <s style={{ left: range.a * pps, width: (range.b - range.a) * pps }} />}
               {!p.tempo && Array.from({ length: Math.floor(p.duration / tick) + 1 }, (_, i) => <i key={i} style={{ left: i * tick * pps }}>{Number((i * tick).toFixed(2))}s</i>)}
-              {p.markers.map((m) => <b key={m} style={{ left: m * pps }} title="Marker. Double-click to remove." onDoubleClick={() => update((q) => ({ ...q, markers: q.markers.filter((x) => x !== m) }))} />)}
+              {p.markers.map((m) => <b key={m} style={{ left: m * pps }} title="Marker. Double-click to remove." onDoubleClick={() => update((q) => ({ ...q, markers: q.markers.filter((x) => x !== m) }))} onContextMenu={(e) => openMenu(e, ...markerMenu(m))} />)}
             </div>
           </div>
           {p.tempo && <BeatLines tempo={p.tempo} duration={p.duration} pps={pps} left={HEAD} />}
-          <div className={`trow camrow${camOn ? ' sel' : ''}`}>
+          <div className={`trow camrow${camOn ? ' sel' : ''}`} onContextMenu={(e) => { select([CAMERA]); openMenu(e, ...cameraMenu()) }}>
             <div className="thead"><button type="button" className="nm" title="Select the camera (C)" onClick={() => select([CAMERA])}><i>⌖</i>Camera</button></div>
             <div className="lane" onPointerDown={(e) => { if (!e.button) select([CAMERA]) }}>
               {!camOn && [...new Set(CAM_PROPS.flatMap((n) => (p.camera.tracks[n] ?? []).map((q) => q.t)))].map((t) => <span key={t} className="key mini-key" style={{ left: t * pps }} />)}
@@ -211,8 +215,8 @@ export function Timeline() {
             const flag = (o: Partial<Layer>) => update((q) => ({ ...q, layers: q.layers.map((l) => (l.row === row ? ({ ...l, ...o } as Layer) : l)) }))
             return (
               <div key={row}>
-                <div className={`trow${one ? ' sel' : ''}`}>
-                  <div className="thead">
+                <div className={`trow${one ? ' sel' : ''}`} onContextMenu={(e) => openMenu(e, ...laneMenu(spot(e), row))}>
+                  <div className="thead" onContextMenu={(e) => { if (!ids.some((i) => get().selected.includes(i))) select(ids); openMenu(e, ...layerMenu(first)) }}>
                     <button type="button" className="nm" title={ls.length > 1 ? 'Select all layers in this row' : first.name} onClick={() => { const cur = get().selected.filter((i) => i !== CAMERA); select(!isMulti() ? ids : ids.every((i) => cur.includes(i)) ? cur.filter((i) => !ids.includes(i)) : [...new Set([...cur, ...ids])]); if (ls.length > 1) say(`${ls.length} layers selected. Edits apply to all of them.`) }}>
                       <i>{first.type === 'text' ? 'T' : first.type === 'image' ? '▣' : '◆'}</i>{windows.has(row) && <em title="Works as a mask for other layers and is not drawn itself">mask</em>}{first.name}{ls.length > 1 && <em>{ls.length}</em>}
                     </button>
@@ -221,7 +225,7 @@ export function Timeline() {
                   </div>
                   <div className="lane" onPointerDown={(e) => { if (!e.shiftKey && !e.button) select([]) }}>
                     {ls.map((l) => (
-                      <div key={l.id} className={`bar ${l.type}${selected.includes(l.id) ? ' on' : ''}${l.visible ? '' : ' hid'}`} style={{ left: l.start * pps, width: Math.max(3, (l.end - l.start) * pps) }} onPointerDown={(e) => barDown(e, l, 'move')}>
+                      <div key={l.id} className={`bar ${l.type}${selected.includes(l.id) ? ' on' : ''}${l.visible ? '' : ' hid'}`} style={{ left: l.start * pps, width: Math.max(3, (l.end - l.start) * pps) }} onPointerDown={(e) => barDown(e, l, 'move')} onContextMenu={(e) => { pickLayer(l.id); openMenu(e, ...layerMenu(l)) }}>
                         <u className="l" onPointerDown={(e) => barDown(e, l, 'l')} /><span>{l.type === 'text' ? l.text.replace(/\n/g, ' ') : l.name}</span><u className="r" onPointerDown={(e) => barDown(e, l, 'r')} />
                       </div>
                     ))}
@@ -259,7 +263,7 @@ const BarNumbers = memo(function BarNumbers({ tempo, duration, pps }: { tempo: T
   for (const s of all) { const x = s.t * pps; if ((s.bar - 1) % every === 0 && !at.some((a) => x > a - 26 && x < a + 104)) out.push({ x, bar: s.bar }) }
   return <>
     {out.map((o) => <i key={o.bar} style={{ left: o.x }}>{o.bar}</i>)}
-    {tempo.parts.map((q, i) => <button type="button" key={i} className="flag" style={{ left: at[i] }} title={`From bar ${bars[i]}: ${q.bpm} BPM, ${q.beats}/${q.unit}. Click to change.`} onPointerDown={(e) => e.stopPropagation()} onClick={() => openBeat(i)}>{bars[i]} <b>{q.bpm} · {q.beats}/{q.unit}</b></button>)}
+    {tempo.parts.map((q, i) => <button type="button" key={i} className="flag" style={{ left: at[i] }} title={`From bar ${bars[i]}: ${q.bpm} BPM, ${q.beats}/${q.unit}. Click to change.`} onPointerDown={(e) => e.stopPropagation()} onClick={() => openBeat(i)} onContextMenu={(e) => openMenu(e, ...partMenu(i))}>{bars[i]} <b>{q.bpm} · {q.beats}/{q.unit}</b></button>)}
   </>
 })
 
@@ -280,5 +284,5 @@ function AudioRow({ pps, width }: { pps: number; width: number }) {
     ctx.fillStyle = '#7ab8a3'
     peaks(m.subarray(s0, s1), n).forEach((h, i) => { const y = Math.max(1, h * 38); ctx.fillRect(x0 + i, 20 - y / 2, 1, y) })
   }, [a, pps, width, v])
-  return <div className="trow arow"><button type="button" className="thead nm" onClick={() => select([])}><i>♪</i>{name}</button><canvas ref={ref} style={{ width }} /></div>
+  return <div className="trow arow" onContextMenu={(e) => openMenu(e, ...audioMenu())}><button type="button" className="thead nm" onClick={() => select([])}><i>♪</i>{name}</button><canvas ref={ref} style={{ width }} /></div>
 }
