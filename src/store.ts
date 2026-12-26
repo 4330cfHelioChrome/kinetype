@@ -1,3 +1,4 @@
+import { embedFonts } from './library'
 import { useSyncExternalStore } from 'react'
 import { splitText, styleOf, withStyle, type Style } from './engine/layers'
 import { setKey, withKeys, type Animated } from './engine/keyframes'
@@ -127,7 +128,7 @@ export function splitAt(t: number) {
       if (!hit.includes(l)) return [l]
       const off = t - l.start
       const tracks = Object.fromEntries(Object.entries(l.tracks).map(([k, keys]) => [k, keys.map((q) => ({ ...q, t: q.t - off }))]))
-      return [{ ...l, end: t, out: null }, { ...structuredClone(l), id: uid(), start: t, in: null, tracks }]
+      return [{ ...l, end: t, out: null }, { ...structuredClone(l), id: uid(), start: t, in: null, tracks, code: l.code && { ...l.code, offset: l.code.offset + off } }]
     }),
   }))
 }
@@ -161,4 +162,4 @@ export function reorder(dir: 1 | -1) {
 /** Row ids from back to front. */
 export const rowsOf = (p: Project) => [...new Set(p.layers.map((l) => l.row))]
 
-export const serialize = () => JSON.stringify(pruneAssets(state.project))
+export const serialize = () => JSON.stringify(pruneAssets(embedFonts(state.project)))
