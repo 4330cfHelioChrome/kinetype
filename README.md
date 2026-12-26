@@ -22,6 +22,7 @@ An editor made only for typography and motion graphics. Pick a preset, change th
 | Squash and stretch: side handles, keyframes, ready motions with sliders | ✓ | ✓ |
 | Motion code: write how letters move and stretch, with live errors and your own sliders | ✓ | ✓ |
 | Workspace: your code, styles, curves and fonts, kept for every project | ✓ | ✓ |
+| Beat: BPM, time signatures, changes in the middle, triplets, swing, rhythms, tap, metronome | ✓ | ✓ |
 | Music, waveform, beat detection, snapping | ✓ | ✓ |
 | Lyrics: LRC/SRT import, tap to time, karaoke fill | ✓ | ✓ |
 | Text, shapes, images, uploaded font files (TTF, OTF, WOFF, WOFF2) | ✓ | ✓ |
@@ -50,6 +51,8 @@ Projects stay on your computer. Nothing is uploaded. A saved `.kinetype` file co
 7. **Effects:** open Presets > Effects and click tiles to switch them on and off. Their values are under Properties. Keyframe Effect strength to let them grow.
 
 8. **Numbers and masks:** Add > Counting number replaces `{n}` in a text by a running number. Shadow, blend and mask > Show only inside puts a layer into the letters of another one.
+
+9. **Beat:** press B, enter BPM and time signature, and everything snaps to it. Shift+B changes the beat at the playhead. Snap to, Swing and Rhythm choose the steps.
 
 **Fonts:** open the font list and click Upload, or drop font files onto the window.
 
@@ -96,6 +99,13 @@ MIT, see [LICENSE](LICENSE).
 The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separate program. Bundled fonts use the SIL Open Font License. Mediabunny is MPL-2.0.
 
 ## Changes
+
+### 0.6.0
+- Beat: enter BPM and time signature, and layers, keyframes, new text and the playhead snap to it. Bars and beats are drawn in the timeline.
+- The beat can change at any place: each part has its own tempo, time signature, steps and rhythm. Later parts keep their bar when an earlier tempo changes.
+- Bars, beats and 2 to 8 steps per beat including triplets, swing, ready rhythms (backbeat, offbeat, gallop, tresillo), your own pattern, or any number of hits spread evenly.
+- Tempo by tapping or from the music, and a metronome.
+- Move the selection to the beat (Q), one layer per beat, letters in the rhythm, loops once per step, beat or bar. Motion code and camera moves follow the beat.
 
 ### 0.5.0
 - 15 effects that can be combined: 3D block, long shadow, color split, glitch split, echo trail, outline stack, radial copies, highlighter, label, underline, strike through, circled, neon, soft shadow, sticker. Also stop motion. Effect strength can be keyframed.
