@@ -1,17 +1,51 @@
 import { createContext, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { fromHex, toHex } from '../engine/paths'
+import { say, useUi } from '../actions'
+import { groupOf, helpOf, type Group } from '../find'
 import { endGesture, project } from '../store'
 import { Icon, type IconName } from './icons'
 
+/** Name of the section around a field, for its tip. */
+const InSection = createContext('')
+const useTip = (label: string) => helpOf(label, useContext(InSection))
+/** Settings of layers are shown by group; elsewhere everything is. */
+export const GroupContext = createContext<Group>('all')
+
+let marked: HTMLElement | null = null, unmark = 0
+/** Marks one field at a time. */
+function flash(e: HTMLElement) {
+  clearTimeout(unmark); marked?.classList.remove('flash')
+  void e.offsetWidth
+  e.classList.add('flash'); marked = e
+  unmark = window.setTimeout(() => e.classList.remove('flash'), 2400)
+}
+
 export function Section({ title, extra, open = true, children }: { title: string; extra?: ReactNode; open?: boolean; children: ReactNode }) {
-  const [on, setOn] = useState(open)
+  const [on, setOn] = useState(open), group = useContext(GroupContext), mine = groupOf(title), box = useRef<HTMLElement>(null), want = useUi().reveal, here = want?.section === title ? want : null
   // A section unfolds when its content appears, for example after a click on a preset.
   useEffect(() => { if (open) setOn(true) }, [open])
+  useEffect(() => {
+    if (!here) return
+    setOn(true)
+    // Waits until the section is unfolded.
+    const raf = requestAnimationFrame(() => requestAnimationFrame(() => {
+      const find = (label?: string) => label ? [...box.current?.querySelectorAll<HTMLElement>('[data-f]') ?? []].find((e) => e.dataset.f === label) : undefined
+      let field = find(here.label), need = here.needs, sw: HTMLElement | undefined
+      if (!field) { sw = find(need); if (sw) say(`${here.label} appears after you set "${need}".`) }
+      field ??= sw ?? box.current ?? undefined
+      if (!field) return
+      field.scrollIntoView({ block: 'center' })
+      flash(field)
+      if (matchMedia('(pointer: fine)').matches) (field.matches('textarea') ? field : field.querySelector<HTMLElement>('input:not([type=color]):not([type=range]), select, button:not(.kf):not(.fit)'))?.focus({ preventScroll: true })
+    }))
+    return () => cancelAnimationFrame(raf)
+  }, [here])
+  if (group !== 'all' && mine && mine !== group) return null
   return (
-    <section className="sec">
+    <InSection.Provider value={title}><section className="sec" ref={box}>
       <h3><button type="button" aria-expanded={on} onClick={() => setOn(!on)}><i>{on ? '▾' : '▸'}</i>{title}</button>{extra}</h3>
       {on && <div className="grid">{children}</div>}
-    </section>
+    </section></InSection.Provider>
   )
 }
 
@@ -35,7 +69,7 @@ const show = (v: number, step: number) => String(Number(v.toFixed(step < 0.1 ? 3
 export function Num({ label, value, onChange, step = 1, min = -Infinity, max = Infinity, extra, onMenu, k }: {
   k?: string;  label: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; extra?: ReactNode; onMenu?: (e: MouseEvent) => void
 }) {
-  const [text, setText] = useState<string | null>(null), keying = useContext(KeyContext)
+  const [text, setText] = useState<string | null>(null), keying = useContext(KeyContext), tip = useTip(label)
   if (k && keying) {
     const s = keying.state(k)
     extra = <>{extra}<Diamond {...s} label={label} onClick={() => keying.toggle(k)} /></>
@@ -47,8 +81,8 @@ export function Num({ label, value, onChange, step = 1, min = -Infinity, max = I
   const speed = (e: { shiftKey: boolean; altKey: boolean }) => step * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1)
   const commit = () => { if (text !== null && text.trim()) put(Number(text.replace(',', '.'))); setText(null) }
   return (
-    <div className="fld">
-      <span className="scrub" title="Drag to change" onContextMenu={onMenu}
+    <div className="fld" data-f={label}>
+      <span className="scrub" title={`${tip ? tip + ' ' : ''}Drag to change.`} onContextMenu={onMenu}
         onPointerDown={(e) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, v: value } }}
         onPointerMove={(e) => { const d = drag.current; if (!d) return; d.v += (e.clientX - d.x) * speed(e) * 0.5; d.x = e.clientX; put(d.v) }}
         onPointerUp={() => { drag.current = null; endGesture() }}>{label}{extra}</span>
@@ -83,13 +117,13 @@ function palette(): string[] {
 export function Color({ label, value, onChange, k }: { label: string; value: string; onChange: (v: string) => void; k?: string }) {
   const keying = useContext(KeyContext), s = k && keying ? keying.state(k) : null
   if (s?.on) { value = toHex(keying!.value(k!)); onChange = (c) => keying!.set(k!, fromHex(c)) }
-  const [text, setText] = useState(value), [open, setOpen] = useState(false)
+  const [text, setText] = useState(value), [open, setOpen] = useState(false), tip = useTip(label)
   useEffect(() => setText(value), [value])
   // The row closes a little later: if it closed on the press of a click, what lies below would move away from under the pointer.
   const closing = useRef(0)
   useEffect(() => () => clearTimeout(closing.current), [])
   return (
-    <div className="fld" onFocus={(e) => { if (e.target.closest('.color')) { clearTimeout(closing.current); setOpen(true) } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) closing.current = window.setTimeout(() => setOpen(false), 300) }}><span onContextMenu={s ? (e) => keying!.menu(e, k!, label) : undefined}>{label}{s && <Diamond {...s} label={label} onClick={() => keying!.toggle(k!)} />}</span>
+    <div className="fld" data-f={label} onFocus={(e) => { if (e.target.closest('.color')) { clearTimeout(closing.current); setOpen(true) } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) closing.current = window.setTimeout(() => setOpen(false), 300) }}><span title={tip} onContextMenu={s ? (e) => keying!.menu(e, k!, label) : undefined}>{label}{s && <Diamond {...s} label={label} onClick={() => keying!.toggle(k!)} />}</span>
       <div className="color">
         <input type="color" aria-label={`${label}, color picker`} value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#000000'} onChange={(e) => onChange(e.target.value)} />
         <input type="text" aria-label={label} value={text} spellCheck={false} onChange={(e) => { setText(e.target.value); if (/^#[0-9a-f]{6}$/i.test(e.target.value)) onChange(e.target.value.toLowerCase()) }} onBlur={() => setText(value)} />
@@ -101,7 +135,7 @@ export function Color({ label, value, onChange, k }: { label: string; value: str
 
 export function Pick({ label, value, onChange, options, wide }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] | ReactNode; wide?: boolean }) {
   return (
-    <label className={`fld${wide ? ' wide' : ''}`}><span>{label}</span>
+    <label className={`fld${wide ? ' wide' : ''}`} data-f={label}><span title={useTip(label)}>{label}</span>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
         {Array.isArray(options) && Array.isArray(options[0]) ? (options as [string, string][]).map(([v, n]) => <option key={v} value={v}>{n}</option>) : (options as ReactNode)}
       </select>
@@ -110,12 +144,12 @@ export function Pick({ label, value, onChange, options, wide }: { label: string;
 }
 
 export const Check = ({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) => (
-  <label className="fld chk"><input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} /><span>{label}</span></label>
+  <label className="fld chk" data-f={label} title={useTip(label)}><input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} /><span>{label}</span></label>
 )
 
 export function Seg<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: [T, string, IconName?][] }) {
   return (
-    <div className="seg" role="group" aria-label={label}>
+    <div className="seg" role="group" aria-label={label} data-f={label}>
       {options.map(([v, n, icon]) => <button type="button" key={v} aria-pressed={v === value} aria-label={n} title={icon && n} onClick={() => onChange(v)}>{icon ? <Icon name={icon} /> : n}</button>)}
     </div>
   )
