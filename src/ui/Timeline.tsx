@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent as PE } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as PE } from 'react'
 import { openMenu } from './ContextMenu'
 import { Icon } from './icons'
 import { audioMenu, cameraMenu, keyMenu, laneMenu, layerMenu, markerMenu, partMenu, pickLayer, timeMenu, trackMenu } from './menus'
@@ -204,7 +204,7 @@ export function Timeline() {
         <label className="zoom">Zoom<input type="range" min={0} max={1} step={0.01} value={Math.log(zoom) / Math.log(60)} onChange={(e) => setZoom(60 ** Number(e.target.value))} /></label>
       </div>
       <div className="tbox" ref={box} onContextMenu={(e) => openMenu(e, ...laneMenu(spot(e)))}>
-        <div className="tin" style={{ width: HEAD + width + 24 }}>
+        <div className="tin" style={{ width: HEAD + width + 24, '--head': `${HEAD}px` } as CSSProperties}>
           <div className="ruler" onPointerDown={scrub} onPointerMove={scrub} onContextMenu={(e) => openMenu(e, ...timeMenu(spot(e), !!range))}>
             <span className="thead" />
             <div className="ticks">
@@ -230,7 +230,7 @@ export function Timeline() {
             </div>
             {canvasOn && canvasKeys.map((n) => keyRow(PROJECT, n, p.tracks[n]!, 0, p.duration, false))}
           </>}
-          {!rows.length && <p className="tempty">No layers yet. Add text from the toolbar, or click a preset.</p>}
+          {!rows.length && <div className="tempty"><em>No layers yet. Add text from the toolbar, or click a preset.</em></div>}
           {rows.map((row) => {
             const ls = p.layers.filter((l) => l.row === row), one = ls.find((l) => selected.includes(l.id)), first = one ?? ls[0], ids = ls.map((l) => l.id)
             const open = selected.length === 1 && one ? [...ANIM_PROPS.filter((n) => one.tracks[n]?.length), ...livePaths(one)] : []
@@ -259,6 +259,7 @@ export function Timeline() {
           })}
           {p.audio && <AudioRow pps={pps} width={width} />}
           <div className="playhead" ref={head} />
+          <div className="names" aria-hidden="true"><div style={{ width: HEAD }} /></div>
         </div>
       </div>
     </section>
