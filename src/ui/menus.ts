@@ -1,4 +1,6 @@
-import { addCounter, addMarker, addShape, addText, applyCode, applyEffect, applyPreset, beatFromMusic, beats, changeBeatHere, cutToMarkers, focusText, keepCode, noEffects, openBeat, openDialog, openTab, pickAudio, pickImage, PROP_NAMES, save, saveStyle, say, sequenceSelected, setScene, snapToBeat } from '../actions'
+import { addCounter, addMarker, addShape, addText, applyCode, applyEffect, applyPreset, beatFromMusic, beats, changeBeatHere, cutToMarkers, focusText, keepCode, noEffects, openBeat, openDialog, openTab, pickAudio, pickImage, PROP_NAMES, saveStyle, say, sequenceSelected, setScene, snapToBeat } from '../actions'
+import { desktop } from '../desktop'
+import { save } from '../files'
 import { canHave, EFFECTS } from '../engine/effects'
 import { changeKeys, dropKeys, keyAt, propAt, reverseKeys, toggleKey, type Animated, type KeyRef } from '../engine/keyframes'
 import { alignLayer, fitText, type AlignTo } from '../engine/layers'
@@ -158,4 +160,4 @@ export function presetMenu(phase: 'in' | 'out' | 'loop', id: string, name: strin
   return [name, [{ name: 'Use as in', run: () => applyPreset('in', id) }, { name: 'Use as out', run: () => applyPreset('out', id) }, { name: 'Use for both', run: () => { applyPreset('out', id); applyPreset('in', id) } }, '', every('in'), every('out')]]
 }
 /** Everywhere else. */
-export const appMenu = (): [string, Entries] => ['Kinetype', [...history(), '', { name: 'Save', key: 'Ctrl+S', run: save }, { name: 'Export', key: 'Ctrl+E', run: () => openDialog('export') }, '', { name: 'Quick help', key: '?', run: () => openDialog('help') }]]
+export const appMenu = (): [string, Entries] => ['Kinetype', [...history(), '', { name: 'Save', key: 'Ctrl+S', run: () => void save() }, !!desktop && { name: 'Library', key: 'Ctrl+L', run: () => openDialog('library') }, { name: 'Export', key: 'Ctrl+E', run: () => openDialog('export') }, '', { name: 'Quick help', key: '?', run: () => openDialog('help') }]]
