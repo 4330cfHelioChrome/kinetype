@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { addText, applyCode, applyPreset, keepCode, openTab, pickFont, pickWorkspace, removeFont, saveStyle, saveWorkspace, say, setPresetTab, useUi } from '../actions'
+import { addText, applyCode, applyEffect, applyPreset, noEffects, keepCode, openTab, pickFont, pickWorkspace, removeFont, saveStyle, saveWorkspace, say, setPresetTab, useUi } from '../actions'
+import { canHave, EFFECTS, makeCopies } from '../engine/effects'
 import { withStyle } from '../engine/layers'
 import { IN_OUT, LOOPS, makeAnim, makeLoop } from '../engine/presets'
 import { emptyProject, makeText, TEMPLATES } from '../engine/project'
@@ -40,7 +41,7 @@ const Thumb = memo(function Thumb({ make, rest, w, h }: { make: () => Project; r
   return <canvas ref={ref} style={{ width: w, height: h }} onPointerEnter={() => setHot(true)} onPointerLeave={() => setHot(false)} />
 })
 
-const TILE = { width: 260, height: 140, background: { type: 'transparent' as const, color: '#000000', color2: '#000000', angle: 0 } }
+const TILE = { width: 260, height: 140, background: { type: 'transparent' as const, color: '#000000', color2: '#000000', angle: 0, pattern: null } }
 const inTile = (id: string) => () => emptyProject({ ...TILE, duration: 1.8, layers: [makeText('Type', { size: 84, weight: 800, end: 1.8, fill: { color: '#e8eaee', color2: null, angle: 0 }, in: makeAnim(id) })] })
 const outTile = (id: string) => () => emptyProject({ ...TILE, duration: 1.8, layers: [makeText('Type', { size: 84, weight: 800, end: 1.8, fill: { color: '#e8eaee', color2: null, angle: 0 }, out: makeAnim(id) })] })
 const loopTile = (id: string) => () => emptyProject({ ...TILE, duration: 3, layers: [makeText('Type', { size: 84, weight: 800, end: 3, fill: { color: '#e8eaee', color2: null, angle: 0 }, loop: makeLoop(id) })] })
@@ -50,6 +51,17 @@ const TILES = {
   out: IN_OUT.map((p) => ({ id: p.id, name: p.name, make: outTile(p.id), rest: 1.8 - (REST[p.id] ?? 0.2) })),
   loop: LOOPS.map((p) => ({ id: p.id, name: p.name, make: loopTile(p.id), rest: p.id === 'blink' ? 0.1 : 1.4 })),
 }
+
+const effectTile = (id: string) => () => {
+  const l = makeText('Type', { size: 84, weight: 800, end: 2.4, fill: { color: '#e8eaee', color2: null, angle: 0 } }), e = EFFECTS.find((x) => x.id === id)!
+  // Copies and stop motion only show while something moves.
+  const spin = id === 'echo' || id === 'choppy' ? { tracks: { x: [{ t: 0, v: -50, ease: 'easeInOut' }, { t: 1.2, v: 50, ease: 'easeInOut' }, { t: 2.4, v: -50, ease: 'easeInOut' }] } } : {}
+  const small = id === 'radial' ? { size: 30 } : id === 'stack' ? { size: 60, props: { ...l.props, y: -30 } } : {}, x = { ...l, ...small }
+  const glow = id === 'neon' ? { fill: { color: '#6fd6ff', color2: null, angle: 0 } } : id === 'sticker' ? { fill: { color: '#e8432e', color2: null, angle: 0 } } : {}, y = { ...x, ...glow, ...spin }
+  const made = { ...y, ...e.set(y, y.size) }
+  return emptyProject({ ...TILE, duration: 2.4, layers: [id === 'radial' ? { ...made, copies: { ...makeCopies(30), count: 8, y: 0, rotation: 45, radius: 48, fade: 1 } } : id === 'long' ? { ...made, depth: { ...made.depth!, color: '#5b6476' } } : made] })
+}
+const EFFECT_TILES = EFFECTS.map((e) => ({ ...e, make: effectTile(e.id), rest: e.id === 'echo' ? 0.7 : e.id === 'glitch' ? 0.3 : 1.2 }))
 
 const styleTile = (s: SavedStyle) => () => {
   const l = withStyle(makeText('Type', { end: 2 }), s.style)
@@ -111,15 +123,21 @@ export function WorkspacePane() {
 export function PresetsPane() {
   const tab = useUi().presetTab
   const layer = useStore((s) => s.project.layers.find((l) => l.id === s.selected[0]))
-  const active = tab === 'code' ? undefined : layer?.[tab]?.preset
+  const active = tab === 'code' || tab === 'fx' ? undefined : layer?.[tab]?.preset
   return (
     <div className="pbody">
-      <Seg label="Preset type" value={tab} onChange={setPresetTab} options={[['in', 'In'], ['loop', 'Loop'], ['out', 'Out'], ['code', 'Code']]} />
+      <Seg label="Preset type" value={tab} onChange={setPresetTab} options={[['in', 'In'], ['loop', 'Loop'], ['out', 'Out'], ['fx', 'Effects'], ['code', 'Code']]} />
       {tab === 'code' ? <>
         <p className="note">Motions written as code. Click one, then change its sliders or its text under Code on the right.</p>
         <div className="tiles">
           <button type="button" className="tile none" aria-pressed={!!layer && !layer.code} disabled={!layer} onClick={() => applyCode(null)}><i>None</i><span>No code</span></button>
           {CODE_TILES.map((c) => <button type="button" className="tile" key={c.id} aria-pressed={layer?.code?.source === c.source} onClick={() => applyCode(c)}><Thumb make={c.make} rest={0.42} w={104} h={56} /><span>{c.name}</span></button>)}
+        </div>
+      </> : tab === 'fx' ? <>
+        <p className="note">Click to switch on or off. Effects can be combined; their values are under Effects on the right.</p>
+        <div className="tiles">
+          <button type="button" className="tile none" disabled={!layer} onClick={noEffects}><i>None</i><span>Remove all</span></button>
+          {EFFECT_TILES.map((e) => <button type="button" className="tile" key={e.id} title={e.note} disabled={!!layer && !canHave(e, layer)} aria-pressed={!!layer && e.on(layer)} onClick={() => applyEffect(e)}><Thumb make={e.make} rest={e.rest} w={104} h={56} /><span>{e.name}</span></button>)}
         </div>
       </> : <>
       <p className="note">{layer ? `Click to apply to ${layer.name}.` : 'Click to add text with this motion.'}</p>
