@@ -8,6 +8,8 @@ export interface DesktopApi {
   finish(id: number): Promise<string>
   cancel(id: number): Promise<void>
   reveal(path: string): Promise<void>
+  /** Looks for a newer release. The desktop shell shows the result. */
+  update(): Promise<void>
   onOpenFile(fn: (name: string, text: string) => void): void
 }
 declare global {
