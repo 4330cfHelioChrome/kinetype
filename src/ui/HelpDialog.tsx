@@ -1,7 +1,7 @@
 import { Dialog } from './fields'
 
 const KEYS: [string, string][] = [
-  ['Space', 'Play or pause'], ['← →', 'One frame back or forward (Shift: 10)'], ['Home / End', 'Start or end'], ['T', 'Add text'], ['S', 'Split the selected layers at the playhead'], ['M', 'Set or remove a marker'], ['C', 'Select the camera'], ['F', 'Camera: show the selection at the playhead'], ['K', 'Camera: keyframe the position'], ['J / L', 'Previous / next keyframe'], ['I / O', 'Start / end of the part to repeat'], ['Alt+arrows', 'Nudge by 1 px (Shift: 10)'], ['Ctrl+Alt+C / V', 'Copy / paste style'],
+  ['Space', 'Play or pause'], ['← →', 'One frame back or forward (Shift: 10)'], ['Home / End', 'Start or end'], ['T', 'Add text'], ['S', 'Split the selected layers at the playhead'], ['B / Shift+B', 'Set the beat / change it at the playhead'], ['Q', 'Move the selection to the beat'], [', / .', 'Previous / next beat'], ['M', 'Set or remove a marker'], ['C', 'Select the camera'], ['F', 'Camera: show the selection at the playhead'], ['K', 'Camera: keyframe the position'], ['J / L', 'Previous / next keyframe'], ['I / O', 'Start / end of the part to repeat'], ['Alt+arrows', 'Nudge by 1 px (Shift: 10)'], ['Ctrl+Alt+C / V', 'Copy / paste style'],
   ['Ctrl+Z / Ctrl+Shift+Z', 'Undo / redo'], ['Ctrl+C / V / D', 'Copy / paste / duplicate (also selected keyframes)'], ['Delete', 'Delete the layer or keyframes'], ['Ctrl+click', 'Select several keyframes'], ['Ctrl+] / Ctrl+[', 'Move the layer up or down'], ['Ctrl+S / O / E', 'Save / open / export'], ['Ctrl+wheel', 'Zoom the timeline or the preview'],
 ]
 export const HelpDialog = ({ onClose }: { onClose: () => void }) => (
@@ -14,6 +14,7 @@ export const HelpDialog = ({ onClose }: { onClose: () => void }) => (
       <section><h4>Curved text</h4><p>Select a text and choose Arc, Circle, Wave or Free curve under Curve. Keyframe Bend or Along the curve with ◆ to animate it. Close the circle sets the radius so that the text goes around once.</p></section>
       <section><h4>Squash, stretch and code</h4><p>Drag the side handles of a layer to stretch it, and keyframe Stretch X and Y. For more, click a motion under Presets &gt; Code and change its sliders, or its text in the Code tab. Add to workspace keeps it for every project.</p></section>
       <section><h4>Camera</h4><p>Press C, then drag the preview to pan and turn the wheel to zoom; ◆ keyframes it. F moves the camera to the selected layer. "Fly through layers" builds a whole flight at once: write a sentence, use Edit &gt; Split into words, then build. Whole scene shows everything from outside. Layers with a larger Depth lie farther away and move less.</p></section>
+      <section><h4>Beat</h4><p>Press B and enter BPM and time signature: everything snaps to it. Shift+B changes the beat at the playhead. Snap to, Swing and Rhythm choose which steps count.</p></section>
       <section><h4>To music</h4><p>Audio &gt; Add music, then Detect beats. Layers and keyframes snap to the markers (hold Alt to switch snapping off). Audio &gt; Lyrics adds timed lines: paste, import, or tap along.</p></section>
       <table><tbody>{KEYS.map(([k, v]) => <tr key={k}><th><kbd>{k}</kbd></th><td>{v}</td></tr>)}</tbody></table>
     </div>
