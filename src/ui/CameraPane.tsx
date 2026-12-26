@@ -1,3 +1,4 @@
+import { beatsOf } from '../engine/tempo'
 import { useState } from 'react'
 import { openDialog, say } from '../actions'
 import { buildFlight, cameraMove, frameAll, frameLayer, keyTarget, type CameraMove, type Flight, type FlightLayout } from '../engine/camera'
@@ -30,7 +31,7 @@ export function frameSelection() {
 }
 
 export function CameraPane() {
-  const cam = useStore((s) => s.project.camera), time = usePlayer((s) => s.time), layers = useStore((s) => s.project.layers), marks = useStore((s) => s.project.markers.length)
+  const cam = useStore((s) => s.project.camera), time = usePlayer((s) => s.time), layers = useStore((s) => s.project.layers), marks = useStore((s) => beatsOf(s.project).length)
   const [flight, setFlightState] = useState(lastFlight), [pick, setPick] = useState<string>('text')
   const setFlight = (o: Partial<Flight>) => { lastFlight = { ...flight, ...o }; setFlightState(lastFlight) }
   const rows = [...new Map(layers.map((l) => [l.row, l.name])).entries()].filter(([r]) => layers.filter((l) => l.row === r).length > 1)
@@ -50,7 +51,7 @@ export function CameraPane() {
       </Section>
       <Section title="Quick moves">
         <div className="wide moves">{MOVES.map(([m, name, note]) => <button type="button" key={m} title={note} onClick={() => {
-          if (m === 'beats' && !marks) { say('Set markers first: Audio > Detect beats, or press M.', true); return }
+          if (m === 'beats' && !marks) { say('Set the beat first: Audio > Set the beat, or Detect beats.', true); return }
           setCamera(() => cameraMove(project(), m, now()))
           say(`${name} added. Its keyframes are in the Camera row of the timeline.`)
         }}>{name}</button>)}</div>
