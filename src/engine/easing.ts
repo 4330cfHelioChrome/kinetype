@@ -101,3 +101,10 @@ export function easing(text: string): Fn {
   }
   return fn
 }
+
+/** The easing of the same movement played backwards. */
+export function mirrorEase(text: string): string {
+  const e = parseEase(text)
+  if (e.family === 'bezier') return easeText({ ...e, v: [1 - e.v[2], 1 - e.v[3], 1 - e.v[0], 1 - e.v[1]].map((v) => Number(v.toFixed(3))) })
+  return FAMILIES[e.family].dirs && e.dir !== 'inOut' ? easeText({ ...e, dir: e.dir === 'in' ? 'out' : 'in' }) : text
+}
