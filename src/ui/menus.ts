@@ -73,7 +73,7 @@ const dropKeysOf = (l: Layer, names: (keyof Layer['props'])[]): Layer => {
   return { ...l, tracks, props }
 }
 
-const addMore = (o?: Point): Entries => [{ name: 'Text', key: 'T', run: () => addText(o) }, { name: 'Counting number', run: () => addCounter(o) }, { name: 'Shape', more: SHAPES.map(([k, n]) => ({ name: n, run: () => addShape(k, o) })) }, { name: 'Image', run: () => void pickImage() }]
+const addMore = (o?: Point): Entries => [{ name: 'Text', icon: 'text', key: 'T', run: () => addText(o) }, { name: 'Counting number', icon: 'number', run: () => addCounter(o) }, { name: 'Shape', icon: 'shape', more: SHAPES.map(([k, n]) => ({ name: n, icon: k, run: () => addShape(k, o) })) }, { name: 'Image', icon: 'image', run: () => void pickImage() }]
 export const stageMenu = (o: Point, scene: boolean): [string, Entries] => ['Canvas', [
   ...addMore(o), '', pasteHere(), { name: 'Select all', key: 'Ctrl+A', off: !project().layers.length, run: () => select(project().layers.map((l) => l.id)) }, '',
   { name: 'Background and size', run: () => { select([]); openTab('props') } }, { name: 'Whole scene', on: scene, run: () => setScene(!scene) }, { name: 'Select the camera', key: 'C', run: () => select([CAMERA]) }, '', ...history(),
