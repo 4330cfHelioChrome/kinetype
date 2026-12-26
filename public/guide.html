@@ -35,7 +35,7 @@ figure { margin: 16px 0; } figure img { display: block; max-width: 100%; height:
 <p><a href="./index.html">← Back to Kinetype</a></p>
 <h1>Kinetype · Guide</h1>
 <p class="lead">An editor for typography and motion graphics. This guide goes through the screen, every tool and every shortcut. Your projects stay on your computer; nothing is uploaded.</p>
-<nav class="toc" aria-label="Contents"><a href="#start">Quick start</a><a href="#screen">The screen</a><a href="#layers">Layers</a><a href="#text">Text and fonts</a><a href="#presets">Presets</a><a href="#keyframes">Keyframes</a><a href="#easing">Easing</a><a href="#stretch">Squash and stretch</a><a href="#code">Motion code</a><a href="#reference">Code reference</a><a href="#workspace">Workspace</a><a href="#curve">Curved text</a><a href="#camera">Camera</a><a href="#music">Music and lyrics</a><a href="#export">Saving and export</a><a href="#desktop">Desktop program</a><a href="#devices">Phones and tablets</a><a href="#keys">All shortcuts</a><a href="#problems">If something is wrong</a></nav>
+<nav class="toc" aria-label="Contents"><a href="#start">Quick start</a><a href="#screen">The screen</a><a href="#layers">Layers</a><a href="#text">Text and fonts</a><a href="#presets">Presets</a><a href="#effects">Effects</a><a href="#numbers">Counting numbers</a><a href="#masks">Masks</a><a href="#background">Background and finish</a><a href="#keyframes">Keyframes</a><a href="#easing">Easing</a><a href="#stretch">Squash and stretch</a><a href="#code">Motion code</a><a href="#reference">Code reference</a><a href="#workspace">Workspace</a><a href="#curve">Curved text</a><a href="#camera">Camera</a><a href="#music">Music and lyrics</a><a href="#export">Saving and export</a><a href="#desktop">Desktop program</a><a href="#devices">Phones and tablets</a><a href="#keys">All shortcuts</a><a href="#problems">If something is wrong</a></nav>
 
 <h2 id="start">Quick start</h2>
 <figure><img src="guide-img/overview.jpg" width="1440" height="900" alt="The editor with the library on the left, the preview in the middle, the properties on the right and the timeline below."><figcaption>Library on the left, preview in the middle, properties on the right, timeline below.</figcaption></figure>
@@ -92,7 +92,8 @@ figure { margin: 16px 0; } figure img { display: block; max-width: 100%; height:
 <tr><td>Fit</td><td>Makes the text as large as the canvas allows.</td></tr>
 <tr><td>Accent words</td><td>Puts a second color on the words between <code>*asterisks*</code>.</td></tr>
 <tr><td>Fill and outline</td><td>Solid color, gradient or no fill, and an outline of any width.</td></tr>
-<tr><td>Shadow and blend</td><td>Shadow or glow, and how the layer mixes with what is behind it.</td></tr>
+<tr><td>Letters</td><td>As typed, all capitals or all small letters.</td></tr>
+<tr><td>Shadow, blend and mask</td><td>Shadow or glow, and how the layer mixes with what is behind it. <a href="#masks">Masks</a> are here too.</td></tr>
 </table>
 
 <h2 id="presets">Presets</h2>
@@ -105,6 +106,43 @@ figure { margin: 16px 0; } figure img { display: block; max-width: 100%; height:
 <tr><td>Custom</td><td>Set the start values yourself: shift, scale, rotation, opacity, blur.</td></tr>
 </table>
 
+<h2 id="effects">Effects</h2>
+<figure><img src="guide-img/effects.jpg" width="1392" height="518" alt="The Effects tiles, a text with depth and a ring around it, and the effect settings."><figcaption>Click tiles to switch effects on and off. Several can work together.</figcaption></figure>
+<p>Open <b>Presets &gt; Effects</b>. The values are under Marker, Effects and Shadow in Properties.</p>
+<table>
+<tr><td>3D block, Long shadow</td><td>Solid depth behind the letters: length, angle and color.</td></tr>
+<tr><td>Color split, Glitch split</td><td>Two colors slip out at the sides. <b>Jumps</b> makes them twitch.</td></tr>
+<tr><td>Echo trail</td><td>Late copies that repeat every motion. <b>Each later by</b> is the delay between two copies.</td></tr>
+<tr><td>Outline stack, Radial</td><td>Copies shifted, turned, scaled, faded or colored step by step, or placed around a center.</td></tr>
+<tr><td>Highlighter, Label, Underline, Strike through, Circled</td><td>Marks that draw themselves. <b>Only the accent words</b> marks the words between <code>*asterisks*</code>. They work on straight text.</td></tr>
+<tr><td>Neon, Soft shadow, Sticker</td><td>Glow, shadow and a thick border.</td></tr>
+<tr><td>Stop motion</td><td>The layer moves in steps, 8 a second or as many as you set.</td></tr>
+</table>
+<p><b>Effect strength</b> has a ◆: keyframe it from 0 to 1 to let the depth, the split or the copies grow. <b>Color blend</b> under Fill and outline fades the layer to another color in the same way.</p>
+<h3>Lines that draw themselves</h3>
+<p>Give a shape an outline and click <b>Draw the line</b>. It adds keyframes to <b>Line end</b>. Line start and Line end cut the outline, Line shift moves the visible part around the shape. <b>Dash</b> makes the outline dashed, and Dash speed lets the dashes run.</p>
+
+<h2 id="numbers">Counting numbers</h2>
+<figure><img src="guide-img/number.jpg" width="1124" height="518" alt="A percentage inside a ring next to the settings of the counting number."><figcaption>The Big number template.</figcaption></figure>
+<p>Use <b>Add &gt; Counting number</b>, or tick <b>Counting number</b> on any text. <code>{n}</code> in the text becomes the number, so <code>{n}%</code> or <code>only ${n}</code> works. Set the first and last number, the time, decimals and the format: <code>1,234</code>, <code>1234</code> or a clock such as <code>1:05</code>. To count down, make From larger than To.</p>
+
+<h2 id="masks">Masks</h2>
+<p>A mask shows a layer only inside another one, for example a picture inside letters.</p>
+<ol>
+<li>Add the text and the picture. Both must be visible at the same time on the timeline.</li>
+<li>Select the picture and open <b>Shadow, blend and mask</b>.</li>
+<li>Choose the text under <b>Show only inside</b>. <b>Outside instead</b> cuts a hole.</li>
+</ol>
+<p>The text is then marked <b>mask</b> in the timeline and is not drawn itself. It keeps its presets and keyframes, and one mask can serve many layers. See the template Color in letters.</p>
+
+<h2 id="background">Background and finish</h2>
+<p>Click an empty place in the timeline to see the project settings.</p>
+<table>
+<tr><td>Moving pattern</td><td>Dots, grid, stripes, checkerboard, rays or soft lights over the background, with color, opacity, size, speed and angle.</td></tr>
+<tr><td>Film grain</td><td>Fine noise, 24 times a second. It makes video files much larger.</td></tr>
+<tr><td>Dark corners, Scan lines</td><td>A darker edge, and the lines of an old screen.</td></tr>
+</table>
+
 <h2 id="keyframes">Keyframes</h2>
 <ol>
 <li>Select a layer and move the playhead to the start of the move.</li>
@@ -112,6 +150,7 @@ figure { margin: 16px 0; } figure img { display: block; max-width: 100%; height:
 <li>Move the playhead and change the value. The next keyframe is made for you.</li>
 </ol>
 <p>Click a keyframe in the timeline to change its time, value and easing. Drag it to move it; <kbd>Shift</kbd>+drag moves all that follow. <kbd>J</kbd> and <kbd>L</kbd> jump between keyframes. <kbd>Ctrl+C</kbd> and <kbd>Ctrl+V</kbd> copy a selected keyframe to the playhead, also to another layer. ◆ on an existing keyframe removes it.</p>
+<p><b>Several at once:</b> drag a frame around keyframes in the timeline, or <kbd>Ctrl</kbd>+click them. Then drag one to move all, or copy and delete them together. The panel on the right changes their length and easing, and <b>Reverse</b> plays them backwards. On a touch screen, switch on Multi and tap them.</p>
 
 <h2 id="easing">Easing</h2>
 <figure><img src="guide-img/easing.jpg" width="316" height="518" alt="Easing settings: family, direction, sliders and the curve."><figcaption>Bounce with its two settings.</figcaption></figure>
@@ -312,7 +351,8 @@ anchory = 1</pre>
 <tr><td><kbd>Ctrl+Alt+C</kbd> <kbd>Ctrl+Alt+V</kbd></td><td>Copy style, paste style</td></tr>
 <tr><td><kbd>Ctrl+]</kbd> <kbd>Ctrl+[</kbd></td><td>Move the layer to the front or back</td></tr>
 <tr><td><kbd>Ctrl+A</kbd> <kbd>Esc</kbd></td><td>Select all, select nothing</td></tr>
-<tr><td><kbd>Delete</kbd></td><td>Delete the layer or keyframe</td></tr>
+<tr><td><kbd>Delete</kbd></td><td>Delete the layer or keyframes</td></tr>
+<tr><td><kbd>Ctrl</kbd>+click a keyframe</td><td>Select several keyframes</td></tr>
 <tr><td><kbd>Ctrl+S</kbd> <kbd>Ctrl+O</kbd> <kbd>Ctrl+E</kbd></td><td>Save, open, export</td></tr>
 <tr><td><kbd>Ctrl</kbd>+wheel</td><td>Zoom the preview or the timeline</td></tr>
 <tr><td><kbd>?</kbd></td><td>Quick help</td></tr>
@@ -321,7 +361,7 @@ anchory = 1</pre>
 <h2 id="problems">If something is wrong</h2>
 <table>
 <tr><td>MP4 or WebM cannot be chosen</td><td>The browser has no video encoder for it. Use a current Chrome or Edge, or the desktop program.</td></tr>
-<tr><td>Playback is not smooth</td><td>Make the window smaller, or reduce blur and shadows. Exports are always complete, however slow the preview is.</td></tr>
+<tr><td>Playback is not smooth</td><td>Make the window smaller, or reduce blur, shadows, copies and long depth. Exports are always complete, however slow the preview is.</td></tr>
 <tr><td>A font shows "(missing)"</td><td>The project uses a font that is not in its file, for example one installed on another computer. Upload it or choose another.</td></tr>
 <tr><td>A letter motion looks cut off</td><td>The layer is shorter than its In and Out motions together. Drag the end of its bar.</td></tr>
 <tr><td>Found a mistake in the program</td><td><a href="https://github.com/4330cfHelioChrome/kinetype/issues">Report it</a>.</td></tr>
