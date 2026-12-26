@@ -18,7 +18,9 @@ import { CodePane, CodeSection } from './CodePane'
 import { Ease } from './Curve'
 import { Check, Color, Num, Pick, Section, Seg } from './fields'
 import { FontPicker } from './FontPicker'
+import { openMenu } from './ContextMenu'
 import { Icon } from './icons'
+import { propMenu } from './menus'
 import { KeyEditor } from './KeyEditor'
 
 const UNITS: [string, string][] = [['char', 'Letter'], ['word', 'Word'], ['line', 'Line'], ['layer', 'Whole']]
@@ -131,7 +133,7 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
   const put = (o: object, tag = '') => updateLayers(selected, (x) => (x.type === l.type ? ({ ...x, ...o } as Layer) : x), tag + Object.keys(o))
   const only = (o: object, tag = '') => updateLayers([l.id], (x) => ({ ...x, ...o }) as Layer, tag + Object.keys(o))
   const prop = (name: AnimProp, label: string, step: number, min?: number, max?: number) => (
-    <Num key={name} label={label} step={step} min={min} max={max} value={propAt(l, name, t)}
+    <Num key={name} label={label} step={step} min={min} max={max} value={propAt(l, name, t)} onMenu={(e) => openMenu(e, ...propMenu(l.id, name, label, t, selected))}
       onChange={(v) => updateLayers(selected, (x) => withProp(x, name, Math.min(x.end, Math.max(x.start, time)) - x.start, v), 'p' + name)}
       extra={<button type="button" className={`kf${l.tracks[name] ? ' on' : ''}${keyAt(l, name, t) ? ' here' : ''}`} title={keyAt(l, name, t) ? 'Remove this keyframe' : 'Add a keyframe at the playhead'} aria-label={`Keyframe for ${label}`}
         onPointerDown={(e) => e.stopPropagation()} onClick={() => updateLayers([l.id], (x) => toggleKey(x, name, t))}>◆</button>} />
