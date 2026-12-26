@@ -11,20 +11,23 @@ import { codeOf, compile, ScriptError } from './engine/script'
 import { changeKeys } from './engine/keyframes'
 import type { Layer, ShapeKind, Unit } from './engine/types'
 import { download, fileName } from './export/web'
+import { desktop } from './desktop'
+import { openFile, openFromDisk } from './files'
 import { KOREAN_FONTS, LATIN_FONTS } from './fonts'
 import { audioBuffer, audioMono, decodeImage, loadAssets, readDataUrl } from './media'
 import { cleanLibrary, embedFonts, library, loadLibraryFonts, saveLibrary, type SavedFont } from './library'
 import { isPlaying, now, pause, seek } from './player'
 import { addLayers, animated, CAMERA, get, load, project, select, selectKeys, serialize, update, updateAnimated, updateLayers } from './store'
 
-export type DialogName = 'export' | 'lyrics' | 'help' | null
-let ui = { status: 'Click a preset to start, or pick a template', bad: false, dialog: null as DialogName, presetTab: 'in' as 'in' | 'loop' | 'out' | 'fx' | 'code', scene: false, left: 'presets' as 'presets' | 'workspace' | 'templates', right: 'props' as 'props' | 'code', panel: 'time' as 'lib' | 'props' | 'time' | '', multi: false, beat: 0 }
+export type DialogName = 'export' | 'lyrics' | 'help' | 'library' | null
+let ui = { status: 'Click a preset to start, or pick a template', bad: false, dialog: null as DialogName, presetTab: 'in' as 'in' | 'loop' | 'out' | 'fx' | 'code', scene: false, left: 'presets' as 'presets' | 'workspace' | 'templates', right: 'props' as 'props' | 'code', panel: 'time' as 'lib' | 'props' | 'time' | '', multi: false, beat: 0, /** Projects of the library to export, instead of the open one. */ batch: null as { name: string; from: string; projects: string[] } | null }
 const subs = new Set<() => void>()
 const set = (o: Partial<typeof ui>) => { ui = { ...ui, ...o }; subs.forEach((f) => f()) }
 export const useUi = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f) } }, () => ui)
 export const say = (status: string, bad = false) => set({ status, bad })
 export const fail = (e: unknown) => say(e instanceof Error ? e.message : String(e), true)
-export const openDialog = (dialog: DialogName) => { if (dialog) pause(); set({ dialog }) }
+export const openDialog = (dialog: DialogName) => { if (dialog) pause(); set({ dialog, batch: null }) }
+export const exportProjects = (batch: NonNullable<typeof ui.batch>) => set({ dialog: 'export', batch })
 /** Shows the whole scene with the camera's frame in it, instead of what the camera sees. */
 export const setScene = (scene: boolean) => set({ scene })
 export const setPresetTab = (presetTab: typeof ui.presetTab) => set({ presetTab })
@@ -117,7 +120,7 @@ const AUDIO = /\.(mp3|wav|m4a|aac|ogg|opus|flac)$/i, FONT = /\.(ttf|otf|woff2?)$
 export async function importFiles(files: File[]) {
   for (const f of files) {
     try {
-      if (/\.kinetype$/i.test(f.name)) openText(await f.text())
+      if (/\.kinetype$/i.test(f.name)) await openFile(f)
       else if (/\.json$/i.test(f.name)) await openWorkspace(await f.text())
       else if (AUDIO.test(f.name) || f.type.startsWith('audio/')) await importAudio(f)
       else if (FONT.test(f.name)) await importFont(f)
@@ -129,7 +132,7 @@ export async function importFiles(files: File[]) {
 export const pickImage = async () => importFiles(await openPicker('image/*', true))
 export const pickAudio = async () => importFiles((await openPicker('audio/*,.mp3,.wav,.m4a,.ogg,.flac')).slice(0, 1))
 export const pickFont = async () => importFiles(await openPicker('.ttf,.otf,.woff,.woff2', true))
-export const pickProject = async () => importFiles((await openPicker('.kinetype')).slice(0, 1))
+export const pickProject = async () => { if (desktop) await openFromDisk(); else await importFiles((await openPicker('.kinetype')).slice(0, 1)) }
 export const pickText = async (accept: string) => { const [f] = await openPicker(accept); return f ? f.text() : null }
 
 async function importImage(f: File) {
@@ -308,30 +311,4 @@ export function saveStyle() {
   saveLibrary({ styles: [...library().styles, { id: uid(), name: l.name, type: l.type, style: styleOf(l) }] })
   set({ left: 'workspace' })
   say(`Style of ${l.name} added to the workspace. It is there in every project.`)
-}
-
-function openText(text: string) {
-  const p = parseProject(text)
-  pause()
-  load(p)
-  seek(0)
-  say(`${p.name} opened.`)
-}
-export const openNamed = (_name: string, text: string) => { try { openText(text) } catch (e) { fail(e) } }
-export function save() {
-  download(new Blob([serialize()], { type: 'application/json' }), `${fileName(project().name)}.kinetype`)
-  say('Project saved. The file contains its images, music and fonts.')
-}
-
-// The last project is kept in the browser, so a reload loses nothing.
-export const autosave = () => dbPut('last', serialize())
-export async function restore(): Promise<boolean> {
-  try {
-    const text = await dbGet<string>('last')
-    if (!text) return false
-    const p = parseProject(text)
-    if (!p.layers.length && !p.audio) return false
-    load(p)
-    return true
-  } catch { return false }
 }
