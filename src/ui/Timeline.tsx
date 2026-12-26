@@ -2,15 +2,16 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStor
 import { openMenu } from './ContextMenu'
 import { Icon } from './icons'
 import { audioMenu, cameraMenu, keyMenu, laneMenu, layerMenu, markerMenu, partMenu, pickLayer, timeMenu, trackMenu } from './menus'
-import { isMulti, openBeat, PROP_NAMES, say, toggleBeatSnap } from '../actions'
+import { isMulti, openBeat, propName, say, toggleBeatSnap } from '../actions'
 import { peaks } from '../engine/beats'
 import { changeKeys, type KeyRef } from '../engine/keyframes'
+import { livePaths } from '../engine/paths'
 import { firstBars, hitsIn, nearest, stepsIn } from '../engine/tempo'
 import { ANIM_PROPS, CAM_PROPS, type Keyframe, type Layer, type Tempo } from '../engine/types'
 import { maskRows } from '../engine/render'
 import { audioMono, onMedia } from '../media'
 import { now, seek, setClicking, setLooping, setRange, setSpeed, step, subscribe as onPlayer, toggle, usePlayer } from '../player'
-import { animated, CAMERA, endGesture, get, project, reorder, rowsOf, select, selectKeys, update, updateAnimated, updateLayers, useStore } from '../store'
+import { animated, CAMERA, endGesture, get, PROJECT, project, reorder, rowsOf, select, selectKeys, update, updateAnimated, updateLayers, useStore } from '../store'
 
 /** The same condition as in styles.css, where the names column gets narrower. */
 const SMALL = matchMedia('(max-width: 860px), (max-height: 480px)')
@@ -106,7 +107,7 @@ export function Timeline() {
       } else if (part === 'l') {
         const start = Math.max(0, Math.min(l.end - 0.05, snap(l.start + dt, near, ids, ev.altKey))), d = start - l.start
         // Keyframes stay where they are on the timeline while the edge moves.
-        const tracks = Object.fromEntries(Object.entries(l.tracks).map(([n, ks]) => [n, ks.map((q) => ({ ...q, t: q.t - d }))]))
+        const tracks = Object.fromEntries(Object.entries(l.tracks).map(([n, ks]) => [n, (ks ?? []).map((q) => ({ ...q, t: q.t - d }))]))
         updateLayers(ids, (x) => ({ ...x, start, tracks }), 'bar')
       } else updateLayers(ids, (x) => ({ ...x, end: Math.max(l.start + 0.05, snap(l.end + dt, near, ids, ev.altKey)) }), 'bar')
     })
@@ -157,16 +158,16 @@ export function Timeline() {
   }
   const keyRow = (id: string, prop: string, keys: Keyframe[], start: number, length: number, locked: boolean) => (
     <div className="trow krow" data-prop={prop} key={id + prop}>
-      <div className="thead">{PROP_NAMES[prop]}</div>
+      <div className="thead">{propName(prop)}</div>
       <div className="lane" onPointerDown={(e) => boxKeys(e, id, start)} onContextMenu={(e) => openMenu(e, ...trackMenu(id, prop, spot(e), start, length, locked))}>
-        {keys.map((q) => <button type="button" key={q.t} aria-label={`${PROP_NAMES[prop]} keyframe at ${(start + q.t).toFixed(2)} s`} title="Drag to move. Shift+drag moves all that follow. Ctrl+click selects several." className={`key${key?.layer === id && picked.some((r) => r.prop === prop && r.t === q.t) ? ' on' : ''}`} style={{ left: (start + q.t) * pps }}
+        {keys.map((q) => <button type="button" key={q.t} aria-label={`${propName(prop)} keyframe at ${(start + q.t).toFixed(2)} s`} title="Drag to move. Shift+drag moves all that follow. Ctrl+click selects several." className={`key${key?.layer === id && picked.some((r) => r.prop === prop && r.t === q.t) ? ' on' : ''}`} style={{ left: (start + q.t) * pps }}
           onPointerDown={(e) => keyDown(e, id, prop, q.t, start, length, locked)} onDoubleClick={() => seek(start + q.t)} onContextMenu={(e) => openMenu(e, ...keyMenu(id, prop, q.t, start, locked))} />)}
       </div>
     </div>
   )
 
   const steps = [0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 120], tick = steps.find((s) => s * pps > 56) ?? 300
-  const windows = maskRows(p), rows = rowsOf(p).reverse(), camOn = selected[0] === CAMERA
+  const windows = maskRows(p), rows = rowsOf(p).reverse(), camOn = selected[0] === CAMERA, canvasOn = selected[0] === PROJECT, canvasKeys = livePaths(p)
   return (
     <section className="pane timeline" aria-label="Timeline">
       <div className="ptabs"><span className="ptab on">Timeline</span>
@@ -208,10 +209,17 @@ export function Timeline() {
             </div>
           </div>
           {camOn && CAM_PROPS.filter((n) => p.camera.tracks[n]?.length).map((n) => keyRow(CAMERA, n, p.camera.tracks[n]!, 0, p.duration, false))}
+          {canvasKeys.length > 0 && <>
+            <div className={`trow camrow${canvasOn ? ' sel' : ''}`}>
+              <div className="thead"><button type="button" className="nm" title="Keyframes of the background and the finish" onClick={() => select([PROJECT])}><i>▭</i>Canvas</button></div>
+              <div className="lane" onPointerDown={(e) => { if (!e.button) select([PROJECT]) }}>{!canvasOn && [...new Set(canvasKeys.flatMap((n) => p.tracks[n]!.map((q) => q.t)))].map((t) => <span key={t} className="key mini-key" style={{ left: t * pps }} />)}</div>
+            </div>
+            {canvasOn && canvasKeys.map((n) => keyRow(PROJECT, n, p.tracks[n]!, 0, p.duration, false))}
+          </>}
           {!rows.length && <p className="tempty">No layers yet. Add text from the toolbar, or click a preset.</p>}
           {rows.map((row) => {
             const ls = p.layers.filter((l) => l.row === row), one = ls.find((l) => selected.includes(l.id)), first = one ?? ls[0], ids = ls.map((l) => l.id)
-            const open = selected.length === 1 && one ? ANIM_PROPS.filter((n) => one.tracks[n]?.length) : []
+            const open = selected.length === 1 && one ? [...ANIM_PROPS.filter((n) => one.tracks[n]?.length), ...livePaths(one)] : []
             const flag = (o: Partial<Layer>) => update((q) => ({ ...q, layers: q.layers.map((l) => (l.row === row ? ({ ...l, ...o } as Layer) : l)) }))
             return (
               <div key={row}>
