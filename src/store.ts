@@ -1,15 +1,20 @@
 import { useSyncExternalStore } from 'react'
+import { splitText, styleOf, withStyle, type Style } from './engine/layers'
+import { setKey, withKeys, type Animated } from './engine/keyframes'
 import { emptyProject, pruneAssets, uid } from './engine/project'
-import type { AnimProp, Layer, Project } from './engine/types'
+import type { Keyframe, Layer, Project, TextLayer } from './engine/types'
 
 export interface State {
   project: Project
   selected: string[]
-  /** Selected keyframe, for editing its curve. */
-  key: { layer: string; prop: AnimProp; t: number } | null
+  /** Selected keyframe, for editing its curve. `layer` is a layer id or CAMERA. */
+  key: { layer: string; prop: string; t: number } | null
   past: Project[]
   future: Project[]
 }
+
+/** Stands for the camera wherever a layer id is expected. */
+export const CAMERA = 'camera'
 
 let state: State = { project: emptyProject(), selected: [], key: null, past: [], future: [] }
 const subs = new Set<() => void>()
@@ -38,7 +43,7 @@ export function load(p: Project) {
   state = { project: p, selected: [], key: null, past: [], future: [] }
   emit()
 }
-const keepSel = (p: Project) => state.selected.filter((id) => p.layers.some((l) => l.id === id))
+const keepSel = (p: Project) => state.selected.filter((id) => id === CAMERA || p.layers.some((l) => l.id === id))
 export function undo() {
   const prev = state.past.at(-1)
   if (!prev) return
@@ -58,6 +63,15 @@ export function select(ids: string[], key: State['key'] = null) { state = { ...s
 export const updateLayers = (ids: string[], fn: (l: Layer) => Layer, tag = '') =>
   update((p) => ({ ...p, layers: p.layers.map((l) => (ids.includes(l.id) && !l.locked ? fn(l) : l)) }), tag)
 
+/** Changes a layer or the camera through what they share: properties with keyframes. */
+export function updateAnimated(id: string, fn: (o: Animated<string>) => Animated<string>, tag = '') {
+  if (id === CAMERA) update((p) => ({ ...p, camera: fn(p.camera as Animated<string>) as Project['camera'] }), tag)
+  else updateLayers([id], (l) => fn(l as unknown as Animated<string>) as unknown as Layer, tag)
+}
+export const animated = (id: string): Animated<string> | undefined =>
+  (id === CAMERA ? state.project.camera : state.project.layers.find((l) => l.id === id)) as Animated<string> | undefined
+export const keysOf = (id: string, prop: string): Keyframe[] => animated(id)?.tracks[prop] ?? []
+
 export function addLayers(layers: Layer[]) {
   update((p) => ({ ...p, layers: [...p.layers, ...layers], duration: Math.max(p.duration, ...layers.map((l) => l.end)) }))
   select(layers.map((l) => l.id))
@@ -65,13 +79,8 @@ export function addLayers(layers: Layer[]) {
 export function removeSelected() {
   const { selected, key } = state
   if (key) {
-    updateLayers([key.layer], (l) => {
-      const keys = (l.tracks[key.prop] ?? []).filter((k) => k.t !== key.t), tracks = { ...l.tracks }
-      const gone = l.tracks[key.prop]?.find((k) => k.t === key.t)
-      if (keys.length) tracks[key.prop] = keys
-      else delete tracks[key.prop]
-      return { ...l, tracks, props: keys.length || !gone ? l.props : { ...l.props, [key.prop]: gone.v } }
-    })
+    const keys = keysOf(key.layer, key.prop), gone = keys.find((k) => k.t === key.t)
+    updateAnimated(key.layer, (o) => withKeys<string, Animated<string>>(o, key.prop, keys.filter((k) => k !== gone), gone?.v ?? o.props[key.prop]))
     select(selected)
     return
   }
@@ -85,7 +94,22 @@ const clone = (l: Layer, rows: Map<string, string>): Layer => {
   return { ...structuredClone(l), id, row: rows.get(l.row)! }
 }
 let clip: Layer[] = []
-export const copy = () => { clip = state.project.layers.filter((l) => state.selected.includes(l.id)) }
+let keyClip: { prop: string; v: number; ease: string } | null = null
+export const copy = () => {
+  const { key } = state, k = key && keysOf(key.layer, key.prop).find((q) => q.t === key.t)
+  if (key && k) { keyClip = { prop: key.prop, v: k.v, ease: k.ease }; clip = []; return }
+  keyClip = null
+  clip = state.project.layers.filter((l) => state.selected.includes(l.id))
+}
+/** Puts the copied keyframe on the selected layer or the camera at project time `t`. */
+export function pasteKey(t: number): boolean {
+  const id = state.selected[0], o = id ? animated(id) : undefined, c = keyClip
+  if (!c || !o || !(c.prop in o.props)) return false
+  const at = t - (state.project.layers.find((l) => l.id === id)?.start ?? 0)
+  if (at < 0) return false
+  updateAnimated(id, (x) => ({ ...x, tracks: { ...x.tracks, [c.prop]: setKey((x.tracks[c.prop] ?? []).filter((k) => Math.abs(k.t - at) > 0.004), at, c.v, c.ease) } }))
+  return true
+}
 export const paste = (from = clip) => {
   if (!from.length) return
   const rows = new Map<string, string>()
@@ -107,6 +131,21 @@ export function splitAt(t: number) {
     }),
   }))
 }
+let style: Style | null = null
+export function copyStyle() { const l = state.project.layers.find((x) => x.id === state.selected[0]); if (l) style = styleOf(l); return !!l }
+export function pasteStyle(from = style) { if (from) updateLayers(state.selected, (l) => withStyle(l, from)); return !!from }
+
+/** Replaces the selected text layers by one layer per word, line or letter. */
+export function splitSelected(unit: 'char' | 'word' | 'line') {
+  const hit = state.project.layers.filter((l): l is TextLayer => l.type === 'text' && !l.locked && state.selected.includes(l.id))
+  if (!hit.length) return 0
+  const parts = new Map(hit.map((l) => [l.id, splitText(l, unit)]))
+  update((p) => ({ ...p, layers: p.layers.flatMap((l): Layer[] => parts.get(l.id)?.slice().reverse() ?? [l]) }))
+  const ids = [...parts.values()].flat().map((l) => l.id)
+  select(ids)
+  return ids.length
+}
+
 /** Moves the rows of the selection up (towards the viewer) or down. */
 export function reorder(dir: 1 | -1) {
   update((p) => {
