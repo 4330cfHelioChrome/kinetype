@@ -35,7 +35,7 @@ figure { margin: 16px 0; } figure img { display: block; max-width: 100%; height:
 <p><a href="./index.html">← Back to Kinetype</a></p>
 <h1>Kinetype · Guide</h1>
 <p class="lead">An editor for typography and motion graphics. This guide goes through the screen, every tool and every shortcut. Your projects stay on your computer; nothing is uploaded.</p>
-<nav class="toc" aria-label="Contents"><a href="#start">Quick start</a><a href="#screen">The screen</a><a href="#menus">Right-click menus</a><a href="#layers">Layers</a><a href="#text">Text and fonts</a><a href="#presets">Presets</a><a href="#effects">Effects</a><a href="#numbers">Counting numbers</a><a href="#masks">Masks</a><a href="#background">Background and finish</a><a href="#keyframes">Keyframes</a><a href="#easing">Easing</a><a href="#stretch">Squash and stretch</a><a href="#code">Motion code</a><a href="#reference">Code reference</a><a href="#workspace">Workspace</a><a href="#curve">Curved text</a><a href="#camera">Camera</a><a href="#beat">Beat</a><a href="#music">Music and lyrics</a><a href="#export">Saving and export</a><a href="#desktop">Desktop program</a><a href="#library">Library</a><a href="#devices">Phones and tablets</a><a href="#keys">All shortcuts</a><a href="#problems">If something is wrong</a></nav>
+<nav class="toc" aria-label="Contents"><a href="#start">Quick start</a><a href="#screen">The screen</a><a href="#menus">Right-click menus</a><a href="#layers">Layers</a><a href="#text">Text and fonts</a><a href="#letters">Single letters</a><a href="#drawing">Drawing</a><a href="#presets">Presets</a><a href="#effects">Effects</a><a href="#numbers">Counting numbers</a><a href="#masks">Masks</a><a href="#background">Background and finish</a><a href="#keyframes">Keyframes</a><a href="#easing">Easing</a><a href="#stretch">Squash and stretch</a><a href="#code">Motion code</a><a href="#reference">Code reference</a><a href="#workspace">Workspace</a><a href="#curve">Curved text</a><a href="#camera">Camera</a><a href="#beat">Beat</a><a href="#music">Music and lyrics</a><a href="#export">Saving and export</a><a href="#desktop">Desktop program</a><a href="#library">Library</a><a href="#devices">Phones and tablets</a><a href="#keys">All shortcuts</a><a href="#problems">If something is wrong</a></nav>
 
 <h2 id="start">Quick start</h2>
 <figure><img src="guide-img/overview.jpg" width="1440" height="900" alt="The editor with the library on the left, the preview in the middle, the properties on the right and the timeline below."><figcaption>Library on the left, preview in the middle, properties on the right, timeline below.</figcaption></figure>
@@ -49,7 +49,7 @@ figure { margin: 16px 0; } figure img { display: block; max-width: 100%; height:
 
 <h2 id="screen">The screen</h2>
 <h3>Top row and tools</h3>
-<figure><img src="guide-img/tools.jpg" width="799" height="45" alt="Tools: Text, Shape, Image, Music, Lyrics, Camera, then icons for undo, redo, duplicate, split and delete."><figcaption>Add things on the left; undo, redo, duplicate, split and delete on the right. Point at an icon to read its name and shortcut.</figcaption></figure>
+<figure><img src="guide-img/tools.jpg" width="799" height="46" alt="Tools: Text, Shape, Pen, Freehand, Image, Music, Lyrics, Camera, then icons for undo, redo, duplicate, split and delete."><figcaption>Add things on the left; undo, redo, duplicate, split and delete on the right. Point at an icon to read its name and shortcut.</figcaption></figure>
 <table>
 <tr><td>File, Edit, Add, Camera, Audio, Help</td><td>The menus hold every command. Shortcuts are written next to them.</td></tr>
 <tr><td>Library (left)</td><td><b>Presets</b>: ready motions. <b>Workspace</b>: your own code, styles and fonts. <b>Templates</b>: complete projects.</td></tr>
@@ -114,6 +114,31 @@ figure { margin: 16px 0; } figure img { display: block; max-width: 100%; height:
 <tr><td>Shadow, blend and mask</td><td>Shadow or glow, and how the layer mixes with what is behind it. <a href="#masks">Masks</a> are here too.</td></tr>
 </table>
 
+<h2 id="letters">Single letters</h2>
+<figure><img src="guide-img/letters.jpg" width="1124" height="518" alt="A word with every letter in a box. One letter is moved, turned and yellow."><figcaption>Every letter has its own box. The picked one has handles.</figcaption></figure>
+<p>Select a text and press <kbd>E</kbd>. Click a letter, or <kbd>Shift</kbd>+click several.</p>
+<table>
+<tr><td>Move</td><td>Drag the letter.</td></tr>
+<tr><td>Turn</td><td>Drag the round handle. <kbd>Shift</kbd> keeps to steps of 15°.</td></tr>
+<tr><td>Size</td><td>Drag the square handle.</td></tr>
+<tr><td>Exact values</td><td>Under <b>Single letters</b> in the properties, with opacity, own color and own font. ◆ sets keyframes.</td></tr>
+<tr><td>Uneven</td><td>Moves, turns and sizes the picked letters a little by chance. Click again for another result.</td></tr>
+<tr><td>Reset</td><td>Puts the letters back.</td></tr>
+</table>
+<p>If you change the text later, the values stay with their letters. Motions run on top of them. Press <kbd>Esc</kbd> or <b>Done</b> to go back to the whole layer.</p>
+
+<h2 id="drawing">Drawing</h2>
+<figure><img src="guide-img/points.jpg" width="1124" height="518" alt="A drawn line with square points and a text that runs along it."><figcaption>A line made with the pen, and a text that follows it.</figcaption></figure>
+<table>
+<tr><td>Pen (<kbd>P</kbd>)</td><td>Click for a corner, drag for a curve. Click the first point to close the shape. <kbd>Enter</kbd> or a double-click ends an open line, <kbd>Backspace</kbd> takes back a point.</td></tr>
+<tr><td>Freehand (<kbd>D</kbd>)</td><td>Draw with the mouse, a pen or a finger. End where you began to close the shape. You can draw several; <kbd>Esc</kbd> stops.</td></tr>
+<tr><td>Edit points (<kbd>E</kbd>)</td><td>Works with every shape. Drag points and their round handles; <kbd>Alt</kbd> moves only one of the two handles. Double-click a point to make it round or sharp. Small dots add a point, <kbd>Delete</kbd> removes one.</td></tr>
+</table>
+<ul>
+<li><b>Draw the line</b> under Fill and outline lets a drawing draw itself.</li>
+<li>To put a text on a drawing, select the text and choose the drawing under <b>Curve &gt; Follow</b>. Hide the drawing if only the text should show.</li>
+</ul>
+
 <h2 id="presets">Presets</h2>
 <p>Point at a tile to see it move, click it to use it. Every preset can be adjusted under Properties:</p>
 <table>
@@ -123,6 +148,9 @@ figure { margin: 16px 0; } figure img { display: block; max-width: 100%; height:
 <tr><td>Strength</td><td>How far it moves, turns and scales. 1 is the original, a negative value reverses it.</td></tr>
 <tr><td>Custom</td><td>Set the start values yourself: shift, scale, rotation, opacity, blur.</td></tr>
 </table>
+
+<h3>Several motions at once</h3>
+<p><kbd>Shift</kbd>+click a preset to add it on top of the motions a layer has. They are listed under <b>More motions</b> in the properties, where each has its own settings. <b>Start after</b> lets a motion begin later than the others, for example letters that rise first and turn afterwards.</p>
 
 <h2 id="effects">Effects</h2>
 <figure><img src="guide-img/effects.jpg" width="1392" height="518" alt="The Effects tiles, a text with depth and a ring around it, and the effect settings."><figcaption>Click tiles to switch effects on and off. Several can work together.</figcaption></figure>
@@ -161,6 +189,9 @@ figure { margin: 16px 0; } figure img { display: block; max-width: 100%; height:
 <tr><td>Dark corners, Scan lines</td><td>A darker edge, and the lines of an old screen.</td></tr>
 </table>
 
+<h3>Gradients</h3>
+<p>Choose <b>Gradient</b> for the fill or the background. <b>Add a color</b> puts more colors in between, and <b>Place</b> says where each one is, from 0 to 1. A gradient can be straight, run from the center outwards, or go around the center.</p>
+
 <h2 id="keyframes">Keyframes</h2>
 <ol>
 <li>Select a layer and move the playhead to the start of the move.</li>
@@ -169,6 +200,8 @@ figure { margin: 16px 0; } figure img { display: block; max-width: 100%; height:
 </ol>
 <p>Click a keyframe in the timeline to change its time, value and easing. Drag it to move it; <kbd>Shift</kbd>+drag moves all that follow. <kbd>J</kbd> and <kbd>L</kbd> jump between keyframes. <kbd>Ctrl+C</kbd> and <kbd>Ctrl+V</kbd> copy a selected keyframe to the playhead, also to another layer. ◆ on an existing keyframe removes it.</p>
 <p><b>Several at once:</b> drag a frame around keyframes in the timeline, or <kbd>Ctrl</kbd>+click them. Then drag one to move all, or copy and delete them together. The panel on the right changes their length and easing, and <b>Reverse</b> plays them backwards. On a touch screen, switch on Multi and tap them.</p>
+
+<p>◆ is also next to sizes, colors, outlines, gradients, shadows, effects and shape sizes. In the project properties it is next to the colors of the background, the pattern and the finish; these keyframes are in the <b>Canvas</b> row of the timeline. If you switch an effect off, its keyframes wait until you switch it on again.</p>
 
 <h2 id="easing">Easing</h2>
 <figure><img src="guide-img/easing.jpg" width="316" height="518" alt="Easing settings: family, direction, sliders and the curve."><figcaption>Bounce with its two settings.</figcaption></figure>
@@ -303,10 +336,11 @@ anchory = 1</pre>
 <div class="tip">The Workspace is stored in the browser. Clearing the data of this website deletes it, so save the file now and then.</div>
 
 <h2 id="curve">Curved text</h2>
-<p>Select a text, open <b>Curve</b> and choose what it follows: <b>Arc</b>, <b>Circle</b>, <b>Wave</b> or <b>Free curve</b>. A free curve has four yellow handles in the preview.</p>
+<p>Select a text, open <b>Curve</b> and choose what it follows: <b>Arc</b>, <b>Circle</b>, <b>Wave</b>, <b>Free curve</b> or one of your <a href="#drawing">drawings</a>. A free curve has four yellow handles in the preview.</p>
 <ul>
 <li><b>Bend</b> and <b>Along the curve</b> can be keyframed.</li>
 <li><b>Turn once around</b> or <b>Run along the curve</b> makes those keyframes for you.</li>
+<li><b>Lift</b> is the distance between the line and the text.</li>
 <li><b>Close the circle</b> sets the radius so that the text goes around exactly once.</li>
 </ul>
 
@@ -402,6 +436,9 @@ anchory = 1</pre>
 <tr><td><kbd>J</kbd> <kbd>L</kbd></td><td>Previous or next keyframe</td></tr>
 <tr><td><kbd>I</kbd> <kbd>O</kbd></td><td>Start or end of the range to repeat</td></tr>
 <tr><td><kbd>T</kbd></td><td>Add text</td></tr>
+<tr><td><kbd>P</kbd> <kbd>D</kbd></td><td>Pen, draw freehand</td></tr>
+<tr><td><kbd>E</kbd></td><td>Edit single letters or the points of a shape</td></tr>
+<tr><td><kbd>Shift</kbd>+click a preset</td><td>Add the motion on top</td></tr>
 <tr><td><kbd>S</kbd></td><td>Split the selected layers at the playhead</td></tr>
 <tr><td><kbd>B</kbd> <kbd>Shift+B</kbd></td><td>Set the beat, change it at the playhead</td></tr>
 <tr><td><kbd>Q</kbd></td><td>Move the selected layers or keyframes to the beat</td></tr>
