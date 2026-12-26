@@ -1,3 +1,5 @@
+## Install
+
 The desktop edition of Kinetype. It has everything the web edition has, plus 4K export, ProRes 4444, WebM with transparency, PNG sequences, motion blur, installed fonts and batch export from CSV.
 
 | System | File |
