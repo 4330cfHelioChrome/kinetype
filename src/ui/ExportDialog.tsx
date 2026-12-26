@@ -111,7 +111,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
               {rows && <><span>{rows.length} rows{fields.some((f) => !(f in rows[0])) ? `. Missing columns: ${fields.filter((f) => !(f in rows[0])).join(', ')}` : ''}</span><button type="button" disabled={!!run} onClick={() => setRows(null)}>Clear</button></>}</div>
           </div>
         )}
-        {!desktop && <p className="note">4K, ProRes, motion blur and batch export are in the <a href="https://github.com/4330cfHelioChrome/kinetype/releases/latest" target="_blank" rel="noopener">desktop program</a>.</p>}
+        {!desktop && <p className="note">4K, ProRes, motion blur and batch export are in the <a href="./download.html" target="_blank" rel="noopener">desktop program</a>.</p>}
         {run && <div className="prog"><div style={{ width: `${run.done * 100}%` }} /></div>}
         <p className={`note live${result?.bad ? ' bad' : ''}`} role="status">{run?.label ?? result?.text ?? (format === 'still' ? `${out.width} × ${out.height}` : `${frameCount(p, o.fps)} frames, ${out.width} × ${out.height}. Keep this window open while exporting.`)}</p>
       </div>
