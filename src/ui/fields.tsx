@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { fromHex, toHex } from '../engine/paths'
 import { endGesture, project } from '../store'
 import { Icon, type IconName } from './icons'
 
@@ -14,13 +15,33 @@ export function Section({ title, extra, open = true, children }: { title: string
   )
 }
 
+/** Keyframes for the fields of a panel. A field with a path `k` gets a ◆ and shows its value at the playhead. */
+export interface Keying {
+  value: (path: string) => number
+  /** Whether the path has keyframes, and one at the playhead. */
+  state: (path: string) => { on: boolean; here: boolean }
+  set: (path: string, v: number) => void
+  toggle: (path: string) => void
+  menu: (e: MouseEvent, path: string, label: string) => void
+}
+export const KeyContext = createContext<Keying | null>(null)
+export const Diamond = ({ on, here, label, onClick }: { on: boolean; here: boolean; label: string; onClick: () => void }) => (
+  <button type="button" className={`kf${on ? ' on' : ''}${here ? ' here' : ''}`} title={here ? 'Remove this keyframe' : 'Add a keyframe at the playhead'} aria-label={`Keyframe for ${label}`} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.preventDefault(); onClick() }}>◆</button>
+)
+
 const show = (v: number, step: number) => String(Number(v.toFixed(step < 0.1 ? 3 : step < 1 ? 2 : 1)))
 
 /** Number field. Dragging the label left or right changes the value; Shift is faster, Alt is finer. */
-export function Num({ label, value, onChange, step = 1, min = -Infinity, max = Infinity, extra, onMenu }: {
-  label: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; extra?: ReactNode; onMenu?: (e: MouseEvent) => void
+export function Num({ label, value, onChange, step = 1, min = -Infinity, max = Infinity, extra, onMenu, k }: {
+  k?: string;  label: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; extra?: ReactNode; onMenu?: (e: MouseEvent) => void
 }) {
-  const [text, setText] = useState<string | null>(null)
+  const [text, setText] = useState<string | null>(null), keying = useContext(KeyContext)
+  if (k && keying) {
+    const s = keying.state(k)
+    extra = <>{extra}<Diamond {...s} label={label} onClick={() => keying.toggle(k)} /></>
+    onMenu = (e) => keying.menu(e, k, label)
+    if (s.on) { value = keying.value(k); onChange = (v) => keying.set(k, v) }
+  }
   const drag = useRef<{ x: number; v: number } | null>(null)
   const put = (v: number) => { if (Number.isFinite(v)) onChange(Math.min(max, Math.max(min, Number(v.toFixed(4))))) }
   const speed = (e: { shiftKey: boolean; altKey: boolean }) => step * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1)
@@ -50,8 +71,8 @@ function palette(): string[] {
   if (p.background.type === 'gradient') add(p.background.color2)
   add(p.background.pattern?.color)
   for (const l of p.layers) {
-    if (l.type !== 'image') { add(l.fill?.color); add(l.fill?.color2); if (l.strokeWidth > 0) add(l.stroke) }
-    if (l.type === 'text') { add(l.accent); add(l.mark?.color) }
+    if (l.type !== 'image') { add(l.fill?.color); add(l.fill?.color2); l.fill?.mid?.forEach((s) => add(s.color)); if (l.strokeWidth > 0) add(l.stroke) }
+    if (l.type === 'text') { add(l.accent); add(l.mark?.color); Object.values(l.bits).forEach((b) => add(b.color)) }
     add(l.depth?.color); add(l.copies?.color)
     if (l.tracks.mix || l.props.mix) add(l.tint)
     if (l.loop?.preset === 'karaoke') add(l.loop.color)
@@ -59,11 +80,16 @@ function palette(): string[] {
   return [...seen].slice(0, 14)
 }
 
-export function Color({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+export function Color({ label, value, onChange, k }: { label: string; value: string; onChange: (v: string) => void; k?: string }) {
+  const keying = useContext(KeyContext), s = k && keying ? keying.state(k) : null
+  if (s?.on) { value = toHex(keying!.value(k!)); onChange = (c) => keying!.set(k!, fromHex(c)) }
   const [text, setText] = useState(value), [open, setOpen] = useState(false)
   useEffect(() => setText(value), [value])
+  // The row closes a little later: if it closed on the press of a click, what lies below would move away from under the pointer.
+  const closing = useRef(0)
+  useEffect(() => () => clearTimeout(closing.current), [])
   return (
-    <div className="fld" onFocus={() => setOpen(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }}><span>{label}</span>
+    <div className="fld" onFocus={(e) => { if (e.target.closest('.color')) { clearTimeout(closing.current); setOpen(true) } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) closing.current = window.setTimeout(() => setOpen(false), 300) }}><span onContextMenu={s ? (e) => keying!.menu(e, k!, label) : undefined}>{label}{s && <Diamond {...s} label={label} onClick={() => keying!.toggle(k!)} />}</span>
       <div className="color">
         <input type="color" aria-label={`${label}, color picker`} value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#000000'} onChange={(e) => onChange(e.target.value)} />
         <input type="text" aria-label={label} value={text} spellCheck={false} onChange={(e) => { setText(e.target.value); if (/^#[0-9a-f]{6}$/i.test(e.target.value)) onChange(e.target.value.toLowerCase()) }} onBlur={() => setText(value)} />
