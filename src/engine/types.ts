@@ -1,5 +1,5 @@
-export type AnimProp = 'x' | 'y' | 'z' | 'scale' | 'rotation' | 'skew' | 'opacity' | 'blur' | 'tracking'
-export const ANIM_PROPS: AnimProp[] = ['x', 'y', 'z', 'scale', 'rotation', 'skew', 'opacity', 'blur', 'tracking']
+export type AnimProp = 'x' | 'y' | 'z' | 'scale' | 'rotation' | 'skew' | 'opacity' | 'blur' | 'tracking' | 'bend' | 'along'
+export const ANIM_PROPS: AnimProp[] = ['x', 'y', 'z', 'scale', 'rotation', 'skew', 'opacity', 'blur', 'tracking', 'bend', 'along']
 export type CamProp = 'x' | 'y' | 'z' | 'zoom' | 'rotation' | 'shake' | 'dof' | 'focus'
 export const CAM_PROPS: CamProp[] = ['x', 'y', 'z', 'zoom', 'rotation', 'shake', 'dof', 'focus']
 
@@ -42,6 +42,18 @@ interface LayerBase {
   shadow: { color: string; blur: number; x: number; y: number } | null
 }
 
+/** Line that the text follows. Every kind keeps its own measures, so switching back and forth loses nothing. */
+export interface TextPath {
+  kind: 'arc' | 'circle' | 'wave' | 'free'
+  radius: number
+  /** Circle only: the text runs along the bottom, facing the center. */
+  inside: boolean
+  height: number
+  length: number
+  /** Free curve: start, two handles, end. */
+  points: [[number, number], [number, number], [number, number], [number, number]]
+}
+
 export interface TextLayer extends LayerBase {
   type: 'text'
   text: string
@@ -56,6 +68,8 @@ export interface TextLayer extends LayerBase {
   strokeWidth: number
   /** Color of the words between *asterisks*, or null to show asterisks as they are. */
   accent: string | null
+  /** The curve the text follows, or null for straight lines. */
+  path: TextPath | null
 }
 export type ShapeKind = 'rect' | 'ellipse' | 'triangle' | 'star' | 'polygon' | 'line'
 export interface ShapeLayer extends LayerBase {
