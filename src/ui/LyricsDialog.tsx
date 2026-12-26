@@ -22,7 +22,7 @@ export function LyricsDialog({ onClose }: { onClose: () => void }) {
 
   const create = (list: Cue[]) => {
     const p = project(), row = uid(), look: Partial<TextLayer> = model
-      ? { font: model.font, size: model.size, weight: model.weight, italic: model.italic, align: model.align, lineHeight: model.lineHeight, fill: model.fill, stroke: model.stroke, strokeWidth: model.strokeWidth, shadow: model.shadow, blend: model.blend, props: model.props }
+      ? { font: model.font, size: model.size, weight: model.weight, italic: model.italic, align: model.align, lineHeight: model.lineHeight, fill: model.fill, stroke: model.stroke, strokeWidth: model.strokeWidth, shadow: model.shadow, blend: model.blend, path: model.path, accent: model.accent, props: model.props }
       : { font: /[\uac00-\ud7a3]/.test(text) ? 'Black Han Sans' : 'Archivo Black', weight: 400, size: Math.round(Math.min(p.width, p.height) * 0.1) }
     addLayers(timeCues(list, p.duration).map((c) => makeText(c.text, { ...look, name: 'Lyrics', row, start: c.start, end: c.end, in: motion ? makeAnim(motion) : null, loop: karaoke ? makeLoop('karaoke') : null })))
     say(`${list.length} lyric lines added and selected. Style changes apply to all of them.`)
