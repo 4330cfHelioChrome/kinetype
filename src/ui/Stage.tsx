@@ -6,7 +6,9 @@ import { curveAt, layerBox, renderFrame } from '../engine/render'
 import type { Camera, CamProp, Layer, TextPath } from '../engine/types'
 import { images, loadAssets, loadFonts, onMedia } from '../media'
 import { isPlaying, now, subscribe as onPlayer, usePlayer } from '../player'
+import { openMenu } from './ContextMenu'
 import { Icon } from './icons'
+import { cameraMenu, layerMenu, pickLayer, stageMenu } from './menus'
 import { CAMERA, endGesture, get, project, select, subscribe as onStore, update, updateLayers, useStore } from '../store'
 
 const live = (l: Layer, t: number) => l.visible && t >= l.start && t < l.end
@@ -119,14 +121,24 @@ function Overlay({ zoomed, k, W, H, safe, wide, path }: { zoomed: boolean; k: nu
   const view = wide ?? viewAt(p.camera, time)
 
   const at = (e: { clientX: number; clientY: number }) => { const r = svg.current!.getBoundingClientRect(); return { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k } }
-  const hit = (x: number, y: number) => drawOrder(project(), now()).findLast((l) => {
+  const hits = (x: number, y: number) => drawOrder(project(), now()).filter((l) => {
     const q = live(l, now()) && !l.locked ? poseOf(project(), l, now(), viewNow()) : null
     if (!q) return false
     const box = layerBox(l, now() - l.start), a = -q.r * DEG, dx = x - q.x, dy = y - q.y, pad = l.type === 'shape' && l.shape === 'line' ? 12 : 0
     const lx = (dx * Math.cos(a) - dy * Math.sin(a)) / (q.s || 1), ly = (dx * Math.sin(a) + dy * Math.cos(a)) / (q.s || 1)
     return lx >= box.x - pad && lx <= box.x + box.w + pad && ly >= box.y - pad && ly <= box.y + box.h + pad
   })
+  const hit = (x: number, y: number) => hits(x, y).at(-1)
+  const menu = (e: React.MouseEvent) => {
+    const q = at(e), under = hits(q.x, q.y).reverse(), l = under.find((x) => get().selected.includes(x.id)) ?? under[0], v = viewNow()
+    if (l) { pickLayer(l.id); openMenu(e, ...layerMenu(l, under)); return }
+    if (get().selected[0] === CAMERA) { openMenu(e, ...cameraMenu()); return }
+    // The place in the scene, at depth 0, that lies under the pointer.
+    const cam = (v.zoom * FOCAL) / Math.max(40, FOCAL - v.z), a = v.rotation * DEG, dx = (q.x - W / 2) / cam, dy = (q.y - H / 2) / cam
+    openMenu(e, ...stageMenu({ x: Math.round(v.x + dx * Math.cos(a) - dy * Math.sin(a)), y: Math.round(v.y + dx * Math.sin(a) + dy * Math.cos(a)) }, !!wide))
+  }
   const begin = (e: PE, mode: Drag['mode'], center?: { x: number; y: number }, point?: number) => {
+    if (e.button) return
     e.stopPropagation()
     svg.current!.setPointerCapture(e.pointerId)
     const q = at(e)
@@ -216,7 +228,7 @@ function Overlay({ zoomed, k, W, H, safe, wide, path }: { zoomed: boolean; k: nu
   const toFrame = (t: number) => { const s = spotOf({ x: propAt(p.camera, 'x', t), y: propAt(p.camera, 'y', t), z: propAt(p.camera, 'z', t) }); return `${s.x},${s.y}` }
   const trail = wide && path && (p.camera.tracks.x || p.camera.tracks.y) ? Array.from({ length: 241 }, (_, i) => toFrame((i / 240) * p.duration)).join(' ') : ''
   return (
-    <svg ref={svg} viewBox={`0 0 ${W} ${H}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+    <svg ref={svg} viewBox={`0 0 ${W} ${H}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={menu}
       onDoubleClick={(e) => { const q = at(e); if (!camOn && hit(q.x, q.y)?.type === 'text') focusText() }}>
       {/* Catches clicks around the frame. Not when zoomed in, where it would stretch the scroll area. */}
       {zoomed ? <rect width={W} height={H} fill="transparent" /> : <rect x={-9999} y={-9999} width={W + 19998} height={H + 19998} fill="transparent" />}
