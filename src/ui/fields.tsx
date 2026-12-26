@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { endGesture, project } from '../store'
 import { Icon, type IconName } from './icons'
 
@@ -17,8 +17,8 @@ export function Section({ title, extra, open = true, children }: { title: string
 const show = (v: number, step: number) => String(Number(v.toFixed(step < 0.1 ? 3 : step < 1 ? 2 : 1)))
 
 /** Number field. Dragging the label left or right changes the value; Shift is faster, Alt is finer. */
-export function Num({ label, value, onChange, step = 1, min = -Infinity, max = Infinity, extra }: {
-  label: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; extra?: ReactNode
+export function Num({ label, value, onChange, step = 1, min = -Infinity, max = Infinity, extra, onMenu }: {
+  label: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; extra?: ReactNode; onMenu?: (e: MouseEvent) => void
 }) {
   const [text, setText] = useState<string | null>(null)
   const drag = useRef<{ x: number; v: number } | null>(null)
@@ -27,7 +27,7 @@ export function Num({ label, value, onChange, step = 1, min = -Infinity, max = I
   const commit = () => { if (text !== null && text.trim()) put(Number(text.replace(',', '.'))); setText(null) }
   return (
     <div className="fld">
-      <span className="scrub" title="Drag to change"
+      <span className="scrub" title="Drag to change" onContextMenu={onMenu}
         onPointerDown={(e) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, v: value } }}
         onPointerMove={(e) => { const d = drag.current; if (!d) return; d.v += (e.clientX - d.x) * speed(e) * 0.5; d.x = e.clientX; put(d.v) }}
         onPointerUp={() => { drag.current = null; endGesture() }}>{label}{extra}</span>
