@@ -1,15 +1,15 @@
 import { drawOrder, poseOf, viewAt, type View } from './camera'
-import { curveOf, type Curve, type Spot } from './curve'
+import { curveOf, lifted, type Curve, type Spot } from './curve'
 import { easing } from './easing'
-import { propAt } from './keyframes'
+import { propAt, still } from './keyframes'
 import { animState, loopPreset, progress, rand, specLength, state, type Ctx, type UnitState } from './presets'
 import { codeState } from './script'
 import { mixColor, mixPaint } from './color'
 import { drawLook, drawPattern } from './look'
-import { perimeter, shapePath, trimDash } from './shapes'
+import { closed, perimeter, shapePath, trimDash } from './shapes'
 import { beatsOf } from './tempo'
 import { shown } from './text'
-import type { Layer, Paint, Project, TextLayer, Unit } from './types'
+import type { AnimSpec, Layer, Paint, Project, TextLayer, Unit } from './types'
 
 type C2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 export type Images = Map<string, CanvasImageSource>
@@ -94,9 +94,10 @@ let scratch: C2D | null = null
 
 /** The curve of a text layer at time t of the layer, moved by "along". Null for straight text. */
 export function curveAt(l: TextLayer, t: number): Curve | null {
+  l = still(l, t)
   if (!l.path) return null
   const c = curveOf(l.path, propAt(l, 'bend', t), layoutText(measureCtx(), shown(l, t), propAt(l, 'tracking', t)).groups.layer[0].w, l.align), along = propAt(l, 'along', t)
-  return along ? { ...c, at: (s) => c.at(s + along) } : c
+  return lifted(along ? { ...c, at: (s) => c.at(s + along) } : c, l.path.lift)
 }
 /** Bounds of all letters after they were placed on the curve. */
 function curvedBox({ groups }: Layout, curve: Curve): Box {
@@ -112,6 +113,13 @@ function curvedBox({ groups }: Layout, curve: Curve): Box {
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
 }
 
+/** Where each letter rests, for picking them one by one. `spot` is its place on a curve. */
+export function letterBoxes(l: TextLayer, t: number): (Box & { spot: Spot | null })[] {
+  l = still(l, t)
+  const { groups } = layoutText(measureCtx(), shown(l, t), propAt(l, 'tracking', t)), curve = curveAt(l, t)
+  return groups.char.map((g) => ({ ...g, spot: curve && curve.at(g.x + g.w / 2) }))
+}
+
 /** Bounds of the content before any transform. */
 function contentBox(l: Layer, t: number): Box {
   if (l.type === 'text') {
@@ -122,27 +130,31 @@ function contentBox(l: Layer, t: number): Box {
 }
 /** Bounds of the layer's content around its own origin, stretched, but before it is scaled, turned and moved. */
 export function layerBox(l: Layer, t = 0): Box {
+  l = still(l, t)
   const b = contentBox(l, t), sx = propAt(l, 'sx', t), sy = propAt(l, 'sy', t)
   return sx === 1 && sy === 1 ? b : { x: sx < 0 ? (b.x + b.w) * sx : b.x * sx, y: sy < 0 ? (b.y + b.h) * sy : b.y * sy, w: b.w * Math.abs(sx), h: b.h * Math.abs(sy) }
 }
 
-function gradient(ctx: C2D, angle: number, b: Box, c1: string, c2: string) {
-  const a = (angle * Math.PI) / 180, dx = Math.cos(a), dy = Math.sin(a)
-  const r = (Math.abs(dx) * b.w + Math.abs(dy) * b.h) / 2, x = b.x + b.w / 2, y = b.y + b.h / 2
-  const g = ctx.createLinearGradient(x - dx * r, y - dy * r, x + dx * r, y + dy * r)
-  g.addColorStop(0, c1)
-  g.addColorStop(1, c2)
+function gradient(ctx: C2D, p: Paint, b: Box) {
+  const a = (p.angle * Math.PI) / 180, dx = Math.cos(a), dy = Math.sin(a), x = b.x + b.w / 2, y = b.y + b.h / 2
+  const r = p.kind === 'radial' ? Math.hypot(b.w, b.h) / 2 : (Math.abs(dx) * b.w + Math.abs(dy) * b.h) / 2
+  const g = p.kind === 'radial' ? ctx.createRadialGradient(x, y, 0, x, y, Math.max(1, r)) : p.kind === 'conic' ? ctx.createConicGradient(a, x, y) : ctx.createLinearGradient(x - dx * r, y - dy * r, x + dx * r, y + dy * r)
+  g.addColorStop(0, p.color)
+  for (const s of [...(p.mid ?? [])].sort((q, w) => q.at - w.at)) g.addColorStop(Math.min(1, Math.max(0, s.at)), s.color)
+  g.addColorStop(1, p.color2 ?? p.color)
   return g
 }
-const paint = (ctx: C2D, p: Paint, b: Box) => (p.color2 ? gradient(ctx, p.angle, b, p.color, p.color2) : p.color)
+const paint = (ctx: C2D, p: Paint, b: Box) => (p.color2 ? gradient(ctx, p, b) : p.color)
 
 interface Mod { unit: Unit; states: UnitState[] }
 
 function modsOf(l: Layer, t: number, groups: Record<Unit, Box[]>, markers: number[]): Mod[] {
   const length = l.end - l.start
   const count = (u: Unit) => groups[u].length
-  const total = specLength(l.in, l.in ? count(l.in.unit) : 0) + specLength(l.out, l.out ? count(l.out.unit) : 0)
-  const squeeze = total > length ? length / total : 1
+  const specs = (['in', 'out'] as const).flatMap((phase) => [l[phase], ...l.more.flatMap((m) => (m.phase === phase ? [m.spec as AnimSpec] : []))].flatMap((spec) => (spec ? [{ phase, spec }] : [])))
+  // Motions of the same phase run side by side, so the longest one counts.
+  const longest = (p: string) => Math.max(0, ...specs.flatMap(({ phase, spec }) => (phase === p ? [(spec.delay ?? 0) + specLength(spec, count(spec.unit))] : [])))
+  const total = longest('in') + longest('out'), squeeze = total > length ? length / total : 1
   const whole = groups.layer[0]
   const each = (unit: Unit, fn: (c: Ctx) => Partial<UnitState>): Mod => ({
     unit,
@@ -151,18 +163,19 @@ function modsOf(l: Layer, t: number, groups: Record<Unit, Box[]>, markers: numbe
     }))),
   })
   const mods: Mod[] = []
-  for (const phase of ['in', 'out'] as const) {
-    const spec = l[phase]
-    if (!spec) continue
-    const ease = easing(spec.ease)
+  if (l.type === 'text' && Object.keys(l.bits).length) mods.push({ unit: 'char', states: groups.char.map((_, i) => { const b = l.bits[i]; return state(b ? { dx: b.x, dy: b.y, rot: b.rotation, sx: b.scale, sy: b.scale, op: b.opacity, color: b.color } : {}) }) })
+  for (const { phase, spec } of specs) {
+    const ease = easing(spec.ease), late = (spec.delay ?? 0) * squeeze * (phase === 'in' ? -1 : 1)
     const mod = each(spec.unit, (c) => {
-      const raw = progress(spec, phase, c.i, c.n, t, length, squeeze)
+      const raw = progress(spec, phase, c.i, c.n, t + late, length, squeeze)
       return raw >= 1 ? {} : animState(spec, ease(raw), raw, c)
     })
     mods.push(mod)
   }
-  const loop = l.loop, lpDef = loop && loopPreset(loop.preset)
-  if (loop && lpDef) mods.push(each(loop.unit, (c) => lpDef.fn(t * loop.speed - c.i * loop.stagger, loop.amount, c, (t / length) * loop.speed, loop.color)))
+  for (const loop of [l.loop, ...l.more.map((m) => (m.phase === 'loop' ? m.spec : null))]) {
+    const lpDef = loop && loopPreset(loop.preset)
+    if (loop && lpDef) mods.push(each(loop.unit, (c) => lpDef.fn(t * loop.speed - c.i * loop.stagger, loop.amount, c, (t / length) * loop.speed, loop.color)))
+  }
   if (l.code) {
     const code = l.code, time = l.start + t, beats = markers.filter((m) => m <= time + 1e-6).length, beat = beats ? time - markers[beats - 1] : 99
     mods.push(each(code.unit, (c) => codeState(code, { ...c, size: l.type === 'text' ? l.size : c.h, length, time, beat, beats })))
@@ -370,8 +383,10 @@ function drawPass(ctx: C2D, l: Layer, time: number, project: Project, screen: nu
       const s = applyMods(ctx, mods, r.idx, groups, px, blur, bent)
       if (s) {
         if (curve) enter(ctx, curve.at(r.x + r.w / 2), r.x + r.w / 2)
+        const own = l.bits[r.idx.char]?.font
+        if (finest === 'char' && own) ctx.font = fontOf({ ...l, font: own })
         const text = s.glyph ? graphemes(r.text).map((c, i) => (c.trim() ? substitute(c, s.glyph + i) : c)).join('') : r.text
-        const x = s.glyph || (l.counter && /\d/.test(text)) ? r.x + (r.w + tracking - ctx.measureText(text).width) / 2 : r.x
+        const x = s.glyph || (finest === 'char' && own) || (l.counter && /\d/.test(text)) ? r.x + (r.w + tracking - ctx.measureText(text).width) / 2 : r.x
         // The stroke sits outside the letters: it is drawn at double width and the fill covers the inner half.
         ink(groups.layer[0], l.fill, l.stroke, l.strokeWidth * (hollow ? 1 : 2), l.size * 5, s.color ?? (r.accent ? l.accent : null), s.draw, (k) => (k === 'fill' ? ctx.fillText(text, x, r.y) : ctx.strokeText(text, x, r.y)), undefined, half)
       }
@@ -389,7 +404,7 @@ function drawPass(ctx: C2D, l: Layer, time: number, project: Project, screen: nu
       shapePath(ctx, l)
       if (l.round) ctx.lineCap = 'round'
       ink(box, l.shape === 'line' ? null : l.fill, l.stroke, l.strokeWidth, length, s.color, s.draw, (k) => (k === 'fill' ? ctx.fill() : ctx.stroke()), () => {
-        const cut = trimDash(length, propAt(l, 'trimStart', t), propAt(l, 'trimEnd', t), propAt(l, 'trimShift', t), l.shape !== 'line')
+        const cut = trimDash(length, propAt(l, 'trimStart', t), propAt(l, 'trimEnd', t), propAt(l, 'trimShift', t), closed(l))
         if (cut === false) return false
         if (cut) { ctx.setLineDash(cut.dash); ctx.lineDashOffset = cut.offset } else if (l.dash > 0) { ctx.setLineDash([l.dash, Math.max(0, l.gap)]); ctx.lineDashOffset = -l.march * t }
         return true
@@ -402,11 +417,14 @@ function drawPass(ctx: C2D, l: Layer, time: number, project: Project, screen: nu
 /** Draws a layer with its effects, back to front: far copies first, and for each one mark, sides, colored doubles, letters. */
 function drawLayer(ctx: C2D, l: Layer, time: number, project: Project, screen: number, images: Images, view: View) {
   if (!l.visible) return
+  const base = l
+  l = still(base, time - base.start)
   const n = l.copies ? Math.min(100, Math.max(1, Math.round(l.copies.count))) : 1, delay = Math.max(0, l.copies?.delay ?? 0), inkable = l.type !== 'image'
   for (let k = n - 1; k >= 0; k--) {
     let at = time - k * delay
     if (at < l.start || at >= l.end) continue
     if (l.choppy > 0) at = l.start + Math.floor((at - l.start) * l.choppy + 1e-6) / l.choppy
+    l = still(base, at - base.start)
     const t = at - l.start, fx = propAt(l, 'fx', t), hollow = k > 0 && !!l.copies?.outline
     const pass = (o: Partial<Pass>) => drawPass(ctx, l, at, project, screen, images, view, { ...PLAIN, ...o }, k)
     const over = l.type === 'text' && l.mark && ['strike', 'circle'].includes(l.mark.kind), marks = l.type === 'text' && !!l.mark
@@ -451,13 +469,14 @@ export function maskRows(p: Project): Set<string> {
 
 /** Draws one frame. Everything depends only on the arguments, so preview and export match. `px` is device pixels per project pixel. */
 export function renderFrame(ctx: C2D, project: Project, time: number, px: number, images: Images, view: View = viewAt(project.camera, time)) {
+  project = still(project, time)
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
   ctx.setTransform(px, 0, 0, px, 0, 0)
   const bg = project.background, box = { x: 0, y: 0, w: project.width, h: project.height }
   const draw = (c: C2D, l: Layer) => drawLayer(c, l, time, project, px, images, view)
   if (bg.type !== 'transparent') {
-    ctx.fillStyle = bg.type === 'gradient' ? gradient(ctx, bg.angle, box, bg.color, bg.color2) : bg.color
+    ctx.fillStyle = bg.type === 'gradient' ? gradient(ctx, bg, box) : bg.color
     ctx.fillRect(0, 0, box.w, box.h)
   }
   if (bg.pattern) drawPattern(ctx, bg.pattern, box.w, box.h, time)
