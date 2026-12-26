@@ -1,15 +1,17 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { applyPreset, addText, saveStyle, say, setPresetTab, useUi } from '../actions'
+import { addText, applyCode, applyPreset, keepCode, openTab, pickFont, pickWorkspace, removeFont, saveStyle, saveWorkspace, say, setPresetTab, useUi } from '../actions'
 import { withStyle } from '../engine/layers'
 import { IN_OUT, LOOPS, makeAnim, makeLoop } from '../engine/presets'
 import { emptyProject, makeText, TEMPLATES } from '../engine/project'
 import { renderFrame } from '../engine/render'
-import type { Project } from '../engine/types'
+import { codeOf, EXAMPLES, NEW_CODE } from '../engine/script'
+import type { Project, Unit } from '../engine/types'
 import { images, loadFonts, mediaVersion, onMedia } from '../media'
 import { pause, seek } from '../player'
-import { library, saveLibrary, useLibrary, type SavedStyle } from '../library'
-import { get, pasteStyle, project, select, update, useStore } from '../store'
+import { library, saveLibrary, useLibrary, type SavedCode, type SavedStyle } from '../library'
+import { get, pasteStyle, project, select, update, updateLayers, useStore } from '../store'
 import { Seg } from './fields'
+import { Icon } from './icons'
 
 /** A small live picture drawn by the real engine. It rests on a telling frame and plays while pointed at. */
 const Thumb = memo(function Thumb({ make, rest, w, h }: { make: () => Project; rest: number; w: number; h: number }) {
@@ -56,33 +58,70 @@ const styleTile = (s: SavedStyle) => () => {
 const styleTiles = new Map<string, () => Project>()
 const tileOf = (s: SavedStyle) => { let f = styleTiles.get(s.id); if (!f) styleTiles.set(s.id, f = styleTile(s)); return f }
 
-/** Styles the user saved: look and motion together. */
-function Mine() {
-  const styles = useLibrary().styles, any = useStore((s) => s.project.layers.some((l) => s.selected.includes(l.id)))
+const codeTile = (c: { name: string; unit: Unit; source: string; values?: Record<string, number> }) => () => emptyProject({ ...TILE, duration: 3, layers: [{ ...makeText('Type', { size: 58, weight: 800, end: 3, props: { y: 24 }, fill: { color: '#e8eaee', color2: null, angle: 0 } }), code: codeOf(c) }] })
+const CODE_TILES = EXAMPLES.map((e) => ({ ...e, make: codeTile(e) }))
+/** A changed code needs a new picture, so its content is the key. */
+const codeTiles = new Map<string, () => Project>()
+const codeTileOf = (c: SavedCode) => { const k = JSON.stringify([c.source, c.unit, c.values]); let f = codeTiles.get(k); if (!f) codeTiles.set(k, f = codeTile(c)); return f }
+
+/** What the user keeps for every project: code, styles and fonts. */
+export function WorkspacePane() {
+  const lib = useLibrary(), any = useStore((s) => s.project.layers.some((l) => s.selected.includes(l.id))), code = useStore((s) => s.project.layers.find((l) => l.id === s.selected[0])?.code)
+  const font = (name: string) => updateLayers(get().selected, (l) => (l.type === 'text' ? { ...l, font: name } : l))
   return (
-    <>
-      <p className="note">{styles.length ? 'Look and motion together. Click to apply.' : 'Style a layer the way you like, then save it here. It will be available in every project.'}</p>
-      <div className="row"><button type="button" disabled={!any} onClick={saveStyle}>Save style of the selection</button></div>
+    <div className="pbody">
+      <p className="note">Yours, in every project. It stays in this browser.</p>
+      <h4>Code</h4>
+      <div className="row"><button type="button" onClick={() => { applyCode({ name: 'My motion', unit: 'char', source: NEW_CODE }); openTab('code') }}>New code</button><button type="button" disabled={!code} onClick={() => void keepCode()}>Add from selection</button></div>
       <div className="tiles">
-        {styles.map((s) => (
-          <div className="mine" key={s.id}>
-            <button type="button" className="tile" onClick={() => { if (!project().layers.some((l) => get().selected.includes(l.id))) addText(); pasteStyle(s.style) }}><Thumb make={tileOf(s)} rest={1} w={104} h={56} /><span>{s.name}</span></button>
-            <button type="button" className="del" aria-label={`Delete style ${s.name}`} title="Delete" onClick={() => saveLibrary({ styles: library().styles.filter((x) => x.id !== s.id) })}>✕</button>
+        {lib.codes.map((c) => (
+          <div className="mine" key={c.id}>
+            <button type="button" className="tile" aria-pressed={code?.source === c.source} onClick={() => applyCode(c)}><Thumb key={JSON.stringify([c.source, c.values])} make={codeTileOf(c)} rest={0.42} w={104} h={56} /><span>{c.name}</span></button>
+            <button type="button" className="del" aria-label={`Delete code ${c.name}`} title="Delete" onClick={() => void saveLibrary({ codes: library().codes.filter((x) => x.id !== c.id) })}>✕</button>
           </div>
         ))}
       </div>
-    </>
+      <h4>Styles</h4>
+      <div className="row"><button type="button" disabled={!any} onClick={saveStyle}>Add from selection</button></div>
+      <div className="tiles">
+        {lib.styles.map((s) => (
+          <div className="mine" key={s.id}>
+            <button type="button" className="tile" onClick={() => { if (!project().layers.some((l) => get().selected.includes(l.id))) addText(); pasteStyle(s.style) }}><Thumb make={tileOf(s)} rest={1} w={104} h={56} /><span>{s.name}</span></button>
+            <button type="button" className="del" aria-label={`Delete style ${s.name}`} title="Delete" onClick={() => void saveLibrary({ styles: library().styles.filter((x) => x.id !== s.id) })}>✕</button>
+          </div>
+        ))}
+      </div>
+      <h4>Fonts</h4>
+      <div className="row"><button type="button" onClick={() => void pickFont()}><Icon name="upload" />Upload fonts</button></div>
+      <div className="fonts">
+        {lib.fonts.map((f) => (
+          <div className="mine" key={f.id}>
+            <button type="button" disabled={!any} title={any ? 'Use for the selected text' : 'Select a text layer to use this font'} style={{ fontFamily: `"${f.name}", sans-serif` }} onClick={() => font(f.name)}>{f.name}</button>
+            <button type="button" className="del" aria-label={`Delete font ${f.name}`} title="Delete" onClick={() => removeFont(f.id)}>✕</button>
+          </div>
+        ))}
+      </div>
+      <h4>Move it</h4>
+      <div className="row"><button type="button" onClick={saveWorkspace}><Icon name="download" />Save workspace</button><button type="button" onClick={() => void pickWorkspace()}><Icon name="upload" />Open</button></div>
+      <p className="note">Takes everything above to another browser or the desktop program.</p>
+    </div>
   )
 }
 
 export function PresetsPane() {
   const tab = useUi().presetTab
   const layer = useStore((s) => s.project.layers.find((l) => l.id === s.selected[0]))
-  const active = tab === 'mine' ? undefined : layer?.[tab]?.preset
+  const active = tab === 'code' ? undefined : layer?.[tab]?.preset
   return (
     <div className="pbody">
-      <Seg label="Preset type" value={tab} onChange={setPresetTab} options={[['in', 'In'], ['loop', 'Loop'], ['out', 'Out'], ['mine', 'Mine']]} />
-      {tab === 'mine' ? <Mine /> : <>
+      <Seg label="Preset type" value={tab} onChange={setPresetTab} options={[['in', 'In'], ['loop', 'Loop'], ['out', 'Out'], ['code', 'Code']]} />
+      {tab === 'code' ? <>
+        <p className="note">Motions written as code. Click one, then change its sliders or its text under Code on the right.</p>
+        <div className="tiles">
+          <button type="button" className="tile none" aria-pressed={!!layer && !layer.code} disabled={!layer} onClick={() => applyCode(null)}><i>None</i><span>No code</span></button>
+          {CODE_TILES.map((c) => <button type="button" className="tile" key={c.id} aria-pressed={layer?.code?.source === c.source} onClick={() => applyCode(c)}><Thumb make={c.make} rest={0.42} w={104} h={56} /><span>{c.name}</span></button>)}
+        </div>
+      </> : <>
       <p className="note">{layer ? `Click to apply to ${layer.name}.` : 'Click to add text with this motion.'}</p>
       <div className="tiles">
         <button type="button" className="tile none" aria-pressed={!!layer && !active} disabled={!layer} onClick={() => applyPreset(tab, null)}><i>None</i><span>No motion</span></button>
