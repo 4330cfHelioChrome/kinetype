@@ -1,23 +1,27 @@
 import { useEffect, useState } from 'react'
-import { pickAudio, pickFont, setPresetTab } from '../actions'
+import { pickAudio, pickFont, saveStyle, setPresetTab } from '../actions'
 import { desktop, systemFonts } from '../desktop'
 import { keyAt, propAt, toggleKey, withProp } from '../engine/keyframes'
 import { IN_OUT, LOOPS, makeAnim, makeLoop } from '../engine/presets'
+import { alignLayer, fitText, type AlignTo } from '../engine/layers'
 import { layerBox } from '../engine/render'
-import type { AnimProp, AnimSpec, Layer, Paint, Project, TextLayer } from '../engine/types'
+import type { AnimProp, AnimSpec, FromState, Layer, Paint, Project, TextLayer } from '../engine/types'
 import { KOREAN_FONTS, LATIN_FONTS } from '../fonts'
 import { seek, usePlayer } from '../player'
-import { get, select, update, updateLayers, useStore } from '../store'
+import { CAMERA, get, update, updateLayers, useStore } from '../store'
+import { CameraPane } from './CameraPane'
 import { Ease } from './Curve'
 import { Check, Color, Num, Pick, Section, Seg } from './fields'
+import { KeyEditor } from './KeyEditor'
 
 const UNITS: [string, string][] = [['char', 'Letter'], ['word', 'Word'], ['line', 'Line'], ['layer', 'Whole']]
+const ALIGN: [AlignTo, string, string][] = [['left', '⇤', 'Align left'], ['centerX', '↔', 'Center horizontally'], ['right', '⇥', 'Align right'], ['top', '⤒', 'Align top'], ['centerY', '↕', 'Center vertically'], ['bottom', '⤓', 'Align bottom']]
 const SIZES: [string, string][] = [['1920x1080', '16:9 landscape'], ['1080x1920', '9:16 vertical'], ['1080x1080', '1:1 square'], ['1080x1350', '4:5 portrait'], ['3840x2160', '4K landscape'], ['2160x3840', '4K vertical']]
 
 export function Inspector() {
   const selected = useStore((s) => s.selected), project = useStore((s) => s.project)
   const layer = project.layers.find((l) => l.id === selected[0])
-  return <div className="props">{layer ? <LayerProps key={layer.id} layer={layer} count={selected.length} project={project} /> : <ProjectProps p={project} />}</div>
+  return <div className="props">{selected[0] === CAMERA ? <CameraPane /> : layer ? <LayerProps key={layer.id} layer={layer} count={selected.length} project={project} /> : <ProjectProps p={project} />}</div>
 }
 
 function ProjectProps({ p }: { p: Project }) {
@@ -58,7 +62,7 @@ function ProjectProps({ p }: { p: Project }) {
 
 function LayerProps({ layer: l, count, project }: { layer: Layer; count: number; project: Project }) {
   const time = usePlayer((s) => s.time), t = Math.min(l.end, Math.max(l.start, time)) - l.start
-  const selected = useStore((s) => s.selected), key = useStore((s) => s.key)
+  const selected = useStore((s) => s.selected)
   // An edit reaches every selected layer of the same type, so a whole lyric row can be restyled at once.
   const put = (o: object, tag = '') => updateLayers(selected, (x) => (x.type === l.type ? ({ ...x, ...o } as Layer) : x), tag + Object.keys(o))
   const only = (o: object, tag = '') => updateLayers([l.id], (x) => ({ ...x, ...o }) as Layer, tag + Object.keys(o))
@@ -68,21 +72,15 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
       extra={<button type="button" className={`kf${l.tracks[name] ? ' on' : ''}${keyAt(l, name, t) ? ' here' : ''}`} title={keyAt(l, name, t) ? 'Remove this keyframe' : 'Add a keyframe at the playhead'} aria-label={`Keyframe for ${label}`}
         onPointerDown={(e) => e.stopPropagation()} onClick={() => updateLayers([l.id], (x) => toggleKey(x, name, t))}>◆</button>} />
   )
-  const k = key?.layer === l.id ? l.tracks[key.prop]?.find((q) => q.t === key.t) : undefined
   return (
     <fieldset disabled={l.locked}>
       <div className="who"><input type="text" aria-label="Layer name" className="pname" value={l.name} onChange={(e) => only({ name: e.target.value }, 'n')} /><span>{count > 1 ? `${count} layers, edited together` : l.type}{l.locked ? ' · locked' : ''}</span></div>
-      {key && k && (
-        <Section title={`Keyframe · ${key.prop}`}>
-          <Num label="Time (s)" value={k.t} step={0.05} min={0} max={l.end - l.start} onChange={(v) => {
-            if (l.tracks[key.prop]!.some((q) => q !== k && Math.abs(q.t - v) < 0.004)) return
-            updateLayers([l.id], (x) => ({ ...x, tracks: { ...x.tracks, [key.prop]: x.tracks[key.prop]!.map((q) => (q.t === k.t ? { ...q, t: v } : q)).sort((a, b) => a.t - b.t) } }), 'kt')
-            select(selected, { ...key, t: v })
-          }} />
-          <Num label="Value" value={k.v} step={key.prop === 'scale' || key.prop === 'opacity' ? 0.05 : 1} onChange={(v) => updateLayers([l.id], (x) => ({ ...x, tracks: { ...x.tracks, [key.prop]: x.tracks[key.prop]!.map((q) => (q.t === k.t ? { ...q, v } : q)) } }), 'kv')} />
-          <Ease value={k.ease} onChange={(ease) => updateLayers([l.id], (x) => ({ ...x, tracks: { ...x.tracks, [key.prop]: x.tracks[key.prop]!.map((q) => (q.t === k.t ? { ...q, ease } : q)) } }), 'ke')} />
-        </Section>
-      )}
+      <KeyEditor id={l.id} length={l.end - l.start} />
+      <div className="aligns" role="group" aria-label="Align to the canvas">
+        {ALIGN.map(([to, sign, name]) => <button type="button" key={to} title={name} aria-label={name} onClick={() => updateLayers(selected, (x) => alignLayer(project, x, to))}>{sign}</button>)}
+        <span className="grow" />
+        <button type="button" title="Keep this look and motion for other projects (Presets > Mine)" onClick={saveStyle}>Save style</button>
+      </div>
       {l.type === 'text' && <TextProps l={l} put={put} only={only} project={project} />}
       {l.type === 'shape' && (
         <Section title="Shape">
@@ -95,8 +93,9 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
       )}
       {l.type === 'image' && <Section title="Image"><Num label="Width" value={l.w} min={1} onChange={(w) => put({ w, h: (l.h / l.w) * w })} /><Num label="Height" value={l.h} min={1} onChange={(h) => put({ h, w: (l.w / l.h) * h })} /></Section>}
       <Section title="Transform">
-        {prop('x', 'X', 1)}{prop('y', 'Y', 1)}{prop('rotation', 'Rotation (°)', 1)}{prop('scale', 'Scale', 0.01, 0, 100)}{prop('opacity', 'Opacity', 0.01, 0, 1)}{prop('blur', 'Blur', 0.5, 0, 500)}
+        {prop('x', 'X', 1)}{prop('y', 'Y', 1)}{prop('rotation', 'Rotation (°)', 1)}{prop('scale', 'Scale', 0.01, 0, 100)}{prop('opacity', 'Opacity', 0.01, 0, 1)}{prop('blur', 'Blur', 0.5, 0, 500)}{prop('z', 'Depth', 10)}{prop('skew', 'Slant (°)', 1, -80, 80)}
         {l.type === 'text' && prop('tracking', 'Letter spacing', 0.5)}
+        <Check label="Ignore the camera" value={l.pinned} onChange={(pinned) => put({ pinned })} />
       </Section>
       <Motion phase="in" title="In" l={l} put={put} />
       <LoopProps l={l} put={put} />
@@ -161,28 +160,39 @@ function TextProps({ l, put, only, project }: { l: TextLayer; put: (o: object, t
         {!known && <option value={l.font}>{l.font} (missing)</option>}
         {group('In this project', own)}{group('Latin', LATIN_FONTS)}{group('Korean', KOREAN_FONTS)}{group('Installed', system)}
       </>} />
-      <Num label="Size" value={l.size} min={1} max={4000} onChange={(size) => put({ size })} />
+      <Num label="Size" value={l.size} min={1} max={4000} onChange={(size) => put({ size })} extra={<button type="button" className="fit" title="Make the text as large as the canvas allows" onPointerDown={(e) => e.stopPropagation()} onClick={() => updateLayers(get().selected, (x) => (x.type === 'text' ? fitText(project, x) : x))}>Fit</button>} />
       <Pick label="Weight" value={String(l.weight)} options={[['300', 'Light'], ['400', 'Regular'], ['500', 'Medium'], ['700', 'Bold'], ['800', 'Extra bold'], ['900', 'Black']]} onChange={(v) => put({ weight: Number(v) })} />
       <Num label="Line height" value={l.lineHeight} step={0.05} min={0.3} max={5} onChange={(lineHeight) => put({ lineHeight })} />
       <Check label="Italic" value={l.italic} onChange={(italic) => put({ italic })} />
       <div className="wide spread"><Seg label="Alignment" value={l.align} options={[['left', 'Left'], ['center', 'Center'], ['right', 'Right']]} onChange={(align) => updateLayers(get().selected, (x) => (x.type === 'text' ? realign(x, align) : x))} />
         <button type="button" className="mini" onClick={() => void pickFont()}>Add font</button></div>
+      <Check label="Accent words" value={l.accent !== null} onChange={(v) => put({ accent: v ? '#ffd23f' : null })} />
+      {l.accent !== null && <><Color label="Accent color" value={l.accent} onChange={(accent) => put({ accent })} /><p className="note wide">Put *asterisks* around the words to color.</p></>}
     </Section>
   )
 }
 
 function Motion({ phase, title, l, put }: { phase: 'in' | 'out'; title: string; l: Layer; put: (o: object, t?: string) => void }) {
   const s = l[phase], set = (o: Partial<AnimSpec>) => put({ [phase]: { ...s!, ...o } }, Object.keys(o)[0])
+  const from = (o: Partial<FromState>) => put({ [phase]: { ...s!, from: { ...s!.from!, ...o } } }, 'f' + Object.keys(o)[0])
   return (
     <Section title={title} extra={s && <button type="button" className="link" onClick={() => seek(phase === 'in' ? l.start : Math.max(l.start, l.end - s.duration - 0.6))}>Go to</button>}>
-      <Pick label="Motion" wide value={s?.preset ?? ''} options={[['', 'None'], ...IN_OUT.map((p): [string, string] => [p.id, p.name])]} onChange={(v) => { setPresetTab(phase); put({ [phase]: v ? makeAnim(v) : null }) }} />
+      <Pick label="Motion" wide value={s?.preset ?? ''} options={[['', 'None'], ['custom', 'Custom (set every value)'], ...IN_OUT.map((p): [string, string] => [p.id, p.name])]} onChange={(v) => { setPresetTab(phase); put({ [phase]: v ? makeAnim(v) : null }) }} />
       {s && <>
+        {s.from && <>
+          <p className="note wide">{phase === 'in' ? 'Each unit starts with these values.' : 'Each unit ends with these values.'}</p>
+          <Num label="Shift X" value={s.from.x} onChange={(x) => from({ x })} /><Num label="Shift Y" value={s.from.y} onChange={(y) => from({ y })} />
+          <Num label="Scale" value={s.from.scale} step={0.05} onChange={(scale) => from({ scale })} /><Num label="Rotation (°)" value={s.from.rotation} onChange={(rotation) => from({ rotation })} />
+          <Num label="Opacity" value={s.from.opacity} step={0.05} min={0} max={1} onChange={(opacity) => from({ opacity })} /><Num label="Blur" value={s.from.blur} step={0.5} min={0} max={200} onChange={(blur) => from({ blur })} />
+          <Check label="Hide outside the line" value={s.from.clip} onChange={(clip) => from({ clip })} />
+        </>}
         <Num label="Time per unit (s)" value={s.duration} step={0.05} min={0.01} max={30} onChange={(duration) => set({ duration })} />
         {l.type === 'text' && <>
           <Num label="Delay between (s)" value={s.stagger} step={0.01} min={0} max={10} onChange={(stagger) => set({ stagger })} />
           <Pick label="Move by" value={s.unit} options={UNITS} onChange={(v) => set({ unit: v as AnimSpec['unit'] })} />
           <Pick label="Order" value={s.order} options={[['forward', 'First to last'], ['reverse', 'Last to first'], ['center', 'From center'], ['random', 'Random']]} onChange={(v) => set({ order: v as AnimSpec['order'] })} />
         </>}
+        <Num label="Strength" value={s.amount} step={0.05} min={-5} max={10} onChange={(amount) => set({ amount })} />
         <Ease value={s.ease} onChange={(ease) => set({ ease })} />
       </>}
     </Section>
