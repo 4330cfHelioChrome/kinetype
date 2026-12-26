@@ -5,6 +5,8 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { startEncoder, safeName, removeQuietly } = require('./ffmpeg.cjs')
 const { checkUpdates } = require('./updates.cjs')
+const { inside } = require('./folder.cjs')
+const library = require('./library.cjs')
 
 const DIST = path.join(__dirname, '..', 'dist')
 const ORIGIN = 'app://kinetype'
@@ -21,7 +23,7 @@ function sendFile() {
   if (!win || !toOpen) return
   const f = toOpen
   toOpen = null
-  fs.promises.readFile(f, 'utf8').then((text) => win.webContents.send('openFile', path.basename(f), text), (e) => dialog.showErrorBox('Kinetype', e.message))
+  library.opened(path.resolve(f)).then((file) => win?.webContents.send('openFile', file), (e) => dialog.showErrorBox('Kinetype', e.message))
 }
 app.on('open-file', (e, f) => { e.preventDefault(); toOpen = f; if (ready) sendFile() })
 app.on('second-instance', (_e, argv) => {
@@ -41,6 +43,8 @@ const handle = (name, fn) => ipcMain.handle(name, async (e, ...args) => {
   if (!e.senderFrame || !e.senderFrame.url.startsWith(ORIGIN + '/')) return { error: 'Not allowed.' }
   try { return { value: await fn(...args) } } catch (err) { return { error: err.message } }
 })
+
+library.init(handle, () => win)
 
 handle('pickFile', async (name, ext) => {
   const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('videos'), `${safeName(name)}.${ext}`), filters: [{ name: ext.toUpperCase(), extensions: [ext] }] })
@@ -63,12 +67,13 @@ handle('start', async (o) => {
     out = o.file
   } else {
     if (!folders.has(o.folder)) throw new Error('Not allowed.')
-    const name = safeName(o.name)
+    const name = safeName(o.name), into = inside(o.folder, o.sub ?? '')
+    await fs.promises.mkdir(into, { recursive: true })
     if (o.format === 'png') {
-      const dir = path.join(o.folder, name)
+      const dir = path.join(into, name)
       await fs.promises.mkdir(dir, { recursive: true })
       out = path.join(dir, 'frame_%05d.png')
-    } else out = path.join(o.folder, `${name}.${{ mp4: 'mp4', prores: 'mov', webm: 'webm' }[o.format]}`)
+    } else out = path.join(into, `${name}.${{ mp4: 'mp4', prores: 'mov', webm: 'webm' }[o.format]}`)
   }
   let wav = null
   if (o.wav) {
