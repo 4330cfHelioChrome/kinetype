@@ -113,6 +113,10 @@ The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separat
 
 ## Changes
 
+### 0.10.1
+
+- The mouse wheel zooms the timeline in and out around the pointer. Shift+wheel scrolls sideways; Alt+wheel, or the wheel over the names, scrolls up and down.
+
 ### 0.10.0
 
 - Single letters: press E on a text to move, turn, size, color and fade each letter by hand, or give it its own font. All of it can have keyframes.
