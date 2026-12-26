@@ -1,4 +1,4 @@
-import type { AnimSpec, LoopSpec, Unit } from './types'
+import type { AnimSpec, FromState, LoopSpec, Unit } from './types'
 
 /** How one unit (letter, word, line or layer) is displaced from its rest position. */
 export interface UnitState {
@@ -31,7 +31,7 @@ const sr = (a: number, b: number) => rand(a, b) * 2 - 1
 const fade = (p: number, by = 0.4) => Math.min(1, Math.max(0, p / by))
 
 export interface InOutPreset {
-  id: string; name: string; defaults: Omit<AnimSpec, 'preset' | 'order'>
+  id: string; name: string; defaults: Pick<AnimSpec, 'unit' | 'duration' | 'stagger' | 'ease'>
   /** p runs from 0 (hidden) to 1 (at rest) and may overshoot. raw is the same without easing. */
   fn: (p: number, raw: number, c: Ctx) => Partial<UnitState>
 }
@@ -106,7 +106,23 @@ export const LOOPS: LoopPreset[] = [
 
 export const inOutPreset = (id: string) => IN_OUT.find((p) => p.id === id)
 export const loopPreset = (id: string) => LOOPS.find((p) => p.id === id)
-export const makeAnim = (id: string): AnimSpec => ({ preset: id, order: 'forward', ...inOutPreset(id)!.defaults })
+export const CUSTOM_FROM: FromState = { x: 0, y: 80, scale: 0.6, rotation: 0, opacity: 0, blur: 0, clip: false }
+export const makeAnim = (id: string): AnimSpec => id === 'custom'
+  ? { preset: id, order: 'forward', amount: 1, from: { ...CUSTOM_FROM }, unit: 'char', duration: 0.6, stagger: 0.04, ease: 'easeOut' }
+  : { preset: id, order: 'forward', amount: 1, from: null, ...inOutPreset(id)!.defaults }
+
+/** State of a unit during an entrance or exit. p is the eased progress, raw the same without easing. */
+export function animState(s: AnimSpec, p: number, raw: number, c: Ctx): Partial<UnitState> {
+  const f = s.from, a = s.amount
+  if (s.preset === 'custom' && f) {
+    const k = (1 - p) * a, size = 1 + (f.scale - 1) * k
+    return { dx: f.x * k, dy: f.y * k, sx: size, sy: size, rot: f.rotation * k, op: f.opacity + (1 - f.opacity) * Math.min(1, Math.max(0, p)), blur: Math.max(0, f.blur * k), clip: f.clip }
+  }
+  const u = inOutPreset(s.preset)?.fn(p, raw, c) ?? {}
+  if (a === 1) return u
+  const about1 = (v: number | undefined) => (v === undefined ? 1 : 1 + (v - 1) * a)
+  return { ...u, dx: (u.dx ?? 0) * a, dy: (u.dy ?? 0) * a, rot: (u.rot ?? 0) * a, blur: Math.max(0, (u.blur ?? 0) * a), sx: about1(u.sx), sy: about1(u.sy) }
+}
 export const makeLoop = (id: string): LoopSpec => ({ preset: id, color: '#ffd23f', ...loopPreset(id)!.defaults })
 
 /** Position in the stagger sequence of unit i of n. */
