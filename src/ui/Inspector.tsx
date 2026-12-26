@@ -1,26 +1,30 @@
-import type { ReactNode } from 'react'
-import { beatFromMusic, changeBeatHere, openBeat, openTab, pickAudio, setBeat, snapToBeat, tapBeat, saveStyle, useUi, say, setPresetTab } from '../actions'
+import type { MouseEvent, ReactNode } from 'react'
+import { beatFromMusic, changeBeatHere, openBeat, openTab, pickAudio, setBeat, snapToBeat, tapBeat, saveStyle, useUi, say, setPresetTab, addMotion, editParts, getTool, pickLetters } from '../actions'
 import { desktop } from '../desktop'
 import { curveOf, makePath } from '../engine/curve'
-import { keyAt, propAt, toggleKey, withProp } from '../engine/keyframes'
+import { keepBits, lettersOf, makeBit, resetBits, withBits } from '../engine/bits'
+import { mixColor } from '../engine/color'
+import { readPath } from '../engine/paths'
+import { keyAt, propAt, toggleKey, withProp, type Animated } from '../engine/keyframes'
 import { IN_OUT, LOOPS, makeAnim, makeLoop } from '../engine/presets'
-import { alignLayer, closeCircle, fitText, type AlignTo } from '../engine/layers'
+import { alignLayer, closeCircle, fitText, followDrawing, type AlignTo } from '../engine/layers'
 import { canHave, EFFECTS, makeCopies, makeDepth, makeMark, makeSplit, markColor, unitOf } from '../engine/effects'
 import { PATTERN } from '../engine/look'
+import { rand } from '../engine/presets'
 import { barLength, beatLength, editPart, firstBars, isHit, partAt, removePart, RHYTHMS, spread, stepLength, stepsOf, timeOfBar } from '../engine/tempo'
 import { COUNTER } from '../engine/text'
 import { layerBox, layoutOf } from '../engine/render'
-import type { AnimProp, AnimSpec, Copies, Counter, Depth, FromState, Layer, Look, Mark, Paint, Pattern, Project, Split, Tempo, TempoPart, TextLayer, TextPath } from '../engine/types'
+import type { AnimProp, AnimSpec, Bit, Copies, Counter, Depth, Extra, FromState, GradientKind, Layer, Look, LoopSpec, Mark, Paint, Pattern, Project, ShapeLayer, Split, Stop, Tempo, TempoPart, TextLayer, TextPath } from '../engine/types'
 import { seek, usePlayer } from '../player'
-import { CAMERA, get, rowsOf, update, updateLayers, useStore } from '../store'
+import { CAMERA, get, PROJECT, rowsOf, update, updateAnimated, updateLayers, useStore } from '../store'
 import { CameraPane } from './CameraPane'
 import { CodePane, CodeSection } from './CodePane'
 import { Ease } from './Curve'
-import { Check, Color, Num, Pick, Section, Seg } from './fields'
+import { Check, Color, Diamond, KeyContext, Num, Pick, Section, Seg, type Keying } from './fields'
 import { FontPicker } from './FontPicker'
 import { openMenu } from './ContextMenu'
 import { Icon } from './icons'
-import { propMenu } from './menus'
+import { BLENDS, propMenu } from './menus'
 import { KeyEditor } from './KeyEditor'
 
 const UNITS: [string, string][] = [['char', 'Letter'], ['word', 'Word'], ['line', 'Line'], ['layer', 'Whole']]
@@ -44,9 +48,16 @@ function ProjectProps({ p }: { p: Project }) {
   const set = (o: Partial<Project>, tag = '') => update((q) => ({ ...q, ...o }), tag)
   const size = `${p.width}x${p.height}`, bg = p.background, setBg = (o: Partial<Project['background']>) => set({ background: { ...bg, ...o } }, 'bg')
   const q = bg.pattern, setP = (o: Partial<Pattern>) => setBg({ pattern: { ...q!, ...o } }), look = (o: Partial<Look>) => set({ look: { ...p.look, ...o } }, 'look')
+  const time = usePlayer((s) => s.time), own = { ...p, props: {} } as unknown as Animated<string>
+  const keying: Keying = {
+    value: (k) => propAt(own, k, time), state: (k) => ({ on: !!p.tracks[k]?.length, here: !!keyAt(own, k, time) }),
+    set: (k, v) => updateAnimated(PROJECT, (o) => withProp<string, Animated<string>>(o, k, time, v), 'c' + k), toggle: (k) => updateAnimated(PROJECT, (o) => toggleKey<string, Animated<string>>(o, k, time)),
+    menu: (e, k, label) => openMenu(e, ...propMenu(PROJECT, k, label, time, [])),
+  }
   const a = p.audio, setA = (o: object) => a && set({ audio: { ...a, ...o } }, 'audio' + Object.keys(o))
   return (
-    <>
+    <KeyContext.Provider value={keying}>
+      <KeyEditor id={PROJECT} length={p.duration} />
       <div className="who"><b>Project</b><span>Click a layer to edit it</span></div>
       <Section title="Canvas">
         <label className="fld wide"><span>Name</span><input type="text" value={p.name} onChange={(e) => set({ name: e.target.value }, 'name')} /></label>
@@ -59,20 +70,20 @@ function ProjectProps({ p }: { p: Project }) {
       </Section>
       <Section title="Background">
         <div className="wide"><Seg label="Background type" value={bg.type} onChange={(type) => setBg({ type })} options={[['solid', 'Solid'], ['gradient', 'Gradient'], ['transparent', 'None']]} /></div>
-        {bg.type !== 'transparent' && <Color label="Color" value={bg.color} onChange={(color) => setBg({ color })} />}
-        {bg.type === 'gradient' && <><Color label="Second color" value={bg.color2} onChange={(color2) => setBg({ color2 })} /><Num label="Angle (°)" value={bg.angle} step={5} onChange={(angle) => setBg({ angle })} /></>}
+        {bg.type !== 'transparent' && <Color label="Color" k="background.color" value={bg.color} onChange={(color) => setBg({ color })} />}
+        {bg.type === 'gradient' && <GradientProps path="background" value={bg} onChange={setBg} />}
         {bg.type === 'transparent' && <p className="note wide">Kept in PNG and WebM{desktop ? ', ProRes' : ''}. MP4 and GIF use black.</p>}
         <Pick label="Moving pattern" wide value={q?.kind ?? ''} options={[['', 'None'], ['dots', 'Dots'], ['grid', 'Grid'], ['stripes', 'Stripes'], ['checker', 'Checkerboard'], ['rays', 'Rays'], ['glow', 'Soft lights']]} onChange={(v) => setBg({ pattern: v ? { ...(q ?? PATTERN), kind: v as Pattern['kind'] } : null })} />
         {q && <>
-          <Color label="Pattern color" value={q.color} onChange={(color) => setP({ color })} /><Num label="Pattern opacity" value={q.opacity} step={0.02} min={0} max={1} onChange={(opacity) => setP({ opacity })} />
-          <Num label="Pattern size" value={q.size} min={8} max={2000} onChange={(size) => setP({ size })} /><Num label="Pattern speed" value={q.speed} step={5} min={-2000} max={2000} onChange={(speed) => setP({ speed })} /><Num label="Pattern angle (°)" value={q.angle} step={5} onChange={(angle) => setP({ angle })} />
+          <Color k="background.pattern.color" label="Pattern color" value={q.color} onChange={(color) => setP({ color })} /><Num k="background.pattern.opacity" label="Pattern opacity" value={q.opacity} step={0.02} min={0} max={1} onChange={(opacity) => setP({ opacity })} />
+          <Num k="background.pattern.size" label="Pattern size" value={q.size} min={8} max={2000} onChange={(size) => setP({ size })} /><Num label="Pattern speed" value={q.speed} step={5} min={-2000} max={2000} onChange={(speed) => setP({ speed })} /><Num k="background.pattern.angle" label="Pattern angle (°)" value={q.angle} step={5} onChange={(angle) => setP({ angle })} />
         </>}
       </Section>
       <BeatProps tempo={p.tempo} audio={!!a} />
       <Section title="Finish">
-        <Num label="Film grain" value={p.look.grain} step={0.02} min={0} max={1} onChange={(grain) => look({ grain })} />
-        <Num label="Dark corners" value={p.look.vignette} step={0.02} min={0} max={1} onChange={(vignette) => look({ vignette })} />
-        <Num label="Scan lines" value={p.look.scanlines} step={0.02} min={0} max={1} onChange={(scanlines) => look({ scanlines })} />
+        <Num k="look.grain" label="Film grain" value={p.look.grain} step={0.02} min={0} max={1} onChange={(grain) => look({ grain })} />
+        <Num k="look.vignette" label="Dark corners" value={p.look.vignette} step={0.02} min={0} max={1} onChange={(vignette) => look({ vignette })} />
+        <Num k="look.scanlines" label="Scan lines" value={p.look.scanlines} step={0.02} min={0} max={1} onChange={(scanlines) => look({ scanlines })} />
       </Section>
       <Section title="Music">
         {a ? <>
@@ -84,7 +95,7 @@ function ProjectProps({ p }: { p: Project }) {
           <div className="row wide"><button type="button" onClick={() => void pickAudio()}>Replace</button><button type="button" onClick={() => set({ audio: null })}>Remove</button></div>
         </> : <div className="row wide"><button type="button" onClick={() => void pickAudio()}>Add music</button></div>}
       </Section>
-    </>
+    </KeyContext.Provider>
   )
 }
 
@@ -138,19 +149,27 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
       extra={<button type="button" className={`kf${l.tracks[name] ? ' on' : ''}${keyAt(l, name, t) ? ' here' : ''}`} title={keyAt(l, name, t) ? 'Remove this keyframe' : 'Add a keyframe at the playhead'} aria-label={`Keyframe for ${label}`}
         onPointerDown={(e) => e.stopPropagation()} onClick={() => updateLayers([l.id], (x) => toggleKey(x, name, t))}>◆</button>} />
   )
+  const lt = (x: Layer) => Math.min(x.end, Math.max(x.start, time)) - x.start
+  // Fields outside of the transform get keyframes by their path.
+  const keying: Keying = {
+    value: (k) => propAt(l, k, t), state: (k) => ({ on: !!l.tracks[k]?.length, here: !!keyAt(l, k, t) }),
+    set: (k, v) => updateLayers(selected, (x) => (x.type === l.type && (x.id === l.id || readPath(x, k) !== undefined) ? withProp<string, Layer>(x, k, lt(x), v) : x), 'k' + k),
+    toggle: (k) => updateLayers([l.id], (x) => toggleKey<string, Layer>(x, k, t)), menu: (e: MouseEvent, k, label) => openMenu(e, ...propMenu(l.id, k, label, t, selected)),
+  }
   const curve = (o: Partial<TextPath>) => updateLayers(selected, (x) => (x.type === 'text' && x.path ? { ...x, path: { ...x.path, ...o } } : x), 'curve' + Object.keys(o))
   /** Keyframes that take the text around the circle once, or from before the start of the curve to behind its end. */
   const travel = () => {
     updateLayers(selected, (x) => {
       if (x.type !== 'text' || !x.path) return x
       const w = layoutOf(x).groups.layer[0].w, c = curveOf(x.path, x.props.bend, w, x.align), len = x.end - x.start
-      const [a, b] = x.path.kind === 'circle' ? [0, 2 * Math.PI * x.path.radius * (x.path.inside ? -1 : 1)] : x.path.kind === 'free' ? [c.from - w / 2, c.to + w / 2] : [-w, w]
+      const [a, b] = x.path.kind === 'circle' ? [0, 2 * Math.PI * x.path.radius * (x.path.inside ? -1 : 1)] : x.path.kind === 'free' || x.path.kind === 'drawn' ? [c.from - w / 2, c.to + w / 2] : [-w, w]
       return { ...x, tracks: { ...x.tracks, along: [{ t: 0, v: Math.round(a * 10) / 10, ease: 'linear' }, { t: len, v: Math.round(b * 10) / 10, ease: 'linear' }] } }
     })
     say('Two keyframes added to Along the curve. Press Space to watch.')
   }
+  const drawings = project.layers.filter((x): x is ShapeLayer => x.type === 'shape' && x.shape === 'path')
   return (
-    <fieldset disabled={l.locked}>
+    <KeyContext.Provider value={keying}><fieldset disabled={l.locked}>
       <div className="who"><input type="text" aria-label="Layer name" className="pname" value={l.name} onChange={(e) => only({ name: e.target.value }, 'n')} /><span>{count > 1 ? `${count} layers, edited together` : l.type}{l.locked ? ' · locked' : ''}</span></div>
       <KeyEditor id={l.id} length={l.end - l.start} />
       <div className="aligns" role="group" aria-label="Align to the canvas">
@@ -159,26 +178,31 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
         <button type="button" title="Keep this look and motion for other projects (Workspace)" onClick={saveStyle}>Save style</button>
       </div>
       {l.type === 'text' && <TextProps l={l} put={put} only={only} project={project} />}
+      {l.type === 'text' && <LetterProps l={l} t={t} />}
       {l.type === 'text' && (
         <Section title="Curve">
-          <Pick label="Follow" wide value={l.path?.kind ?? ''} options={[['', 'Straight line'], ['arc', 'Arc'], ['circle', 'Circle'], ['wave', 'Wave'], ['free', 'Free curve']]}
-            onChange={(v) => updateLayers(selected, (x) => (x.type !== 'text' ? x : { ...x, path: v ? { ...(x.path ?? makePath('arc', x.size)), kind: v as TextPath['kind'] } : null }))} />
+          <Pick label="Follow" wide value={l.path?.kind ?? ''} options={[['', 'Straight line'], ['arc', 'Arc'], ['circle', 'Circle'], ['wave', 'Wave'], ['free', 'Free curve'], ...(l.path?.kind === 'drawn' || l.path?.nodes ? [['drawn', 'Drawing'] as [string, string]] : []), ...drawings.map((d): [string, string] => ['=' + d.id, `Drawing: ${d.name}`])]}
+            onChange={(v) => v[0] === '=' ? updateLayers(selected, (x) => (x.type === 'text' ? followDrawing(x, drawings.find((d) => '=' + d.id === v)!) : x)) : updateLayers(selected, (x) => (x.type !== 'text' ? x : { ...x, path: v ? { ...(x.path ?? makePath('arc', x.size)), kind: v as TextPath['kind'] } : null }))} />
           {l.path && <>
             {l.path.kind === 'arc' && prop('bend', 'Bend (°)', 1, -720, 720)}
-            {l.path.kind === 'circle' && <><Num label="Radius" value={l.path.radius} min={1} max={20000} onChange={(radius) => curve({ radius })} /><Check label="Inside, along the bottom" value={l.path.inside} onChange={(inside) => curve({ inside })} /></>}
-            {l.path.kind === 'wave' && <><Num label="Wave height" value={l.path.height} onChange={(height) => curve({ height })} /><Num label="Wave length" value={l.path.length} min={10} onChange={(length) => curve({ length })} /></>}
+            {l.path.kind === 'circle' && <><Num k="path.radius" label="Radius" value={l.path.radius} min={1} max={20000} onChange={(radius) => curve({ radius })} /><Check label="Inside, along the bottom" value={l.path.inside} onChange={(inside) => curve({ inside })} /></>}
+            {l.path.kind === 'wave' && <><Num k="path.height" label="Wave height" value={l.path.height} onChange={(height) => curve({ height })} /><Num k="path.length" label="Wave length" value={l.path.length} min={10} onChange={(length) => curve({ length })} /></>}
             {l.path.kind === 'free' && <p className="note wide">Drag the four yellow handles in the preview.</p>}
+            {l.path.kind === 'drawn' && <p className="note wide">The text keeps its own copy of the line. Choose the drawing again after you change it. Hide the drawing if only the text should show.</p>}
             {prop('along', 'Along the curve', 1)}
+            <Num k="path.lift" label="Lift" value={l.path.lift} onChange={(lift) => curve({ lift })} />
             <div className="row wide">{l.path.kind === 'circle' && <button type="button" title="Set the radius so that the text goes around exactly once" onClick={() => updateLayers(selected, (x) => (x.type === 'text' ? closeCircle(x) : x))}>Close the circle</button>}<button type="button" title="Adds two keyframes to Along the curve. Change them in the timeline." onClick={travel}>{l.path.kind === 'circle' ? 'Turn once around' : 'Run along the curve'}</button></div>
           </>}
         </Section>
       )}
       {l.type === 'shape' && (
         <Section title="Shape">
-          <Pick label="Kind" value={l.shape} options={[['rect', 'Rectangle'], ['ellipse', 'Ellipse'], ['triangle', 'Triangle'], ['star', 'Star'], ['polygon', 'Polygon'], ['line', 'Line'], ['arrow', 'Arrow'], ['bubble', 'Speech bubble'], ['heart', 'Heart'], ['cross', 'Plus']]} onChange={(shape) => put({ shape })} />
-          <Num label="Width" value={l.w} min={1} onChange={(w) => put({ w })} />
-          {l.shape !== 'line' && <Num label="Height" value={l.h} min={1} onChange={(h) => put({ h })} />}
-          {(l.shape === 'rect' || l.shape === 'bubble') && <Num label="Corner radius" value={l.radius} min={0} onChange={(radius) => put({ radius })} />}
+          <Pick label="Kind" value={l.shape} options={[['rect', 'Rectangle'], ['ellipse', 'Ellipse'], ['triangle', 'Triangle'], ['star', 'Star'], ['polygon', 'Polygon'], ['line', 'Line'], ['arrow', 'Arrow'], ['bubble', 'Speech bubble'], ['heart', 'Heart'], ['cross', 'Plus'], ...(l.nodes.length ? [['path', 'Drawing'] as [string, string]] : [])]} onChange={(shape) => put({ shape })} />
+          <Num k="w" label="Width" value={l.w} min={1} onChange={(w) => put({ w })} />
+          {l.shape !== 'line' && <Num k="h" label="Height" value={l.h} min={1} onChange={(h) => put({ h })} />}
+          {(l.shape === 'rect' || l.shape === 'bubble') && <Num k="radius" label="Corner radius" value={l.radius} min={0} onChange={(radius) => put({ radius })} />}
+          {l.shape === 'path' && <Check label="Closed" value={l.closed} onChange={(closed) => put({ closed, ...(closed || l.strokeWidth ? {} : { strokeWidth: 8 }) })} />}
+          <div className="row wide"><button type="button" title="Move, bend, add and remove the points in the preview (E)" onClick={editParts}>Edit points</button></div>
           {(l.shape === 'star' || l.shape === 'polygon') && <Num label="Points" value={l.points} step={1} min={3} max={40} onChange={(v) => put({ points: Math.round(v) })} />}
         </Section>
       )}
@@ -192,19 +216,20 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
       <Motion phase="in" title="In" l={l} put={put} />
       <LoopProps l={l} put={put} />
       <Motion phase="out" title="Out" l={l} put={put} />
+      <MoreMotion l={l} put={put} />
       <CodeSection layer={l} />
       {l.type !== 'image' && (
         <Section title="Fill and outline">
           {!(l.type === 'shape' && l.shape === 'line') && <PaintProps value={l.fill} onChange={(fill) => put({ fill })} />}
-          <Num label="Outline width" value={l.strokeWidth} step={0.5} min={0} onChange={(strokeWidth) => put({ strokeWidth })} />
-          <Color label="Outline color" value={l.stroke} onChange={(stroke) => put({ stroke })} />
+          <Num k="strokeWidth" label="Outline width" value={l.strokeWidth} step={0.5} min={0} onChange={(strokeWidth) => put({ strokeWidth })} />
+          <Color k="stroke" label="Outline color" value={l.stroke} onChange={(stroke) => put({ stroke })} />
           {prop('mix', 'Color blend', 0.01, 0, 1)}
-          <Color label="Blend to" value={l.tint} onChange={(tint) => put({ tint })} />
+          <Color k="tint" label="Blend to" value={l.tint} onChange={(tint) => put({ tint })} />
           {l.type === 'shape' && l.strokeWidth > 0 && <>
             {prop('trimStart', 'Line start', 0.01, 0, 1)}{prop('trimEnd', 'Line end', 0.01, 0, 1)}{l.shape !== 'line' && prop('trimShift', 'Line shift', 0.01)}
             <Check label="Round ends" value={l.round} onChange={(round) => put({ round })} />
-            <Num label="Dash" value={l.dash} min={0} onChange={(dash) => put({ dash })} />
-            {l.dash > 0 && <><Num label="Gap" value={l.gap} min={0} onChange={(gap) => put({ gap })} /><Num label="Dash speed" value={l.march} step={5} onChange={(march) => put({ march })} /></>}
+            <Num k="dash" label="Dash" value={l.dash} min={0} onChange={(dash) => put({ dash })} />
+            {l.dash > 0 && <><Num k="gap" label="Gap" value={l.gap} min={0} onChange={(gap) => put({ gap })} /><Num label="Dash speed" value={l.march} step={5} onChange={(march) => put({ march })} /></>}
             <div className="row wide"><button type="button" title="Adds two keyframes to Line end" onClick={() => updateLayers(selected, (x) => (x.type === 'shape' ? { ...x, tracks: { ...x.tracks, trimEnd: [{ t: 0, v: 0, ease: 'easeInOut' }, { t: Math.min(1.2, x.end - x.start), v: 1, ease: 'easeInOut' }] } } : x))}>Draw the line</button></div>
           </>}
         </Section>
@@ -213,12 +238,12 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
       <Section title="Shadow, blend and mask" open={!!l.shadow || !!l.mask || l.blend !== 'source-over'}>
         <Check label="Shadow or glow" value={!!l.shadow} onChange={(v) => put({ shadow: v ? { color: '#000000', blur: 30, x: 0, y: 10 } : null })} />
         {l.shadow && <>
-          <Color label="Color" value={l.shadow.color} onChange={(color) => put({ shadow: { ...l.shadow!, color } })} />
-          <Num label="Softness" value={l.shadow.blur} min={0} onChange={(blur) => put({ shadow: { ...l.shadow!, blur } })} />
-          <Num label="Shift X" value={l.shadow.x} onChange={(x) => put({ shadow: { ...l.shadow!, x } })} />
-          <Num label="Shift Y" value={l.shadow.y} onChange={(y) => put({ shadow: { ...l.shadow!, y } })} />
+          <Color k="shadow.color" label="Color" value={l.shadow.color} onChange={(color) => put({ shadow: { ...l.shadow!, color } })} />
+          <Num k="shadow.blur" label="Softness" value={l.shadow.blur} min={0} onChange={(blur) => put({ shadow: { ...l.shadow!, blur } })} />
+          <Num k="shadow.x" label="Shift X" value={l.shadow.x} onChange={(x) => put({ shadow: { ...l.shadow!, x } })} />
+          <Num k="shadow.y" label="Shift Y" value={l.shadow.y} onChange={(y) => put({ shadow: { ...l.shadow!, y } })} />
         </>}
-        <Pick label="Blend" wide value={l.blend} options={[['source-over', 'Normal'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['lighter', 'Add'], ['difference', 'Difference']]} onChange={(blend) => put({ blend })} />
+        <Pick label="Blend" wide value={l.blend} options={BLENDS} onChange={(blend) => put({ blend })} />
         <Pick label="Show only inside" wide value={l.mask?.row ?? ''} options={[['', 'No mask'], ...rowsOf(project).filter((r) => r !== l.row).reverse().map((r): [string, string] => [r, project.layers.find((x) => x.row === r)!.name])]} onChange={(row) => put({ mask: row ? { row, invert: l.mask?.invert ?? false } : null })} />
         {l.mask && <><Check label="Outside instead" value={l.mask.invert} onChange={(invert) => put({ mask: { ...l.mask!, invert } })} /><p className="note wide">The mask layer is not drawn itself. It can move and change like any other.</p></>}
       </Section>
@@ -227,7 +252,7 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
         <Num label="End (s)" value={l.end} step={0.05} min={l.start + 0.05} onChange={(end) => only({ end })} />
         {project.tempo && <div className="row wide"><button type="button" title="Moves start and end of the selected layers to the nearest beats (Q)" onClick={snapToBeat}>Move to the beat</button></div>}
       </Section>
-    </fieldset>
+    </fieldset></KeyContext.Provider>
   )
 }
 
@@ -235,9 +260,53 @@ function PaintProps({ value: f, onChange }: { value: Paint | null; onChange: (v:
   return <>
     <div className="wide"><Seg label="Fill" value={!f ? 'none' : f.color2 ? 'gradient' : 'solid'} options={[['solid', 'Solid'], ['gradient', 'Gradient'], ['none', 'No fill']]}
       onChange={(m) => onChange(m === 'none' ? null : { color: f?.color ?? '#ffffff', angle: f?.angle ?? 90, color2: m === 'gradient' ? f?.color2 ?? '#7ab8a3' : null })} /></div>
-    {f && <Color label="Fill color" value={f.color} onChange={(color) => onChange({ ...f, color })} />}
-    {f?.color2 && <><Color label="Second color" value={f.color2} onChange={(color2) => onChange({ ...f, color2 })} /><Num label="Angle (°)" value={f.angle} step={5} onChange={(angle) => onChange({ ...f, angle })} /></>}
+    {f && <Color k="fill.color" label="Fill color" value={f.color} onChange={(color) => onChange({ ...f, color })} />}
+    {f?.color2 && <GradientProps path="fill" value={{ ...f, color2: f.color2 }} onChange={(o) => onChange({ ...f, ...o })} />}
   </>
+}
+
+type Gradient = { color: string; color2: string; angle: number; mid?: Stop[]; kind?: GradientKind }
+function GradientProps({ path, value: g, onChange }: { path: 'fill' | 'background'; value: Gradient; onChange: (o: Partial<Gradient>) => void }) {
+  const mid = g.mid ?? [], kind = g.kind ?? 'linear', set = (i: number, o: Partial<Stop>) => onChange({ mid: mid.map((s, j) => (j === i ? { ...s, ...o } : s)) })
+  const add = () => { const last = mid.at(-1), at = last ? (last.at + 1) / 2 : 0.5; onChange({ mid: [...mid, { at: Number(at.toFixed(3)), color: mixColor(last?.color ?? g.color, g.color2, 0.5) }] }) }
+  return <>
+    {mid.map((s, i) => <div className="stop wide" key={i}>
+      <Color k={`${path}.mid.${i}.color`} label={`Color ${i + 2}`} value={s.color} onChange={(color) => set(i, { color })} /><Num k={`${path}.mid.${i}.at`} label="Place" value={s.at} step={0.01} min={0} max={1} onChange={(at) => set(i, { at })} />
+      <button type="button" className="x" aria-label={`Remove color ${i + 2}`} title="Remove" onClick={() => onChange({ mid: mid.filter((_, j) => j !== i) })}>✕</button>
+    </div>)}
+    <Color k={`${path}.color2`} label={mid.length ? 'Last color' : 'Second color'} value={g.color2} onChange={(color2) => onChange({ color2 })} />
+    {kind !== 'radial' && <Num k={`${path}.angle`} label="Angle (°)" value={g.angle} step={5} onChange={(angle) => onChange({ angle })} />}
+    <Pick label="Gradient" value={kind} options={[['linear', 'Straight'], ['radial', 'From the center'], ['conic', 'Around the center']]} onChange={(v) => onChange({ kind: v === 'linear' ? undefined : v as GradientKind })} />
+    <div className="row wide"><button type="button" disabled={mid.length > 14} onClick={add}>Add a color</button></div>
+  </>
+}
+
+const BIT_FIELDS: [keyof Bit, string, number, number?, number?][] = [['x', 'Shift X', 1], ['y', 'Shift Y', 1], ['rotation', 'Turn (°)', 1], ['scale', 'Letter scale', 0.01, 0, 50], ['opacity', 'Letter opacity', 0.01, 0, 1]]
+/** Values of single letters. Every field works on all picked ones. */
+function LetterProps({ l, t }: { l: TextLayer; t: number }) {
+  const { picked, tool } = useUi(), all = lettersOf(l), ids = tool === 'letters' ? picked.filter((i) => i < all.length) : [], i = ids[0], b = l.bits[i] ?? makeBit()
+  const change = (fn: (x: TextLayer) => TextLayer, tag = '') => updateLayers([l.id], (x) => (x.type === 'text' ? fn(x) : x), tag)
+  const each = (name: string, fn: (x: TextLayer, path: string) => TextLayer, tag = '') => change((x) => ids.reduce((y, n) => fn(y, `bits.${n}.${name}`), withBits(x, ids)), tag)
+  const path = (name: string) => `bits.${i}.${name}`
+  const uneven = () => change((x) => { const s = Math.random() * 1000, u = x.size; return withBits(x, ids.length ? ids : all.map((_, n) => n), (q, n) => ({ ...q, y: Math.round((rand(n, s) - 0.5) * u * 0.18), rotation: Math.round((rand(n, s + 1) - 0.5) * 24), scale: Number((0.88 + rand(n, s + 2) * 0.24).toFixed(2)) })) })
+  const own = Object.keys(l.bits).length > 0
+  return (
+    <Section title="Single letters" open={tool === 'letters' || own}>
+      <div className="chars wide" role="group" aria-label="Letters">{all.slice(0, 400).map((c, n) => <button type="button" key={n} aria-pressed={ids.includes(n)} className={l.bits[n] ? 'changed' : ''} onClick={(e) => pickLetters(e.shiftKey || e.ctrlKey || e.metaKey ? (ids.includes(n) ? ids.filter((q) => q !== n) : [...ids, n]) : [n])}>{c}</button>)}</div>
+      {i === undefined ? <p className="note wide">Pick letters here or in the preview (E). Shift+click picks several.</p> : <>
+        {BIT_FIELDS.map(([name, label, step, min, max]) => <Num key={name} label={label} step={step} min={min} max={max} value={l.bits[i] ? propAt(l, path(name), t) : b[name] as number} onChange={(v) => each(name, (x, k) => withProp<string, TextLayer>(x, k, t, v), 'bit' + name)}
+          extra={<Diamond label={label} on={!!l.tracks[path(name)]?.length} here={!!keyAt(l, path(name), t)} onClick={() => { const here = !!keyAt(l, path(name), t); each(name, (x, k) => (!!keyAt(x, k, t) === here ? toggleKey<string, TextLayer>(x, k, t) : x)) }} />} />)}
+        <Check label="Own color" value={b.color !== null} onChange={(v) => change((x) => withBits(x, ids, (q) => ({ ...q, color: v ? '#ffd23f' : null })))} />
+        {b.color !== null && <Color k={path('color')} label="Letter color" value={b.color} onChange={(color) => change((x) => withBits(x, ids, (q) => ({ ...q, color })), 'bitcolor')} />}
+        <Check label="Own font" value={b.font !== null} onChange={(v) => change((x) => withBits(x, ids, (q) => ({ ...q, font: v ? x.font : null })))} />
+        {b.font !== null && <FontPicker value={b.font} onChange={(font) => change((x) => withBits(x, ids, (q) => ({ ...q, font })))} />}
+      </>}
+      <div className="row wide">
+        <button type="button" onClick={() => pickLetters(all.map((_, n) => n))}>Pick all</button><button type="button" title="Turns, moves and sizes the letters a little by chance" onClick={uneven}>Uneven</button>
+        {own && <button type="button" onClick={() => change((x) => resetBits(x, ids.length ? ids : all.map((_, n) => n)))}>{ids.length ? 'Reset picked' : 'Reset all'}</button>}
+      </div>
+    </Section>
+  )
 }
 
 /** Changes the alignment and shifts the layer so that the text stays where it is. */
@@ -255,16 +324,16 @@ function realign(l: TextLayer, align: TextLayer['align']): TextLayer {
 function TextProps({ l, put, only, project }: { l: TextLayer; put: (o: object, t?: string) => void; only: (o: object, t?: string) => void; project: Project }) {
   return (
     <Section title="Text">
-      <textarea id="layer-text" className="wide" aria-label="Text" rows={3} value={l.text} style={{ textAlign: l.align }} onChange={(e) => only({ text: e.target.value }, 't')} />
+      <textarea id="layer-text" className="wide" aria-label="Text" rows={3} value={l.text} style={{ textAlign: l.align }} onChange={(e) => { const text = e.target.value; if (getTool() === 'letters') pickLetters([]); updateLayers([l.id], (x) => (x.type === 'text' ? keepBits(x, { ...x, text }) : x), 'ttext') }} />
       <FontPicker value={l.font} onChange={(font) => put({ font })} />
-      <Num label="Size" value={l.size} min={1} max={4000} onChange={(size) => put({ size })} extra={<button type="button" className="fit" title="Make the text as large as the canvas allows" onPointerDown={(e) => e.stopPropagation()} onClick={() => updateLayers(get().selected, (x) => (x.type === 'text' ? fitText(project, x) : x))}>Fit</button>} />
+      <Num k="size" label="Size" value={l.size} min={1} max={4000} onChange={(size) => put({ size })} extra={<button type="button" className="fit" title="Make the text as large as the canvas allows" onPointerDown={(e) => e.stopPropagation()} onClick={() => updateLayers(get().selected, (x) => (x.type === 'text' ? fitText(project, x) : x))}>Fit</button>} />
       <Pick label="Weight" value={String(l.weight)} options={[['300', 'Light'], ['400', 'Regular'], ['500', 'Medium'], ['700', 'Bold'], ['800', 'Extra bold'], ['900', 'Black']]} onChange={(v) => put({ weight: Number(v) })} />
-      <Num label="Line height" value={l.lineHeight} step={0.05} min={0.3} max={5} onChange={(lineHeight) => put({ lineHeight })} />
+      <Num k="lineHeight" label="Line height" value={l.lineHeight} step={0.05} min={0.3} max={5} onChange={(lineHeight) => put({ lineHeight })} />
       <Check label="Italic" value={l.italic} onChange={(italic) => put({ italic })} />
       <div className="wide spread"><Seg label="Alignment" value={l.align} options={[['left', 'Left', 'left'], ['center', 'Center', 'center'], ['right', 'Right', 'right']]} onChange={(align) => updateLayers(get().selected, (x) => (x.type === 'text' ? realign(x, align) : x))} /></div>
-      <Check label="Accent words" value={l.accent !== null} onChange={(v) => put({ accent: v ? '#ffd23f' : null })} />
+      <Check label="Accent words" value={l.accent !== null} onChange={(v) => updateLayers(get().selected, (x) => (x.type === 'text' ? keepBits(x, { ...x, accent: v ? '#ffd23f' : null }) : x))} />
       <Pick label="Letters" value={l.letters} options={[['as', 'As typed'], ['upper', 'ALL CAPS'], ['lower', 'all small']]} onChange={(letters) => put({ letters })} />
-      {l.accent !== null && <><Color label="Accent color" value={l.accent} onChange={(accent) => put({ accent })} /><p className="note wide">Put *asterisks* around the words to color.</p></>}
+      {l.accent !== null && <><Color k="accent" label="Accent color" value={l.accent} onChange={(accent) => put({ accent })} /><p className="note wide">Put *asterisks* around the words to color.</p></>}
       <Check label="Counting number" value={!!l.counter} onChange={(v) => only(v ? { counter: { ...COUNTER }, ...(l.text.includes('{n}') ? {} : { text: '{n}' }) } : { counter: null })} />
       {l.counter && <CounterProps c={l.counter} set={(o) => put({ counter: { ...l.counter!, ...o } }, Object.keys(o)[0])} />}
     </Section>
@@ -289,10 +358,10 @@ function MarkProps({ l, put }: { l: TextLayer; put: (o: object, t?: string) => v
       <Pick label="Kind" wide value={m?.kind ?? ''} options={[['', 'None'], ['highlight', 'Highlighter'], ['box', 'Label box'], ['underline', 'Underline'], ['strike', 'Strike through'], ['circle', 'Circled']]}
         onChange={(v) => put({ mark: v ? makeMark(v as Mark['kind'], l.size, m ? { grow: m.grow, delay: m.delay, words: m.words, color: m.color } : { color: markColor(v as Mark['kind'], l) }) : null })} />
       {m && <>
-        <Color label="Marker color" value={m.color} onChange={(color) => set({ color })} />
-        <Num label={m.kind === 'highlight' || m.kind === 'box' ? 'Height' : 'Thickness'} value={m.size} step={0.01} min={0.005} max={5} onChange={(size) => set({ size })} />
-        <Num label="Padding" value={m.pad} onChange={(pad) => set({ pad })} />
-        {m.kind !== 'circle' && !flat && <Num label="Marker corners" value={m.radius} min={0} onChange={(radius) => set({ radius })} />}
+        <Color k="mark.color" label="Marker color" value={m.color} onChange={(color) => set({ color })} />
+        <Num k="mark.size" label={m.kind === 'highlight' || m.kind === 'box' ? 'Height' : 'Thickness'} value={m.size} step={0.01} min={0.005} max={5} onChange={(size) => set({ size })} />
+        <Num k="mark.pad" label="Padding" value={m.pad} onChange={(pad) => set({ pad })} />
+        {m.kind !== 'circle' && !flat && <Num k="mark.radius" label="Marker corners" value={m.radius} min={0} onChange={(radius) => set({ radius })} />}
         <Num label="Draw for (s)" value={m.grow} step={0.05} min={0} onChange={(grow) => set({ grow })} /><Num label="Draw after (s)" value={m.delay} step={0.05} onChange={(delay) => set({ delay })} />
         <Check label="Only the accent words" value={m.words} onChange={(words) => put({ mark: { ...m, words }, ...(words && l.accent === null ? { accent: l.fill?.color ?? '#ffd23f' } : {}) })} />
         {m.words && <p className="note wide">Put *asterisks* around the words to mark.</p>}
@@ -308,16 +377,16 @@ function EffectProps({ l, put, strength }: { l: Layer; put: (o: object, t?: stri
   return (
     <Section title="Effects" open={!!(d || s || c || l.choppy)}>
       {can('block') && <Check label="3D depth" value={!!d} onChange={(v) => put({ depth: v ? makeDepth(u) : null })} />}
-      {d && can('block') && <><Color label="Depth color" value={d.color} onChange={(color) => setD({ color })} /><Num label="Depth length" value={d.size} min={0} max={5000} onChange={(size) => setD({ size })} /><Num label="Depth angle (°)" value={d.angle} step={5} onChange={(angle) => setD({ angle })} /></>}
+      {d && can('block') && <><Color k="depth.color" label="Depth color" value={d.color} onChange={(color) => setD({ color })} /><Num k="depth.size" label="Depth length" value={d.size} min={0} max={5000} onChange={(size) => setD({ size })} /><Num k="depth.angle" label="Depth angle (°)" value={d.angle} step={5} onChange={(angle) => setD({ angle })} /></>}
       {can('split') && <Check label="Color split" value={!!s} onChange={(v) => put({ split: v ? makeSplit(u) : null })} />}
-      {s && can('split') && <><Num label="Split width" value={s.size} step={0.5} onChange={(size) => setS({ size })} /><Num label="Split angle (°)" value={s.angle} step={5} onChange={(angle) => setS({ angle })} /><Color label="Left color" value={s.a} onChange={(a) => setS({ a })} /><Color label="Right color" value={s.b} onChange={(b) => setS({ b })} /><Num label="Jumps" value={s.jitter} step={0.05} min={0} max={5} onChange={(jitter) => setS({ jitter })} /></>}
+      {s && can('split') && <><Num k="split.size" label="Split width" value={s.size} step={0.5} onChange={(size) => setS({ size })} /><Num k="split.angle" label="Split angle (°)" value={s.angle} step={5} onChange={(angle) => setS({ angle })} /><Color k="split.a" label="Left color" value={s.a} onChange={(a) => setS({ a })} /><Color k="split.b" label="Right color" value={s.b} onChange={(b) => setS({ b })} /><Num label="Jumps" value={s.jitter} step={0.05} min={0} max={5} onChange={(jitter) => setS({ jitter })} /></>}
       <Check label="Copies" value={!!c} onChange={(v) => put({ copies: v ? makeCopies(u) : null })} />
       {c && <>
-        <Num label="Count" value={c.count} min={1} max={100} onChange={(v) => setC({ count: Math.round(v) })} /><Num label="Each later by (s)" value={c.delay} step={0.01} min={0} max={5} onChange={(delay) => setC({ delay })} />
-        <Num label="Copy shift X" value={c.x} onChange={(x) => setC({ x })} /><Num label="Copy shift Y" value={c.y} onChange={(y) => setC({ y })} />
-        <Num label="Copy turn (°)" value={c.rotation} onChange={(rotation) => setC({ rotation })} /><Num label="Distance to center" value={c.radius} onChange={(radius) => setC({ radius })} />
-        <Num label="Copy scale" value={c.scale} step={0.01} min={0.05} max={5} onChange={(scale) => setC({ scale })} /><Num label="Copy fade" value={c.fade} step={0.01} min={0} max={1} onChange={(fade) => setC({ fade })} />
-        {l.type !== 'image' && <><Check label="Only outlines" value={c.outline} onChange={(outline) => setC({ outline })} /><Check label="Change color" value={c.color !== null} onChange={(v) => setC({ color: v ? '#e8432e' : null })} />{c.color !== null && <Color label="Last color" value={c.color} onChange={(color) => setC({ color })} />}</>}
+        <Num k="copies.count" label="Count" value={c.count} min={1} max={100} onChange={(v) => setC({ count: Math.round(v) })} /><Num k="copies.delay" label="Each later by (s)" value={c.delay} step={0.01} min={0} max={5} onChange={(delay) => setC({ delay })} />
+        <Num k="copies.x" label="Copy shift X" value={c.x} onChange={(x) => setC({ x })} /><Num k="copies.y" label="Copy shift Y" value={c.y} onChange={(y) => setC({ y })} />
+        <Num k="copies.rotation" label="Copy turn (°)" value={c.rotation} onChange={(rotation) => setC({ rotation })} /><Num k="copies.radius" label="Distance to center" value={c.radius} onChange={(radius) => setC({ radius })} />
+        <Num k="copies.scale" label="Copy scale" value={c.scale} step={0.01} min={0.05} max={5} onChange={(scale) => setC({ scale })} /><Num k="copies.fade" label="Copy fade" value={c.fade} step={0.01} min={0} max={1} onChange={(fade) => setC({ fade })} />
+        {l.type !== 'image' && <><Check label="Only outlines" value={c.outline} onChange={(outline) => setC({ outline })} /><Check label="Change color" value={c.color !== null} onChange={(v) => setC({ color: v ? '#e8432e' : null })} />{c.color !== null && <Color k="copies.color" label="Last color" value={c.color} onChange={(color) => setC({ color })} />}</>}
       </>}
       {(d || s || c) && strength}
       <Num label="Stop motion (steps/s)" value={l.choppy} min={0} max={60} onChange={(choppy) => put({ choppy })} />
@@ -325,13 +394,21 @@ function EffectProps({ l, put, strength }: { l: Layer; put: (o: object, t?: stri
   )
 }
 
-function Motion({ phase, title, l, put }: { phase: 'in' | 'out'; title: string; l: Layer; put: (o: object, t?: string) => void }) {
-  const s = l[phase], set = (o: Partial<AnimSpec>) => put({ [phase]: { ...s!, ...o } }, Object.keys(o)[0])
-  const from = (o: Partial<FromState>) => put({ [phase]: { ...s!, from: { ...s!.from!, ...o } } }, 'f' + Object.keys(o)[0])
+type Put = (o: object, t?: string) => void
+function Motion({ phase, title, l, put }: { phase: 'in' | 'out'; title: string; l: Layer; put: Put }) {
+  const s = l[phase]
   return (
     <Section title={title} extra={s && <button type="button" className="link" onClick={() => seek(phase === 'in' ? l.start : Math.max(l.start, l.end - s.duration - 0.6))}>Go to</button>}>
-      <Pick label="Motion" wide value={s?.preset ?? ''} options={[['', 'None'], ['custom', 'Custom (set every value)'], ...IN_OUT.map((p): [string, string] => [p.id, p.name])]} onChange={(v) => { setPresetTab(phase); put({ [phase]: v ? makeAnim(v) : null }) }} />
-      {s && <>
+      <Pick label="Motion" wide value={s?.preset ?? ''} options={[['', 'None'], ...IN_OUT_LIST]} onChange={(v) => { setPresetTab(phase); put({ [phase]: v ? makeAnim(v) : null }) }} />
+      {s && <MotionFields phase={phase} s={s} l={l} save={(spec, tag) => put({ [phase]: spec }, tag)} />}
+    </Section>
+  )
+}
+const IN_OUT_LIST: [string, string][] = [['custom', 'Custom (set every value)'], ...IN_OUT.map((p): [string, string] => [p.id, p.name])]
+
+function MotionFields({ phase, s, l, save }: { phase: 'in' | 'out'; s: AnimSpec; l: Layer; save: (s: AnimSpec, tag: string) => void }) {
+  const set = (o: Partial<AnimSpec>) => save({ ...s, ...o }, Object.keys(o)[0]), from = (o: Partial<FromState>) => save({ ...s, from: { ...s.from!, ...o } }, 'f' + Object.keys(o)[0])
+  return <>
         {s.from && <>
           <p className="note wide">{phase === 'in' ? 'Each unit starts with these values.' : 'Each unit ends with these values.'}</p>
           <Num label="Shift X" value={s.from.x} onChange={(x) => from({ x })} /><Num label="Shift Y" value={s.from.y} onChange={(y) => from({ y })} />
@@ -346,24 +423,52 @@ function Motion({ phase, title, l, put }: { phase: 'in' | 'out'; title: string; 
           <Pick label="Order" value={s.order} options={[['forward', 'First to last'], ['reverse', 'Last to first'], ['center', 'From center'], ['random', 'Random']]} onChange={(v) => set({ order: v as AnimSpec['order'] })} />
         </>}
         {l.type === 'text' && tempoOf(l) && <div className="row wide"><button type="button" title="The next unit starts one step of the beat later" onClick={() => set({ stagger: Number(stepLength(tempoOf(l)!).toFixed(4)) })}>One per step</button><button type="button" title="Each unit takes one beat" onClick={() => set({ duration: Number(beatLength(tempoOf(l)!).toFixed(4)) })}>One beat long</button></div>}
+        <Num label={phase === 'in' ? 'Start after (s)' : 'End before (s)'} value={s.delay ?? 0} step={0.05} min={0} max={600} onChange={(delay) => set({ delay })} />
         <Num label="Strength" value={s.amount} step={0.05} min={-5} max={10} onChange={(amount) => set({ amount })} />
         <Ease value={s.ease} onChange={(ease) => set({ ease })} />
-      </>}
-    </Section>
-  )
+  </>
 }
 
-function LoopProps({ l, put }: { l: Layer; put: (o: object, t?: string) => void }) {
-  const s = l.loop, set = (o: object) => put({ loop: { ...s!, ...o } }, Object.keys(o)[0])
+function LoopProps({ l, put }: { l: Layer; put: Put }) {
+  const s = l.loop
   return (
     <Section title="Loop" open={!!s}>
       <Pick label="Motion" wide value={s?.preset ?? ''} options={[['', 'None'], ...LOOPS.map((p): [string, string] => [p.id, p.name])]} onChange={(v) => { setPresetTab('loop'); put({ loop: v ? makeLoop(v) : null }) }} />
-      {s && <>
+      {s && <LoopFields s={s} l={l} save={(loop, tag) => put({ loop }, tag)} />}
+    </Section>
+  )
+}
+function LoopFields({ s, l, save }: { s: LoopSpec; l: Layer; save: (s: LoopSpec, tag: string) => void }) {
+  const set = (o: object) => save({ ...s, ...o }, Object.keys(o)[0])
+  return <>
         <Num label="Speed" value={s.speed} step={0.05} min={0} max={60} onChange={(speed) => set({ speed })} />
         {tempoOf(l) && s.preset !== 'karaoke' && <div className="row wide"><span>Once per</span>{([['step', stepLength], ['beat', beatLength], ['bar', barLength]] as const).map(([name, f]) => <button type="button" key={name} onClick={() => set({ speed: Number((1 / f(tempoOf(l)!)).toFixed(4)) })}>{name}</button>)}</div>}
         {s.preset === 'karaoke' ? <Color label="Sung color" value={s.color} onChange={(color) => set({ color })} /> : <Num label="Amount" value={s.amount} step={0.05} min={0} max={10} onChange={(amount) => set({ amount })} />}
         {l.type === 'text' && <><Pick label="Move by" value={s.unit} options={UNITS} onChange={(unit) => set({ unit })} />{s.preset !== 'karaoke' && <Num label="Offset per unit" value={s.stagger} step={0.01} onChange={(stagger) => set({ stagger })} />}</>}
-      </>}
+  </>
+}
+
+/** Motions on top of in, loop and out. */
+function MoreMotion({ l, put }: { l: Layer; put: Put }) {
+  const list = l.more, at = (i: number, m: Extra | null, tag = '') => put({ more: list.flatMap((x, j) => (j === i ? m ?? [] : x)) }, `m${i}${tag}`), title = { in: 'In', loop: 'Loop', out: 'Out' }
+  return (
+    <Section title="More motions">
+      {list.map((m, i) => (
+        <div className="extra" key={i}>
+          <h4><span>{title[m.phase]}</span><button type="button" className="link" onClick={() => at(i, null)}>Remove</button></h4>
+          <div className="grid">
+            {m.phase === 'loop' ? <>
+              <Pick label="Motion" wide value={m.spec.preset} options={LOOPS.map((p) => [p.id, p.name])} onChange={(v) => at(i, { phase: 'loop', spec: makeLoop(v) })} />
+              <LoopFields s={m.spec} l={l} save={(spec, tag) => at(i, { phase: 'loop', spec }, tag)} />
+            </> : <>
+              <Pick label="Motion" wide value={m.spec.preset} options={IN_OUT_LIST} onChange={(v) => at(i, { phase: m.phase, spec: makeAnim(v) } as Extra)} />
+              <MotionFields phase={m.phase} s={m.spec} l={l} save={(spec, tag) => at(i, { phase: m.phase, spec } as Extra, tag)} />
+            </>}
+          </div>
+        </div>
+      ))}
+      {!list.length && <p className="note wide">Put any number of motions on top of each other, for example a letter motion and a line motion. Shift+click on a preset does the same.</p>}
+      <div className="row wide"><button type="button" onClick={() => addMotion('in', 'fade')}>+ In</button><button type="button" onClick={() => addMotion('loop', 'float')}>+ Loop</button><button type="button" onClick={() => addMotion('out', 'fade')}>+ Out</button></div>
     </Section>
   )
 }
