@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { addCounter, addMarker, addShape, keepCode, openTab, pickWorkspace, saveStyle, saveWorkspace, setLeft, setPanel, startLibrary, seekKey, sequenceSelected, setScene, addText, autosave, beats, cutToMarkers, fail, importFiles, openDialog, openNamed, pickAudio, pickFont, pickImage, pickProject, restore, save, say, useUi } from '../actions'
+import { addCounter, addMarker, beatFromMusic, changeBeatHere, openBeat, seekBeat, snapToBeat, addShape, keepCode, openTab, pickWorkspace, saveStyle, saveWorkspace, setLeft, setPanel, startLibrary, seekKey, sequenceSelected, setScene, addText, autosave, beats, cutToMarkers, fail, importFiles, openDialog, openNamed, pickAudio, pickFont, pickImage, pickProject, restore, save, say, useUi } from '../actions'
 import { desktop } from '../desktop'
 import { emptyProject, TEMPLATES } from '../engine/project'
 import type { ShapeKind } from '../engine/types'
@@ -33,7 +33,7 @@ const MENUS: [string, Item[]][] = [
   ['Edit', [['Undo', undo, 'Ctrl+Z'], ['Redo', redo, 'Ctrl+Shift+Z'], null, ['Copy', copy, 'Ctrl+C'], ['Paste', pasteAny, 'Ctrl+V'], ['Duplicate', duplicate, 'Ctrl+D'], ['Split at playhead', () => splitAt(now()), 'S'], null, ['Copy style', takeStyle, 'Ctrl+Alt+C'], ['Paste style', giveStyle, 'Ctrl+Alt+V'], ['Save style', saveStyle], null, ['Edit code', () => openTab('code')], ['Add code to workspace', () => void keepCode()], null, ['Split into words', () => split('word')], ['Split into lines', () => split('line')], ['Split into letters', () => split('char')], ['Play one after another', () => sequenceSelected(null)], ['Start 0.1 s apart', () => sequenceSelected(0.1)], null, ['Move up', () => reorder(1), 'Ctrl+]'], ['Move down', () => reorder(-1), 'Ctrl+['], ['Delete', removeSelected, 'Del'], null, ['Select all', () => select(project().layers.map((l) => l.id)), 'Ctrl+A']]],
   ['Add', [['Text', addText, 'T'], ['Counting number', addCounter], ...SHAPES.map(([k, n]): Item => [n, () => addShape(k)]), ['Image', () => void pickImage()], ['Font files', () => void pickFont()]]],
   ['Camera', [['Select the camera', camera, 'C'], ['Show the selection here', frameSelection, 'F'], ['Keyframe the position', keyAll, 'K'], null, ['Camera view', () => setScene(false)], ['Whole scene', () => setScene(true)]]],
-  ['Audio', [['Add music', () => void pickAudio()], ['Lyrics', () => openDialog('lyrics')], null, ['Detect beats', beats], ['Set marker', addMarker, 'M'], ['Clear markers', () => update((p) => ({ ...p, markers: [] }))], ['Place selection on markers', cutToMarkers]]],
+  ['Audio', [['Add music', () => void pickAudio()], ['Lyrics', () => openDialog('lyrics')], null, ['Set the beat', () => openBeat(), 'B'], ['Change the beat here', changeBeatHere, 'Shift+B'], ['Beat from the music', beatFromMusic], ['Move selection to the beat', snapToBeat, 'Q'], ['Place selection on beats', cutToMarkers], null, ['Detect beats', beats], ['Set marker', addMarker, 'M'], ['Clear markers', () => update((p) => ({ ...p, markers: [] }))]]],
   ['Help', [['Quick help', () => openDialog('help'), '?'], ['Guide ↗', guide], ...(desktop ? [['Check for updates', () => void desktop!.update()] satisfies Item] : []), ['Source code ↗', () => void open(REPO, '_blank', 'noopener')]]],
 ]
 
@@ -106,6 +106,10 @@ function useShortcuts() {
       if (e.code === 'KeyL') return hit(() => seekKey(1))
       if (e.code === 'KeyM') return hit(addMarker)
       if (e.key === '?') return hit(() => openDialog('help'))
+      if (e.code === 'KeyB') return hit(e.shiftKey ? changeBeatHere : () => openBeat())
+      if (e.code === 'KeyQ') return hit(snapToBeat)
+      if (e.code === 'Comma') return hit(() => seekBeat(-1))
+      if (e.code === 'Period') return hit(() => seekBeat(1))
       if (e.code === 'Escape') select([])
     }
     addEventListener('keydown', down)
