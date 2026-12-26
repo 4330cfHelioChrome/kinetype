@@ -9,7 +9,9 @@ import { COUNTER } from './engine/text'
 import { addPart, beatsOf, before, editPart, estimateTempo, hitsIn, makeTempo, nearest, next, partAt, tapTempo } from './engine/tempo'
 import { codeOf, compile, ScriptError } from './engine/script'
 import { changeKeys } from './engine/keyframes'
-import type { Layer, ShapeKind, Unit } from './engine/types'
+import { pathName } from './engine/paths'
+import { refit, toDrawing } from './engine/pen'
+import type { Layer, PathNode, ShapeKind, Unit } from './engine/types'
 import { download, fileName } from './export/web'
 import { desktop } from './desktop'
 import { openFile, openFromDisk } from './files'
@@ -20,7 +22,7 @@ import { isPlaying, now, pause, seek } from './player'
 import { addLayers, animated, CAMERA, get, load, project, select, selectKeys, serialize, update, updateAnimated, updateLayers } from './store'
 
 export type DialogName = 'export' | 'lyrics' | 'help' | 'library' | null
-let ui = { status: 'Click a preset to start, or pick a template', bad: false, dialog: null as DialogName, presetTab: 'in' as 'in' | 'loop' | 'out' | 'fx' | 'code', scene: false, left: 'presets' as 'presets' | 'workspace' | 'templates', right: 'props' as 'props' | 'code', panel: 'time' as 'lib' | 'props' | 'time' | '', multi: false, beat: 0, /** Projects of the library to export, instead of the open one. */ batch: null as { name: string; from: string; projects: string[] } | null }
+let ui = { status: 'Click a preset to start, or pick a template', bad: false, dialog: null as DialogName, presetTab: 'in' as 'in' | 'loop' | 'out' | 'fx' | 'code', scene: false, left: 'presets' as 'presets' | 'workspace' | 'templates', right: 'props' as 'props' | 'code', panel: 'time' as 'lib' | 'props' | 'time' | '', multi: false, beat: 0, tool: '' as '' | 'pen' | 'draw' | 'letters' | 'points', /** Letters chosen with the letter tool. */ picked: [] as number[], /** Projects of the library to export, instead of the open one. */ batch: null as { name: string; from: string; projects: string[] } | null }
 const subs = new Set<() => void>()
 const set = (o: Partial<typeof ui>) => { ui = { ...ui, ...o }; subs.forEach((f) => f()) }
 export const useUi = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f) } }, () => ui)
@@ -39,6 +41,20 @@ export const setPanel = (panel: typeof ui.panel) => set({ panel: ui.panel === pa
 /** Stands in for Shift on touch screens. */
 export const setMulti = (multi: boolean) => set({ multi })
 export const isMulti = () => ui.multi
+export const setTool = (tool: typeof ui.tool) => { if (tool) pause(); set({ tool, picked: [] }) }
+export const getTool = () => ui.tool
+export const pickLetters = (picked: number[]) => set({ picked, tool: 'letters' })
+/** Opens the letters of a text or the points of a shape for editing in the preview, or closes them. */
+export function editParts() {
+  if (ui.tool === 'letters' || ui.tool === 'points') { setTool(''); return }
+  const l = project().layers.find((x) => x.id === get().selected[0])
+  if (!l || l.type === 'image') { say('Select a text or a shape first.', true); return }
+  if (l.locked) { say('This layer is locked.', true); return }
+  if (now() < l.start || now() >= l.end) seek(l.start + Math.min(1, (l.end - l.start) / 2))
+  select([l.id])
+  if (l.type === 'shape') updateLayers([l.id], (x) => (x.type === 'shape' ? toDrawing(x) : x))
+  setTool(l.type === 'text' ? 'letters' : 'points')
+}
 
 /** New layers start at the playhead, or at 0 when the playhead is at the end. */
 function span() {
@@ -68,6 +84,21 @@ export function addCounter(place?: { x: number; y: number }) {
 }
 export const addShape = (k: ShapeKind, at?: { x: number; y: number }) => addLayers([makeShape(k, { ...span(), props: at, in: makeAnim(k === 'line' ? 'wipe' : 'pop') })])
 
+/** Adds a drawing. Its points are places in the scene. */
+export function addDrawing(points: PathNode[], closed: boolean, done: boolean) {
+  const p = project(), line = Math.max(2, Math.round(Math.min(p.width, p.height) * 0.012))
+  const l = refit(makeShape('path', { name: 'Drawing', ...span(), w: 1, h: 1, nodes: points, closed, round: true, strokeWidth: closed ? 0 : line, ...(closed ? {} : { fill: null }) }))
+  addLayers([l])
+  if (done) setTool('')
+  say(closed ? 'Drawing added. Edit points (E) changes it.' : 'Line added. Draw the line under Fill and outline makes it draw itself.')
+}
+
+/** A further motion on top of those the layer has. */
+export function addMotion(phase: 'in' | 'loop' | 'out', id: string) {
+  updateLayers(get().selected, (l) => (phase === 'loop' ? (l.loop ? { ...l, more: [...l.more, { phase, spec: makeLoop(id) }] } : { ...l, loop: makeLoop(id) }) : l[phase] ? { ...l, more: [...l.more, { phase, spec: makeAnim(id) }] } : { ...l, [phase]: makeAnim(id) }))
+  const l = project().layers.find((x) => x.id === get().selected[0])
+  if (l) { seek(phase === 'out' ? Math.max(l.start, l.end - 1.5) : l.start); say('Motion added on top. It is listed under More motions on the right.') }
+}
 export function applyPreset(phase: 'in' | 'loop' | 'out', id: string | null) {
   if (!project().layers.some((l) => get().selected.includes(l.id))) { if (!id) return; addText() }
   const ids = get().selected
@@ -278,9 +309,10 @@ export function cutToMarkers() {
   say(`${at.size} layers placed on beats.`)
 }
 
-export const PROP_NAMES: Record<string, string> = {
+const PROP_NAMES: Record<string, string> = {
   x: 'X', y: 'Y', z: 'Depth', scale: 'Scale', rotation: 'Rotation', skew: 'Slant', sx: 'Stretch X', sy: 'Stretch Y', opacity: 'Opacity', blur: 'Blur', tracking: 'Letter spacing', bend: 'Bend', along: 'Along the curve', mix: 'Color blend', fx: 'Effect strength', trimStart: 'Line start', trimEnd: 'Line end', trimShift: 'Line shift', zoom: 'Zoom', shake: 'Shake', dof: 'Depth blur', focus: 'Focus depth',
 }
+export const propName = (prop: string) => PROP_NAMES[prop] ?? pathName(prop) ?? prop
 /** Jumps to the previous or next keyframe or edge of the selection. */
 export function seekKey(dir: 1 | -1) {
   const { selected, project: p, key } = get(), t = now(), at: number[] = []
