@@ -1,12 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as PE } from 'react'
-import { PROP_NAMES, say } from '../actions'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent as PE } from 'react'
+import { Icon } from './icons'
+import { isMulti, PROP_NAMES, say } from '../actions'
 import { peaks } from '../engine/beats'
 import { ANIM_PROPS, CAM_PROPS, type Keyframe, type Layer } from '../engine/types'
 import { audioMono, onMedia } from '../media'
 import { now, seek, setLooping, setRange, setSpeed, step, subscribe as onPlayer, toggle, usePlayer } from '../player'
 import { CAMERA, endGesture, get, keysOf, project, reorder, rowsOf, select, update, updateAnimated, updateLayers, useStore } from '../store'
 
-const HEAD = 190
+/** The same condition as in styles.css, where the names column gets narrower. */
+const SMALL = matchMedia('(max-width: 860px), (max-height: 480px)')
+const onSmall = (f: () => void) => { SMALL.addEventListener('change', f); return () => SMALL.removeEventListener('change', f) }
 export const clockText = (t: number, fps: number) => {
   const f = Math.round(t * fps), s = Math.floor(f / fps)
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}.${String(Math.round(f % fps)).padStart(2, '0')}`
@@ -24,6 +27,7 @@ function snap(t: number, near: number, skip: string[], off: boolean): number {
 }
 
 export function Timeline() {
+  const HEAD = useSyncExternalStore(onSmall, () => SMALL.matches) ? 122 : 190
   const p = useStore((s) => s.project), selected = useStore((s) => s.selected), key = useStore((s) => s.key)
   const playing = usePlayer((s) => s.playing), looping = usePlayer((s) => s.looping), speed = usePlayer((s) => s.speed), range = usePlayer((s) => s.range)
   const box = useRef<HTMLDivElement>(null), head = useRef<HTMLDivElement>(null), clock = useRef<HTMLElement>(null)
@@ -35,7 +39,7 @@ export function Timeline() {
     const ro = new ResizeObserver(() => setRoom(Math.max(100, box.current!.clientWidth - HEAD - 24)))
     ro.observe(box.current!)
     return () => ro.disconnect()
-  }, [])
+  }, [HEAD])
   useLayoutEffect(() => {
     const place = () => {
       const x = now() * pps, el = box.current!
@@ -45,7 +49,7 @@ export function Timeline() {
     }
     place()
     return onPlayer(place)
-  }, [pps, playing, p.fps])
+  }, [pps, playing, p.fps, HEAD])
 
   useEffect(() => {
     const el = box.current!
@@ -74,7 +78,7 @@ export function Timeline() {
     if (e.button) return
     e.stopPropagation()
     const cur = get().selected.filter((i) => i !== CAMERA)
-    if (e.shiftKey || e.ctrlKey || e.metaKey) select(cur.includes(l.id) ? cur.filter((i) => i !== l.id) : [...cur, l.id])
+    if (e.shiftKey || e.ctrlKey || e.metaKey || isMulti()) select(cur.includes(l.id) ? cur.filter((i) => i !== l.id) : [...cur, l.id])
     else if (!cur.includes(l.id) || key) select(cur.includes(l.id) ? cur : [l.id])
     if (l.locked) return
     const ids = part === 'move' ? get().selected : [l.id], orig = new Map(project().layers.map((x) => [x.id, x])), near = 7 / pps
@@ -123,19 +127,19 @@ export function Timeline() {
     <section className="pane timeline" aria-label="Timeline">
       <div className="ptabs"><span className="ptab on">Timeline</span>
         <div className="transport">
-          <button type="button" title="To the start (Home)" aria-label="To the start" onClick={() => seek(0)}>⏮</button>
-          <button type="button" title="Back one frame (Left)" aria-label="Back one frame" onClick={() => step(-1)}>◂</button>
-          <button type="button" className="play" title="Play or pause (Space)" onClick={toggle}>{playing ? 'Pause' : 'Play'}</button>
-          <button type="button" title="Forward one frame (Right)" aria-label="Forward one frame" onClick={() => step(1)}>▸</button>
-          <button type="button" aria-pressed={looping} title="Repeat" onClick={() => setLooping(!looping)}>Repeat</button>
-          <button type="button" aria-pressed={!!range} title={range ? 'Play the whole project again' : 'Repeat only a part: set its start (I) and end (O) at the playhead'} onClick={() => (range ? setRange(null) : say('Move the playhead and press I for the start and O for the end of the part to repeat.'))}>{range ? 'Clear range' : 'Range'}</button>
+          <button type="button" title="To the start (Home)" aria-label="To the start" onClick={() => seek(0)}><Icon name="start" /></button>
+          <button type="button" title="Back one frame (Left)" aria-label="Back one frame" onClick={() => step(-1)}><Icon name="back" /></button>
+          <button type="button" className="play" title={`${playing ? 'Pause' : 'Play'} (Space)`} aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} /></button>
+          <button type="button" title="Forward one frame (Right)" aria-label="Forward one frame" onClick={() => step(1)}><Icon name="forward" /></button>
+          <button type="button" aria-pressed={looping} title="Repeat" aria-label="Repeat" onClick={() => setLooping(!looping)}><Icon name="repeat" /></button>
+          <button type="button" aria-pressed={!!range} aria-label={range ? 'Clear the range' : 'Repeat a range'} title={range ? 'Play the whole project again' : 'Repeat only a part: set its start (I) and end (O) at the playhead'} onClick={() => (range ? setRange(null) : say('Move the playhead and press I for the start and O for the end of the part to repeat.'))}><Icon name="range" /></button>
           <select aria-label="Playback speed" title="Playback speed. Exports are not affected." value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>{[0.1, 0.25, 0.5, 1, 2].map((v) => <option key={v} value={v}>{v}×</option>)}</select>
           <b className="clock" ref={clock} />
           <span className="dim">/ {clockText(p.duration, p.fps)}</span>
         </div>
         <span className="grow" />
-        <button type="button" className="mini" title="Move the selected layers up (Ctrl+])" disabled={!selected.length} onClick={() => reorder(1)}>▴ Up</button>
-        <button type="button" className="mini" title="Move the selected layers down (Ctrl+[)" disabled={!selected.length} onClick={() => reorder(-1)}>▾ Down</button>
+        <button type="button" className="mini" title="Move the selected layers up (Ctrl+])" aria-label="Move up" disabled={!selected.length} onClick={() => reorder(1)}><Icon name="up" /></button>
+        <button type="button" className="mini" title="Move the selected layers down (Ctrl+[)" aria-label="Move down" disabled={!selected.length} onClick={() => reorder(-1)}><Icon name="down" /></button>
         <label className="zoom">Zoom<input type="range" min={0} max={1} step={0.01} value={Math.log(zoom) / Math.log(60)} onChange={(e) => setZoom(60 ** Number(e.target.value))} /></label>
       </div>
       <div className="tbox" ref={box}>
@@ -165,11 +169,11 @@ export function Timeline() {
               <div key={row}>
                 <div className={`trow${one ? ' sel' : ''}`}>
                   <div className="thead">
-                    <button type="button" className="nm" title={ls.length > 1 ? 'Select all layers in this row' : first.name} onClick={() => { select(ids); if (ls.length > 1) say(`${ls.length} layers selected. Edits apply to all of them.`) }}>
+                    <button type="button" className="nm" title={ls.length > 1 ? 'Select all layers in this row' : first.name} onClick={() => { const cur = get().selected.filter((i) => i !== CAMERA); select(!isMulti() ? ids : ids.every((i) => cur.includes(i)) ? cur.filter((i) => !ids.includes(i)) : [...new Set([...cur, ...ids])]); if (ls.length > 1) say(`${ls.length} layers selected. Edits apply to all of them.`) }}>
                       <i>{first.type === 'text' ? 'T' : first.type === 'image' ? '▣' : '◆'}</i>{first.name}{ls.length > 1 && <em>{ls.length}</em>}
                     </button>
-                    <button type="button" className="eye" aria-label={first.locked ? 'Unlock' : 'Lock'} title={first.locked ? 'Unlock' : 'Lock'} aria-pressed={first.locked} onClick={() => flag({ locked: !first.locked })}>{first.locked ? '■' : '□'}</button>
-                    <button type="button" className="eye" aria-label={first.visible ? 'Hide' : 'Show'} title={first.visible ? 'Hide' : 'Show'} aria-pressed={!first.visible} onClick={() => flag({ visible: !first.visible })}>{first.visible ? '●' : '○'}</button>
+                    <button type="button" className="eye" aria-label={first.locked ? 'Unlock' : 'Lock'} title={first.locked ? 'Unlock' : 'Lock'} aria-pressed={first.locked} onClick={() => flag({ locked: !first.locked })}><Icon name={first.locked ? 'lock' : 'open'} /></button>
+                    <button type="button" className="eye" aria-label={first.visible ? 'Hide' : 'Show'} title={first.visible ? 'Hide' : 'Show'} aria-pressed={!first.visible} onClick={() => flag({ visible: !first.visible })}><Icon name={first.visible ? 'eye' : 'hidden'} /></button>
                   </div>
                   <div className="lane" onPointerDown={(e) => { if (!e.shiftKey && !e.button) select([]) }}>
                     {ls.map((l) => (
