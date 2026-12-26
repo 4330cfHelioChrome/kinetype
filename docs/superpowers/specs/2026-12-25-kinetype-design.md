@@ -30,6 +30,7 @@ Same visual language as Starblast Ship Studio: near-black panels, square corners
 ## Architecture
 - `src/engine`: pure logic. `renderFrame(ctx, project, time)` draws any frame; preview and export both call it.
 - `src/engine/script.ts`: the motion code language. A small interpreter without loops, property access or `eval`, so opening a project never runs foreign JavaScript.
+- `src/engine/effects.ts`, `look.ts`, `shapes.ts`, `text.ts`: effects as plain settings of a layer, background patterns and finish, outlines and their cuts, counting numbers. A layer with a mask or blend mode is put together on a spare canvas first, so its parts mix as one.
 - The workspace (code, styles, curves, fonts) lives in the browser, apart from projects. Fonts a project uses are copied into its file.
 - `src/export`: WebCodecs (web), FFmpeg over IPC (desktop), GIF, PNG.
 - `src/ui`: React editor.
