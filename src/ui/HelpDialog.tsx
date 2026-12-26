@@ -3,7 +3,7 @@ import { Dialog } from './fields'
 
 const KEYS: [string, string][] = [
   ['Space', 'Play or pause'], ['← →', 'One frame back or forward (Shift: 10)'], ['Home / End', 'Start or end'], ['T', 'Add text'], ['P / D', 'Pen / draw freehand'], ['E', 'Edit letters or points'], ['S', 'Split the selected layers at the playhead'], ['B / Shift+B', 'Set the beat / change it at the playhead'], ['Q', 'Move the selection to the beat'], [', / .', 'Previous / next beat'], ['M', 'Set or remove a marker'], ['C', 'Select the camera'], ['F', 'Camera: show the selection at the playhead'], ['K', 'Camera: keyframe the position'], ['J / L', 'Previous / next keyframe'], ['I / O', 'Start / end of the part to repeat'], ['Alt+arrows', 'Nudge by 1 px (Shift: 10)'], ['Ctrl+Alt+C / V', 'Copy / paste style'],
-  ['Ctrl+Z / Ctrl+Shift+Z', 'Undo / redo'], ['Ctrl+C / V / D', 'Copy / paste / duplicate (also selected keyframes)'], ['Delete', 'Delete the layer or keyframes'], ['Ctrl+click', 'Select several keyframes'], ['Ctrl+] / Ctrl+[', 'Move the layer up or down'], ['Ctrl+S / O / E', 'Save / open / export'], ['Ctrl+wheel', 'Zoom the timeline or the preview'],
+  ['Ctrl+Z / Ctrl+Shift+Z', 'Undo / redo'], ['Ctrl+C / V / D', 'Copy / paste / duplicate (also selected keyframes)'], ['Delete', 'Delete the layer or keyframes'], ['Ctrl+click', 'Select several keyframes'], ['Ctrl+] / Ctrl+[', 'Move the layer up or down'], ['Ctrl+S / O / E', 'Save / open / export'], ['Wheel', 'Zoom the timeline (Shift: sideways, Alt: up and down)'], ['Ctrl+wheel', 'Zoom the preview'],
 ]
 export const HelpDialog = ({ onClose }: { onClose: () => void }) => (
   <Dialog title="Quick help" onClose={onClose}>
