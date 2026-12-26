@@ -1,5 +1,5 @@
-export type AnimProp = 'x' | 'y' | 'z' | 'scale' | 'sx' | 'sy' | 'rotation' | 'skew' | 'opacity' | 'blur' | 'tracking' | 'bend' | 'along'
-export const ANIM_PROPS: AnimProp[] = ['x', 'y', 'z', 'scale', 'sx', 'sy', 'rotation', 'skew', 'opacity', 'blur', 'tracking', 'bend', 'along']
+export type AnimProp = 'x' | 'y' | 'z' | 'scale' | 'sx' | 'sy' | 'rotation' | 'skew' | 'opacity' | 'blur' | 'tracking' | 'bend' | 'along' | 'mix' | 'fx' | 'trimStart' | 'trimEnd' | 'trimShift'
+export const ANIM_PROPS: AnimProp[] = ['x', 'y', 'z', 'scale', 'sx', 'sy', 'rotation', 'skew', 'opacity', 'blur', 'tracking', 'bend', 'along', 'mix', 'fx', 'trimStart', 'trimEnd', 'trimShift']
 export type CamProp = 'x' | 'y' | 'z' | 'zoom' | 'rotation' | 'shake' | 'dof' | 'focus'
 export const CAM_PROPS: CamProp[] = ['x', 'y', 'z', 'zoom', 'rotation', 'shake', 'dof', 'focus']
 
@@ -31,6 +31,34 @@ export interface CodeSpec {
   offset: number
 }
 
+/** Solid sides behind the letters, `size` pixels long in the direction `angle`. */
+export interface Depth { size: number; angle: number; color: string }
+/** Two colored doubles that slip out to both sides. With jitter they jump. */
+export interface Split { size: number; angle: number; a: string; b: string; jitter: number }
+/** Repeats the layer. Copy k is moved, turned and scaled k times, and shows the state of k delays ago. */
+export interface Copies {
+  count: number; x: number; y: number; rotation: number; radius: number; scale: number
+  /** Opacity of each copy compared to the one before. */
+  fade: number
+  delay: number
+  /** Color of the last copy. Those between are blends. Null keeps the color. */
+  color: string | null
+  outline: boolean
+}
+/** Drawn behind or over text. `size` is a share of the font size: the height of a highlight, otherwise the thickness of the line. */
+export interface Mark {
+  kind: 'highlight' | 'box' | 'underline' | 'strike' | 'circle'
+  color: string; size: number; pad: number; radius: number
+  /** Seconds that the mark takes to draw itself, and seconds before it starts. */
+  grow: number; delay: number
+  /** Only the accent words. */
+  words: boolean
+}
+/** Fills {n} in the text with a running number. */
+export interface Counter { from: number; to: number; delay: number; duration: number; ease: string; decimals: number; format: 'plain' | 'comma' | 'clock' }
+export interface Pattern { kind: 'dots' | 'grid' | 'stripes' | 'checker' | 'rays' | 'glow'; color: string; opacity: number; size: number; speed: number; angle: number }
+export interface Look { grain: number; vignette: number; scanlines: number }
+
 export interface Paint { color: string; color2: string | null; angle: number }
 
 interface LayerBase {
@@ -52,6 +80,15 @@ interface LayerBase {
   code: CodeSpec | null
   blend: GlobalCompositeOperation
   shadow: { color: string; blur: number; x: number; y: number } | null
+  depth: Depth | null
+  split: Split | null
+  copies: Copies | null
+  /** Shows the layer only inside (or outside) the layers of another row, which are not drawn themselves. */
+  mask: { row: string; invert: boolean } | null
+  /** Pictures per second of the motion of this layer, or 0 for smooth. */
+  choppy: number
+  /** Color that the property "mix" leads to. */
+  tint: string
 }
 
 /** Line that the text follows. Every kind keeps its own measures, so switching back and forth loses nothing. */
@@ -82,8 +119,11 @@ export interface TextLayer extends LayerBase {
   accent: string | null
   /** The curve the text follows, or null for straight lines. */
   path: TextPath | null
+  mark: Mark | null
+  counter: Counter | null
+  letters: 'as' | 'upper' | 'lower'
 }
-export type ShapeKind = 'rect' | 'ellipse' | 'triangle' | 'star' | 'polygon' | 'line'
+export type ShapeKind = 'rect' | 'ellipse' | 'triangle' | 'star' | 'polygon' | 'line' | 'arrow' | 'heart' | 'cross' | 'bubble'
 export interface ShapeLayer extends LayerBase {
   type: 'shape'
   shape: ShapeKind
@@ -94,6 +134,11 @@ export interface ShapeLayer extends LayerBase {
   fill: Paint | null
   stroke: string
   strokeWidth: number
+  /** Dashed outline: length of a dash (0 for a full line), of a gap, and pixels per second that the dashes travel. */
+  dash: number
+  gap: number
+  march: number
+  round: boolean
 }
 export interface ImageLayer extends LayerBase { type: 'image'; asset: string; w: number; h: number }
 export type Layer = TextLayer | ShapeLayer | ImageLayer
@@ -112,7 +157,8 @@ export interface Project {
   height: number
   fps: number
   duration: number
-  background: { type: 'solid' | 'gradient' | 'transparent'; color: string; color2: string; angle: number }
+  background: { type: 'solid' | 'gradient' | 'transparent'; color: string; color2: string; angle: number; pattern: Pattern | null }
+  look: Look
   /** Drawing order: the last layer is on top. */
   layers: Layer[]
   camera: Camera
