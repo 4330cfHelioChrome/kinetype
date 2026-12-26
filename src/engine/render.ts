@@ -7,6 +7,7 @@ import { codeState } from './script'
 import { mixColor, mixPaint } from './color'
 import { drawLook, drawPattern } from './look'
 import { perimeter, shapePath, trimDash } from './shapes'
+import { beatsOf } from './tempo'
 import { shown } from './text'
 import type { Layer, Paint, Project, TextLayer, Unit } from './types'
 
@@ -355,7 +356,7 @@ function drawPass(ctx: C2D, l: Layer, time: number, project: Project, screen: nu
   if (l.type === 'text') {
     const tracking = propAt(l, 'tracking', t), now = shown(l, t)
     const layout = layoutText(ctx, now, tracking), { runs, groups, accents } = layout
-    const mods = modsOf(l, t, groups, project.markers)
+    const mods = modsOf(l, t, groups, beatsOf(project))
     const curve = curveAt(l, t), bent = curve && { curve, box: curvedBox(layout, curve) }
     if (pass.part === 'marks') { if (l.mark && !curve && !hollow) drawMarks(ctx, l, t, layout, mods, blend); ctx.restore(); return }
     const finest = accents || curve || l.counter ? 'char' : RANK.find((u) => mods.some((m) => m.unit === u)) ?? 'line'
@@ -379,7 +380,7 @@ function drawPass(ctx: C2D, l: Layer, time: number, project: Project, screen: nu
   } else {
     const box = contentBox(l, t)
     const groups = { char: [box], word: [box], line: [box], layer: [box] }
-    const s = applyMods(ctx, modsOf(l, t, groups, project.markers), { char: 0, word: 0, line: 0, layer: 0 }, groups, px, blur)
+    const s = applyMods(ctx, modsOf(l, t, groups, beatsOf(project)), { char: 0, word: 0, line: 0, layer: 0 }, groups, px, blur)
     if (s && l.type === 'image') {
       const img = images.get(l.asset)
       if (img) ctx.drawImage(img, box.x, box.y, box.w, box.h)
