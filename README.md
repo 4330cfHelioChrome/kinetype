@@ -87,7 +87,7 @@ npm install
 ## Publishing
 
 - **Web:** every push to `main` deploys. Settings > Pages > Source must be "GitHub Actions".
-- **Desktop:** also automatic. Add `### <version>` with the changes at the top of Changes below, raise the version with `npm version <version> --no-git-tag-version`, and push to `main`. The workflow sees that the version has no release, builds Windows and Linux, then publishes. The macOS file is added when GitHub has a free macOS machine; if it is missing, the next push tries again. Pushes with an unchanged version publish nothing.
+- **Desktop:** also automatic. Add `### <version>` with the changes at the top of Changes below, raise the version with `npm version <version> --no-git-tag-version`, and push to `main`. The workflow sees that the version has no release, builds Windows and Linux, then publishes. The macOS file comes from a second workflow, `release-mac.yml`, and is added when GitHub has a free macOS machine; if it is missing, the next push asks again. Pushes with an unchanged version publish nothing.
 - **If a Windows or Linux build fails**, the release stays a hidden draft. Push the fix, or use Actions > Release desktop edition > Run workflow.
 
 ## License
