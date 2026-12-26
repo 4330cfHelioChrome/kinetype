@@ -12,12 +12,17 @@ An editor made only for typography and motion graphics. Pick a preset, change th
 |---|---|---|
 | 32 in/out presets plus a custom one, 20 loops, 15 templates | ✓ | ✓ |
 | Effects: 3D depth, long shadow, color split, echo, copies, radial, markers, neon, sticker, stop motion | ✓ | ✓ |
+| Single letters by hand: place, turn, size, opacity, color and font of each letter | ✓ | ✓ |
+| Pen and freehand drawing, points of every shape editable, text along a drawing | ✓ | ✓ |
+| Any number of In, Loop and Out motions on top of each other | ✓ | ✓ |
+| Gradients with many colors: straight, from the center, around the center | ✓ | ✓ |
 | Counting numbers, clocks and percentages | ✓ | ✓ |
 | Masks: pictures and shapes inside letters, or cut out | ✓ | ✓ |
 | Moving background patterns, film grain, dark corners, scan lines | ✓ | ✓ |
 | Outlines that draw themselves, dashes, 10 shapes | ✓ | ✓ |
 | Text on an arc, circle, wave or free curve, with every preset and keyframes | ✓ | ✓ |
 | Camera: pan, zoom, rotation, depth, shake, depth blur, automatic flights from word to word | ✓ | ✓ |
+| Keyframes for sizes, colors, gradients, outlines, shadows, effects, single letters and the background | ✓ | ✓ |
 | Keyframes with adjustable easing (overshoot, bounces, swings, damping, steps, Bezier), edited one by one or many together | ✓ | ✓ |
 | Squash and stretch: side handles, keyframes, ready motions with sliders | ✓ | ✓ |
 | Motion code: write how letters move and stretch, with live errors and your own sliders | ✓ | ✓ |
@@ -56,7 +61,9 @@ Projects stay on your computer. Nothing is uploaded. A saved `.kinetype` file co
 8. **Numbers and masks:** Add > Counting number replaces `{n}` in a text by a running number. Shadow, blend and mask > Show only inside puts a layer into the letters of another one.
 
 9. **Beat:** press B, enter BPM and time signature, and everything snaps to it. Shift+B changes the beat at the playhead. Snap to, Swing and Rhythm choose the steps.
-10. **Menus:** right-click anything, or hold a finger on it, to see what can be done with it.
+10. **Single letters:** select a text and press E. Drag, turn and size letters in the preview, or type values under Single letters. **Uneven** shakes them up a little.
+11. **Drawing:** press P for the pen or D for freehand. E shows the points of any shape. Under Curve, a text can follow a drawing.
+12. **Menus:** right-click anything, or hold a finger on it, to see what can be done with it.
 
 **Fonts:** open the font list and click Upload, or drop font files onto the window.
 
@@ -105,6 +112,17 @@ MIT, see [LICENSE](LICENSE).
 The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separate program. Bundled fonts use the SIL Open Font License. Mediabunny is MPL-2.0.
 
 ## Changes
+
+### 0.10.0
+
+- Single letters: press E on a text to move, turn, size, color and fade each letter by hand, or give it its own font. All of it can have keyframes.
+- Keyframes for nearly every number and color: size, outline, gradient, shadow, depth, copies, markers, shape size, background, pattern, grain and more.
+- Motions on top of each other: any number of In, Loop and Out motions per layer, each with its own start. Shift+click a preset to add one.
+- Pen (P) and freehand (D). The points of every shape can be edited (E), and text can follow a drawing.
+- **Lift** sets the distance between a curve and its text.
+- Gradients with up to 17 colors, straight, from the center or around the center, for layers and the background.
+- All 17 blend modes.
+- Fixed: after choosing a color, the next click on a field below could miss.
 
 ### 0.9.0
 - Library in the desktop program: a folder on your computer whose projects are shown with picture, name and date. Open, rename, copy, move by dragging, delete to the recycle bin, search and sort.
