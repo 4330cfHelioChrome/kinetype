@@ -69,6 +69,17 @@ export const IN_OUT: InOutPreset[] = [
     const f = Math.floor(c.t * 18)
     return { op: rand(c.i, f) < p + 0.15 && p > 0 ? 1 : 0, dx: sr(f, 5) * c.h * 0.5 * (1 - p), sx: 1 + rand(f, c.i) * (1 - p) }
   }),
+  io('zipper', 'Zipper', 'char', 0.7, 0.03, 'expoOut', (p, _r, c) => ({ dy: (c.i % 2 ? 1 : -1) * (1 - p) * c.h * 1.2, op: fade(p, 0.6) })),
+  io('roll', 'Roll in', 'char', 0.8, 0.04, 'backOut', (p, r, c) => ({ dx: (p - 1) * c.h * 1.2, rot: (p - 1) * 200, op: fade(r, 0.3) })),
+  io('lean', 'Lean in', 'word', 0.8, 0.08, 'expoOut', (p, _r, c) => ({ dx: (p - 1) * c.h * 2.5, skew: (1 - p) * 50, op: fade(p, 0.5) })),
+  io('squash', 'Squash in', 'char', 0.7, 0.04, 'elasticOut', (p, r, c) => ({ sx: 1 + (1 - p) * 1.2, sy: Math.max(0, p), oy: c.h * 0.35, op: fade(r, 0.1) })),
+  io('vortex', 'Vortex', 'char', 1.1, 0.02, 'expoOut', (p, _r, c) => {
+    const a = (1 - p) * Math.PI * 1.2, x = (c.cx * Math.cos(a) - c.cy * Math.sin(a)) * p, y = (c.cx * Math.sin(a) + c.cy * Math.cos(a)) * p
+    return { dx: x - c.cx, dy: y - c.cy, rot: (a * 180) / Math.PI, sx: p, sy: p, op: fade(p, 0.4) }
+  }),
+  io('surf', 'Surf', 'char', 1.1, 0.04, 'easeOut', (p, r, c) => ({ dy: Math.sin((1 - p) * Math.PI * 2.5) * c.h * 0.7 * (1 - p), op: fade(r, 0.25) })),
+  io('neon', 'Neon flicker', 'char', 0.9, 0.05, 'linear', (p, _r, c) => ({ op: p <= 0 ? 0 : rand(c.i, Math.floor(c.t * 20)) < p ** 1.5 ? 1 : 0.12 })),
+  io('zoom', 'Zoom through', 'layer', 0.8, 0, 'expoOut', (p) => ({ sx: 1 + (1 - p) * 5, sy: 1 + (1 - p) * 5, op: fade(p, 0.7), blur: Math.max(0, 1 - p) * 20 })),
   io('wipe', 'Wipe', 'line', 0.7, 0.12, 'expoInOut', (p) => ({ reveal: p })),
   io('draw', 'Draw outline', 'char', 1.4, 0.06, 'easeInOut', (p) => ({ draw: p })),
 ]
@@ -100,6 +111,16 @@ export const LOOPS: LoopPreset[] = [
     const q = (ph - Math.floor(ph)) * 2.5
     return { dy: q < 1 ? -Math.sin(q * Math.PI) * c.h * 0.4 * a : 0 }
   }),
+  lp('jelly', 'Jelly', 'char', 1.2, 0.08, (ph, a, c) => { const k = Math.sin(ph * TAU) * 0.14 * a; return { sx: 1 + k, sy: 1 - k, oy: c.h * 0.35 } }),
+  lp('breathe', 'Breathe', 'char', 0.35, 0, (ph, a, c) => ({ dx: c.cx * 0.1 * a * (0.5 - 0.5 * Math.cos(ph * TAU)) })),
+  lp('ripple', 'Ripple', 'char', 0.8, 0, (ph, a, c) => { const k = 1 + 0.25 * a * Math.max(0, Math.sin((ph - Math.abs(c.cx) / (c.h * 4)) * TAU)); return { sx: k, sy: k } }),
+  lp('heart', 'Heartbeat', 'layer', 1.1, 0, (ph, a) => { const q = ph - Math.floor(ph), k = 1 + a * (0.14 * Math.exp(-(((q - 0.1) / 0.06) ** 2)) + 0.09 * Math.exp(-(((q - 0.32) / 0.07) ** 2))); return { sx: k, sy: k } }),
+  lp('hang', 'Pendulum', 'word', 0.5, 0.1, (ph, a, c) => ({ rot: Math.sin(ph * TAU) * 9 * a, oy: -c.h * 0.5 })),
+  lp('slot', 'Slot roll', 'char', 0.4, 0.05, (ph, _a, c) => {
+    const q = (ph - Math.floor(ph)) / 0.3
+    return q >= 1 ? {} : { dy: (q < 0.5 ? -(q ** 2) * 4.2 : (1 - q) ** 2 * 4.2) * c.h, clip: true }
+  }),
+  lp('twitch', 'Twitch', 'line', 6, 0, (ph, a, c) => { const f = Math.floor(ph); return rand(f, 11) < 0.7 ? {} : { dx: sr(f, 12) * c.h * 0.18 * a, skew: sr(f, 13) * 14 * a } }),
   lp('flicker', 'Flicker', 'char', 12, 0, (ph, a, c) => ({ op: rand(c.i, Math.floor(ph)) < 0.14 * a ? 0.15 : 1 })),
   lp('blink', 'Blink', 'layer', 1.5, 0, (ph) => ({ op: ph - Math.floor(ph) < 0.5 ? 1 : 0 })),
   lp('rainbow', 'Rainbow', 'char', 0.3, 0.04, (ph) => ({ color: `hsl(${(((ph % 1) + 1) % 1) * 360} 90% 62%)` })),
