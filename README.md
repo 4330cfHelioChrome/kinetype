@@ -22,6 +22,7 @@ An editor made only for typography and motion graphics. Pick a preset, change th
 | Squash and stretch: side handles, keyframes, ready motions with sliders | ✓ | ✓ |
 | Motion code: write how letters move and stretch, with live errors and your own sliders | ✓ | ✓ |
 | Workspace: your code, styles, curves and fonts, kept for every project | ✓ | ✓ |
+| Right-click menus for each thing: layers, canvas, keyframes, ruler, camera, music, values, presets | ✓ | ✓ |
 | Beat: BPM, time signatures, changes in the middle, triplets, swing, rhythms, tap, metronome | ✓ | ✓ |
 | Music, waveform, beat detection, snapping | ✓ | ✓ |
 | Lyrics: LRC/SRT import, tap to time, karaoke fill | ✓ | ✓ |
@@ -53,6 +54,7 @@ Projects stay on your computer. Nothing is uploaded. A saved `.kinetype` file co
 8. **Numbers and masks:** Add > Counting number replaces `{n}` in a text by a running number. Shadow, blend and mask > Show only inside puts a layer into the letters of another one.
 
 9. **Beat:** press B, enter BPM and time signature, and everything snaps to it. Shift+B changes the beat at the playhead. Snap to, Swing and Rhythm choose the steps.
+10. **Menus:** right-click anything, or hold a finger on it, to see what can be done with it.
 
 **Fonts:** open the font list and click Upload, or drop font files onto the window.
 
@@ -99,6 +101,12 @@ MIT, see [LICENSE](LICENSE).
 The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separate program. Bundled fonts use the SIL Open Font License. Mediabunny is MPL-2.0.
 
 ## Changes
+
+### 0.7.0
+- Right-click menus that depend on what was clicked: layers, empty canvas, layer names, timeline rows, keyframes, ruler, markers, beat flags, camera, music, values, presets and workspace items.
+- On touch screens, hold a finger on something to open its menu.
+- New commands in the menus: add text or a shape at the clicked place, select layers that lie under others, flip, to the front or back, start or end at the playhead, reset a value.
+- The desktop program has a copy and paste menu in text fields.
 
 ### 0.6.0
 - Beat: enter BPM and time signature, and layers, keyframes, new text and the playhead snap to it. Bars and beats are drawn in the timeline.
