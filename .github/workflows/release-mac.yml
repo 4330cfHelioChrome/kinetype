@@ -1,0 +1,32 @@
+# Adds the macOS file to a release. Started by release.yml; may wait long for a free macOS machine.
+name: Release macOS edition
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'Release, such as v0.6.0', required: true }
+      ref: { description: 'Commit or tag to build', required: true }
+permissions:
+  contents: write
+# Per version, so that a waiting old version does not block a new one.
+concurrency:
+  group: release-mac-${{ inputs.tag }}
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  TAG: ${{ inputs.tag }}
+  REF: ${{ inputs.ref }}
+jobs:
+  mac:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - run: gh release upload "$TAG" release/*.dmg --clobber
