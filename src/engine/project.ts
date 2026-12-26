@@ -70,6 +70,8 @@ export function parseProject(json: string): Project {
   try { raw = JSON.parse(json) } catch { throw new Error('This file is not a Kinetype project.') }
   if (!raw || raw.version !== 1 || !Array.isArray(raw.layers) || ![raw.width, raw.height, raw.fps, raw.duration].every((v) => isNum(v) && v > 0))
     throw new Error('This file is not a Kinetype project.')
+  // A note of the desktop edition for itself, see files.ts.
+  delete (raw as { savedAs?: string }).savedAs
   const layers = raw.layers.map((l): Layer => {
     const full = l.type === 'text' ? makeText('', l) : l.type === 'shape' ? makeShape(l.shape, l) : l.type === 'image' ? makeImage(l.asset, l.w, l.h, l) : null
     if (!full || !isNum(full.start) || !isNum(full.end)) throw new Error('This project contains a layer that cannot be read.')
