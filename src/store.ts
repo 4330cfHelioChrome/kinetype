@@ -129,6 +129,8 @@ export const paste = (from = clip) => {
   for (const l of from) if (!rows.has(l.row)) rows.set(l.row, uid())
   addLayers(from.map((l) => ({ ...clone(l, rows), props: { ...l.props, x: l.props.x + 30, y: l.props.y + 30 } })))
 }
+/** What there is to paste. */
+export const canPaste = () => ({ layers: clip.length > 0, keys: keyClip.length > 0, style: !!style })
 export const duplicate = () => paste(state.project.layers.filter((l) => state.selected.includes(l.id)))
 
 /** Cuts the selected layers in two at time `t`. The first half keeps the entrance, the second the exit. */
@@ -172,6 +174,14 @@ export function reorder(dir: 1 | -1) {
     const final = dir > 0 ? out.reverse() : out
     if (final.every((r, i) => r === rows[i])) return p
     return { ...p, layers: final.flatMap((r) => p.layers.filter((l) => l.row === r)) }
+  })
+}
+/** Moves the rows of the selection in front of all others, or behind them. */
+export function reorderTo(end: 1 | -1) {
+  update((p) => {
+    const rows = new Set(p.layers.filter((l) => state.selected.includes(l.id)).map((l) => l.row)), mine = p.layers.filter((l) => rows.has(l.row)), rest = p.layers.filter((l) => !rows.has(l.row))
+    const layers = end > 0 ? [...rest, ...mine] : [...mine, ...rest]
+    return layers.every((l, i) => l === p.layers[i]) ? p : { ...p, layers }
   })
 }
 /** Row ids from back to front. */
