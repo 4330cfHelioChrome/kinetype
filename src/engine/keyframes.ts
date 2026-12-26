@@ -1,4 +1,4 @@
-import { easing } from './easing'
+import { easing, mirrorEase } from './easing'
 import type { Keyframe } from './types'
 
 /** Anything with keyframes: a layer or the camera. */
@@ -48,4 +48,42 @@ export function withKeys<P extends string, O extends Animated<P>>(o: O & Animate
 export function toggleKey<P extends string, O extends Animated<P>>(o: O & Animated<P>, prop: P, t: number): O {
   const keys = o.tracks[prop] ?? [], value = propAt(o, prop, t), hit = keyAt(o, prop, t)
   return withKeys<P, O>(o, prop, hit ? keys.filter((k) => k !== hit) : setKey(keys, t, value), value)
+}
+
+/** Names one keyframe of a layer or the camera. */
+export interface KeyRef { prop: string; t: number }
+type Any = Animated<string>
+/** Changes the named keyframes. Returns null when one would leave 0..length or land on another. */
+export function changeKeys<O extends Any>(o: O, refs: KeyRef[], length: number, fn: (k: Keyframe) => Keyframe): O | null {
+  const tracks = { ...o.tracks }
+  for (const prop of new Set(refs.map((r) => r.prop))) {
+    const at = new Set(refs.filter((r) => r.prop === prop).map((r) => r.t)), keys = (o.tracks[prop] ?? []).map((k) => (at.has(k.t) ? fn(k) : k)).sort((a, b) => a.t - b.t)
+    if (keys.some((k, i) => k.t < -1e-6 || k.t > length + 0.001 || (i > 0 && k.t - keys[i - 1].t < EPS))) return null
+    if (keys.length) tracks[prop] = keys
+  }
+  return { ...o, tracks }
+}
+const ends = (refs: KeyRef[]) => { const t = refs.map((r) => r.t); return [Math.min(...t), Math.max(...t)] }
+/** Time of a keyframe after the named ones were stretched to `span` seconds, from the first on. */
+export const stretched = (refs: KeyRef[], span: number) => { const [a, b] = ends(refs); return (t: number) => (b > a ? a + ((t - a) * span) / (b - a) : t) }
+export const spanOf = (refs: KeyRef[]) => { const [a, b] = ends(refs); return b - a }
+/** Plays the named keyframes backwards in the same time. */
+export function reverseKeys<O extends Any>(o: O, refs: KeyRef[]): { next: O; refs: KeyRef[] } {
+  const [a, b] = ends(refs), turn = (t: number) => a + b - t, tracks = { ...o.tracks }
+  for (const prop of new Set(refs.map((r) => r.prop))) {
+    const at = new Set(refs.filter((r) => r.prop === prop).map((r) => r.t)), own = (o.tracks[prop] ?? []).filter((k) => at.has(k.t))
+    // An easing belongs to the way to the next keyframe, so it moves to the other end of that way.
+    const back = own.map((k, i) => ({ ...k, t: turn(k.t), ease: i ? mirrorEase(own[i - 1].ease) : own[own.length - 1].ease }))
+    const rest = (o.tracks[prop] ?? []).filter((k) => !at.has(k.t) && !back.some((q) => Math.abs(q.t - k.t) < EPS))
+    tracks[prop] = [...rest, ...back].sort((x, y) => x.t - y.t)
+  }
+  return { next: { ...o, tracks }, refs: refs.map((r) => ({ prop: r.prop, t: turn(r.t) })) }
+}
+export function dropKeys<O extends Any>(o: O, refs: KeyRef[]): O {
+  let out = o
+  for (const prop of new Set(refs.map((r) => r.prop))) {
+    const keys = o.tracks[prop] ?? [], gone = keys.filter((k) => refs.some((r) => r.prop === prop && r.t === k.t))
+    if (gone.length) out = withKeys<string, O>(out, prop, keys.filter((k) => !gone.includes(k)), gone[0].v)
+  }
+  return out
 }
