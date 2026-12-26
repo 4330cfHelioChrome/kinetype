@@ -1,3 +1,4 @@
+import { sample, scaleNodes } from './pen'
 import type { TextPath } from './types'
 
 /** A place on the curve: position and direction (radians). */
@@ -35,6 +36,9 @@ function polyline(pts: [number, number][], anchor: number): Curve {
 
 const cache = new Map<string, Curve>()
 
+/** The same curve for text that floats above it. */
+export const lifted = (c: Curve, lift = 0): Curve => (lift ? { ...c, at: (s) => { const q = c.at(s); return { x: q.x + Math.sin(q.a) * lift, y: q.y - Math.cos(q.a) * lift, a: q.a } } } : c)
+
 /** `width` is the length of the longest line, `bend` the angle in degrees that an arc covers with it. */
 export function curveOf(p: TextPath, bend: number, width: number, align: 'left' | 'center' | 'right'): Curve {
   const half = width / 2, span = align === 'left' ? [0, width] : align === 'right' ? [-width, 0] : [-half, half]
@@ -49,12 +53,15 @@ export function curveOf(p: TextPath, bend: number, width: number, align: 'left' 
     const r = Math.max(1, p.radius) * (p.inside ? -1 : 1), end = Math.PI * Math.abs(r)
     return { from: -end, to: end, at: (s) => ({ x: r * Math.sin(s / r), y: -r * Math.cos(s / r), a: s / r }) }
   }
-  const key = JSON.stringify(p.kind === 'wave' ? ['w', p.height, p.length, Math.ceil(width / 500)] : ['f', p.points, align])
+  const key = JSON.stringify(p.kind === 'wave' ? ['w', p.height, p.length, Math.ceil(width / 500)] : p.kind === 'drawn' ? ['d', p.nodes, align] : ['f', p.points, align])
   let c = cache.get(key)
   if (c) return c
   if (p.kind === 'wave') {
     const L = Math.max(10, p.length), reach = Math.ceil(((Math.ceil(width / 500) * 500) / L) + 1) * L, n = Math.min(4000, Math.ceil((reach * 2) / L) * 48)
     c = polyline(Array.from({ length: n + 1 }, (_, i) => { const x = -reach + (i / n) * reach * 2; return [x, (-p.height / 2) * Math.sin((x / L) * Math.PI * 2)] }), 0.5)
+  } else if (p.kind === 'drawn') {
+    const pts = sample(p.nodes ?? [], false, 48)
+    c = polyline(pts.length > 1 ? pts : [[-1, 0], [1, 0]], align === 'left' ? 0 : align === 'right' ? 1 : 0.5)
   } else {
     const [a, b, d, e] = p.points
     const mix = (t: number, k: 0 | 1) => (1 - t) ** 3 * a[k] + 3 * (1 - t) ** 2 * t * b[k] + 3 * (1 - t) * t * t * d[k] + t ** 3 * e[k]
@@ -67,7 +74,7 @@ export function curveOf(p: TextPath, bend: number, width: number, align: 'left' 
 
 /** Makes the measures of a path larger or smaller together with its text. */
 export const scalePath = (p: TextPath, k: number): TextPath =>
-  ({ ...p, radius: p.radius * k, height: p.height * k, length: p.length * k, points: p.points.map(([x, y]) => [x * k, y * k]) as TextPath['points'] })
+  ({ ...p, radius: p.radius * k, lift: p.lift * k, height: p.height * k, length: p.length * k, points: p.points.map(([x, y]) => [x * k, y * k]) as TextPath['points'], ...(p.nodes && { nodes: scaleNodes(p.nodes, k, k) }) })
 
 export const makePath = (kind: TextPath['kind'], size: number): TextPath =>
-  ({ kind, radius: Math.round(size * 2.2), inside: false, height: Math.round(size * 0.9), length: Math.round(size * 6), points: [[-size * 4, size], [-size * 1.5, -size * 2], [size * 1.5, size * 2.5], [size * 4, -size * 0.5]] })
+  ({ kind, lift: 0, radius: Math.round(size * 2.2), inside: false, height: Math.round(size * 0.9), length: Math.round(size * 6), points: [[-size * 4, size], [-size * 1.5, -size * 2], [size * 1.5, size * 2.5], [size * 4, -size * 0.5]] })
