@@ -4,10 +4,14 @@ import { desktop } from '../desktop'
 import { emptyProject, TEMPLATES } from '../engine/project'
 import type { ShapeKind } from '../engine/types'
 import { propAt, withProp } from '../engine/keyframes'
-import { now, pause, seek, setRange, step, toggle } from '../player'
+import { isPlaying, now, pause, seek, setRange, step, subscribe as onPlayer, toggle } from '../player'
 import { CAMERA, copy, copyStyle, duplicate, get, PROJECT, paste, pasteKey, pasteStyle, project, redo, removeSelected, reorder, select, splitAt, splitSelected, subscribe, undo, update, updateLayers, useStore } from '../store'
 import { frameSelection, keyAll } from './CameraPane'
 import { ExportDialog } from './ExportDialog'
+import { FindDialog, type Hit } from './FindDialog'
+import { Tips } from './Tips'
+import { WORDS } from '../find'
+import { didStep, showSteps } from '../steps'
 import { HelpDialog } from './HelpDialog'
 import { autosave, openGiven, replaceProject, restore, save, saveAs, startWith, useDirty } from '../files'
 import { LibraryDialog } from './LibraryDialog'
@@ -38,8 +42,11 @@ const MENUS: [string, Item[]][] = [
   ['Add', [['Text', () => addText(), 'T', 'text'], ['Counting number', () => addCounter(), '', 'number'], ...SHAPES.map(([k, n]): Item => [n, () => addShape(k), '', k]), ['Pen', () => setTool('pen'), 'P', 'pen'], ['Freehand', () => setTool('draw'), 'D', 'draw'], ['Image', () => void pickImage(), '', 'image'], ['Font files', () => void pickFont(), '', 'font']]],
   ['Camera', [['Select the camera', camera, 'C'], ['Show the selection here', frameSelection, 'F'], ['Keyframe the position', keyAll, 'K'], null, ['Camera view', () => setScene(false)], ['Whole scene', () => setScene(true)]]],
   ['Audio', [['Add music', () => void pickAudio()], ['Lyrics', () => openDialog('lyrics')], null, ['Set the beat', () => openBeat(), 'B'], ['Change the beat here', changeBeatHere, 'Shift+B'], ['Beat from the music', beatFromMusic], ['Move selection to the beat', snapToBeat, 'Q'], ['Place selection on beats', cutToMarkers], null, ['Detect beats', beats], ['Set marker', addMarker, 'M'], ['Clear markers', () => update((p) => ({ ...p, markers: [] }))]]],
-  ['Help', [['Quick help', () => openDialog('help'), '?'], ['Guide ↗', guide], desktop ? ['Check for updates', () => void desktop!.update()] : ['Install the program ↗', () => void open('./download.html', '_blank', 'noopener')], ['GitHub repository ↗', () => void open(REPO, '_blank', 'noopener')]]],
+  ['Help', [['Find', () => openDialog('find'), 'Ctrl+F'], ['First steps', () => { showSteps(); setLeft('presets') }], ['Quick help', () => openDialog('help'), '?'], ['Guide ↗', guide], desktop ? ['Check for updates', () => void desktop!.update()] : ['Install the program ↗', () => void open('./download.html', '_blank', 'noopener')], ['GitHub repository ↗', () => void open(REPO, '_blank', 'noopener')]]],
 ]
+
+/** The menus as entries of the search. */
+const COMMANDS: Hit[] = MENUS.flatMap(([menu, items]) => items.flatMap((it) => (it && it[0] !== 'Find' ? { name: it[0], where: menu, key: it[2], run: it[1], words: `${WORDS[it[0]] ?? ''} ${menu === 'Add' ? 'add new insert' : ''}` } : [])))
 
 function Tool({ icon, label, title, onClick, disabled, pressed }: { icon: IconName; label?: string; title: string; onClick: () => void; disabled?: boolean; pressed?: boolean }) {
   return <button type="button" title={title} aria-label={title.replace(/ \(.*/, '')} aria-pressed={pressed} disabled={disabled} onClick={onClick}><Icon name={icon} />{label && <span className="lbl">{label}</span>}</button>
@@ -69,6 +76,7 @@ function useShortcuts() {
       const hit = (fn: () => void) => { e.preventDefault(); fn() }
       if (mod && k === 's') return hit(() => void (desktop && e.shiftKey ? saveAs() : save()))
       if (mod && k === 'l' && desktop) return hit(() => openDialog('library'))
+      if (mod && e.code === 'KeyF') return hit(() => openDialog('find'))
       if (mod && k === 'o') return hit(() => void pickProject())
       if (mod && k === 'e') return hit(() => openDialog('export'))
       if (typing) return
@@ -126,6 +134,7 @@ function useShortcuts() {
 }
 
 function useSession() {
+  useEffect(() => onPlayer(() => { if (isPlaying()) didStep('watch') }), [])
   useEffect(() => {
     let timer = 0, warned = false, off = () => {}
     void startLibrary().catch(fail)
@@ -175,6 +184,7 @@ export function App() {
       <header className="mast">
         <h1><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 6v20M25 6 9 16l16 10" fill="none" stroke="currentColor" strokeWidth="2.6" /><g fill="var(--bg)" stroke="currentColor" strokeWidth="1.6"><rect x="5" y="4" width="4" height="4" /><rect x="5" y="24" width="4" height="4" /><rect x="23" y="4" width="4" height="4" /><rect x="23" y="24" width="4" height="4" /></g></svg>Kinetype</h1>
         <nav className="menubar" aria-label="Menus">{MENUS.map(([label, items]) => <Menu key={label} label={label} items={items} openOn={menu === label} setOpen={opener(label)} />)}</nav>
+        <button type="button" className="findbtn" title="Find a command, setting, preset or help (Ctrl+F)" aria-label="Find" onClick={() => openDialog('find')}><Icon name="search" /><span>Find anything</span><kbd>Ctrl+F</kbd></button>
         <button type="button" className="dbtn" onClick={() => openDialog('export')}>Export</button>
         <button type="button" className="dbtn" title={dirty ? 'There are changes that are not in the file yet (Ctrl+S)' : 'Ctrl+S'} onClick={() => void save()}>Save{dirty && <i className="unsaved" />}</button>
         {desktop && <button type="button" className="dbtn ghost" title="Your projects on this computer (Ctrl+L)" onClick={() => openDialog('library')}>Library</button>}
@@ -224,6 +234,8 @@ export function App() {
       <div className="status"><span className={ui.bad ? 'bad' : ''} role="status">{ui.status}</span><span>{n ? `${n} selected · ` : ''}{layers} layer{layers === 1 ? '' : 's'}</span></div>
       <footer><span>Made by <a href="https://github.com/4330cfHelioChrome" target="_blank" rel="noopener">4330cfHelioChrome</a></span><a className="gh" href={REPO} target="_blank" rel="noopener" aria-label="GitHub repository" title="GitHub repository"><GitHubMark /></a></footer>
       <ContextMenu />
+      <Tips />
+      {ui.dialog === 'find' && <FindDialog commands={COMMANDS} onClose={() => openDialog(null)} />}
       {ui.dialog === 'library' && <LibraryDialog onClose={() => openDialog(null)} />}
       {ui.dialog === 'export' && <ExportDialog onClose={() => openDialog(null)} />}
       {ui.dialog === 'lyrics' && <LyricsDialog onClose={() => openDialog(null)} />}
