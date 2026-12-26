@@ -102,6 +102,10 @@ The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separat
 
 ## Changes
 
+### 0.7.1
+- The GitHub mark at the bottom right opens the repository.
+- Everything in the Add menu, the Shape menu and the right-click menu of the canvas has its own icon.
+
 ### 0.7.0
 - Right-click menus that depend on what was clicked: layers, empty canvas, layer names, timeline rows, keyframes, ruler, markers, beat flags, camera, music, values, presets and workspace items.
 - On touch screens, hold a finger on something to open its menu.
