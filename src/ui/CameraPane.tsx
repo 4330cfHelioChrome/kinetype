@@ -52,7 +52,7 @@ export function CameraPane() {
         <div className="row wide"><button type="button" onClick={frameSelection}>Show everything here</button><button type="button" onClick={resetCamera}>Reset</button></div>
       </Section>
       <Section title="Quick moves">
-        <div className="wide moves">{MOVES.map(([m, name, note]) => <button type="button" key={m} title={note} onClick={() => {
+        <div className="wide moves" data-f="Quick camera moves">{MOVES.map(([m, name, note]) => <button type="button" key={m} title={note} onClick={() => {
           if (m === 'beats' && !marks) { say('Set the beat first: Audio > Set the beat, or Detect beats.', true); return }
           setCamera(() => cameraMove(project(), m, now()))
           say(`${name} added. Its keyframes are in the Camera row of the timeline.`)
