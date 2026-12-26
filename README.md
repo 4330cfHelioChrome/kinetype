@@ -6,6 +6,13 @@ An editor made only for typography and motion graphics. Pick a preset, change th
 - **Desktop edition:** [Install page](https://4330cfheliochrome.github.io/kinetype/download.html) (all files: [Releases](https://github.com/4330cfHelioChrome/kinetype/releases/latest))
 - **Guide:** https://4330cfheliochrome.github.io/kinetype/guide.html
 
+## Finding your way
+
+- **Ctrl+F** searches everything: commands, settings, presets, effects, templates, layers and the guide. Other words and Korean work too, for example `kerning`, `glow` or `자간`. Choosing a setting opens it and marks the field.
+- Point at any setting or button for a short explanation.
+- The settings of a layer are grouped: Content, Place, Motion, Look.
+- **First steps** on the left lead from nothing to a video. Help > First steps brings them back.
+
 ## What it does
 
 | | Web | Desktop |
@@ -112,6 +119,14 @@ MIT, see [LICENSE](LICENSE).
 The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separate program. Bundled fonts use the SIL Open Font License. Mediabunny is MPL-2.0.
 
 ## Changes
+
+### 0.11.0
+
+- Find anything (Ctrl+F): one search for commands, settings, presets, effects, templates, layers and the guide. It knows other words and Korean ones, and leads to the field itself.
+- Every setting has a short explanation. Tips appear faster and are easier to read.
+- The settings of a layer can be shown by group: Content, Place, Motion, Look.
+- First steps: five steps from a template to a finished video, ticked off as you go.
+- A search field for presets, and buttons to start with in an empty project.
 
 ### 0.10.2
 
