@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { detectBeats } from '../src/engine/beats'
 import { fillTemplate, parseCsv, placeholders } from '../src/engine/csv'
-import { bezier, easing, EASINGS } from '../src/engine/easing'
+import { bezier, easing } from '../src/engine/easing'
 import { evalTrack, toggleKey, withProp } from '../src/engine/keyframes'
 import { parseLyrics, timeCues } from '../src/engine/lyrics'
 import { IN_OUT, makeAnim, progress, rank, specLength } from '../src/engine/presets'
 import { emptyProject, makeText, parseProject, pruneAssets, TEMPLATES } from '../src/engine/project'
 
 describe('easing', () => {
-  it('starts at 0 and ends at 1', () => {
-    for (const [name, f] of Object.entries(EASINGS)) {
-      expect(f(0), name).toBeCloseTo(0, 5)
-      expect(f(1), name).toBeCloseTo(1, 5)
-    }
+  it('keeps the shapes of version 0.1', () => {
+    const at = (name: string) => easing(name)(0.5)
+    expect(['linear', 'hold', 'easeIn', 'easeOut', 'easeInOut'].map(at)).toEqual([0.5, 0, 0.125, 0.875, 0.5])
+    expect(at('expoOut')).toBeCloseTo(0.97, 2)
+    expect(at('backOut')).toBeCloseTo(1.0877, 2)
   })
   it('solves a bezier', () => {
     expect(bezier(0, 0, 1, 1)(0.3)).toBeCloseTo(0.3, 3)
