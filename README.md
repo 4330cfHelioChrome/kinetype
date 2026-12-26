@@ -113,6 +113,10 @@ The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separat
 
 ## Changes
 
+### 0.10.2
+
+- Fixed: beat lines and the playhead showed through the names column of the timeline, and notes slid under it when scrolling.
+
 ### 0.10.1
 
 - The mouse wheel zooms the timeline in and out around the pointer. Shift+wheel scrolls sideways; Alt+wheel, or the wheel over the names, scrolls up and down.
