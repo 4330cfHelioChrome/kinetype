@@ -1,3 +1,4 @@
+import { beatsOf } from './tempo'
 import { propAt, setKey, withKeys } from './keyframes'
 import { rand } from './presets'
 import { layerBox, type Box } from './render'
@@ -163,7 +164,7 @@ export function cameraMove(p: Project, move: CameraMove, time: number, strength 
     const keys = (c.tracks.shake ?? []).filter((q) => q.t < time - 0.03 || q.t > time + 0.6)
     return put(c, 'shake', [...keys, k(Math.max(0, time - 0.02), 0), k(time, 60 * strength, 'expoOut'), k(time + 0.55, 0)].sort((a, b) => a.t - b.t))
   }
-  const marks = p.markers.filter((m) => m < D)
+  const marks = beatsOf(p).filter((m) => m < D)
   return put(c, 'zoom', marks.flatMap((m, i) => {
     const next = marks[i + 1] ?? D, back = Math.min(next - 0.03, m + 0.4)
     return back > m ? [k(m, base.zoom * (1 + 0.09 * strength), 'expoOut'), k(back, base.zoom, 'hold')] : []
