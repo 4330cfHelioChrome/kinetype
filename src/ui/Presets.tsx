@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { addText, applyCode, applyEffect, applyPreset, noEffects, keepCode, openTab, pickFont, pickWorkspace, removeFont, saveStyle, saveWorkspace, say, setPresetTab, useUi } from '../actions'
+import { fail, addText, applyCode, applyEffect, applyPreset, noEffects, keepCode, openTab, pickFont, pickWorkspace, removeFont, saveStyle, saveWorkspace, say, setPresetTab, useUi } from '../actions'
 import { canHave, EFFECTS, makeCopies } from '../engine/effects'
 import { withStyle } from '../engine/layers'
 import { IN_OUT, LOOPS, makeAnim, makeLoop } from '../engine/presets'
@@ -13,6 +13,8 @@ import { library, saveLibrary, useLibrary, type SavedCode, type SavedStyle } fro
 import { get, pasteStyle, project, select, update, updateLayers, useStore } from '../store'
 import { Seg } from './fields'
 import { openMenu } from './ContextMenu'
+import { desktop } from '../desktop'
+import { replaceProject } from '../files'
 import { Icon } from './icons'
 import { presetMenu } from './menus'
 
@@ -161,12 +163,12 @@ export function PresetsPane() {
 export function TemplatesPane() {
   return (
     <div className="pbody">
-      <p className="note">A template replaces the project. Undo brings the old one back.</p>
+      <p className="note">{desktop ? 'A template starts a new project.' : 'A template replaces the project. Undo brings the old one back.'}</p>
       <div className="tpls">
         {TEMPLATES.map((t) => {
           const p = t.make(), k = Math.min(220 / p.width, 124 / p.height)
           return (
-            <button type="button" className="tpl" key={t.id} onClick={() => { pause(); update(() => t.make()); select([]); seek(t.peek); say(`${t.name} loaded. Press Space to play.`) }}>
+            <button type="button" className="tpl" key={t.id} onClick={() => void replaceProject(() => t.make(), t.peek, `${t.name} loaded. Press Space to play.`).catch(fail)}>
               <Thumb make={t.make} rest={t.peek} w={Math.round(p.width * k)} h={Math.round(p.height * k)} />
               <b>{t.name}</b><span>{t.note}</span>
             </button>
