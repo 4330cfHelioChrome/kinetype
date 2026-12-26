@@ -35,7 +35,7 @@ figure { margin: 16px 0; } figure img { display: block; max-width: 100%; height:
 <p><a href="./index.html">← Back to Kinetype</a></p>
 <h1>Kinetype · Guide</h1>
 <p class="lead">An editor for typography and motion graphics. This guide goes through the screen, every tool and every shortcut. Your projects stay on your computer; nothing is uploaded.</p>
-<nav class="toc" aria-label="Contents"><a href="#start">Quick start</a><a href="#screen">The screen</a><a href="#layers">Layers</a><a href="#text">Text and fonts</a><a href="#presets">Presets</a><a href="#effects">Effects</a><a href="#numbers">Counting numbers</a><a href="#masks">Masks</a><a href="#background">Background and finish</a><a href="#keyframes">Keyframes</a><a href="#easing">Easing</a><a href="#stretch">Squash and stretch</a><a href="#code">Motion code</a><a href="#reference">Code reference</a><a href="#workspace">Workspace</a><a href="#curve">Curved text</a><a href="#camera">Camera</a><a href="#music">Music and lyrics</a><a href="#export">Saving and export</a><a href="#desktop">Desktop program</a><a href="#devices">Phones and tablets</a><a href="#keys">All shortcuts</a><a href="#problems">If something is wrong</a></nav>
+<nav class="toc" aria-label="Contents"><a href="#start">Quick start</a><a href="#screen">The screen</a><a href="#layers">Layers</a><a href="#text">Text and fonts</a><a href="#presets">Presets</a><a href="#effects">Effects</a><a href="#numbers">Counting numbers</a><a href="#masks">Masks</a><a href="#background">Background and finish</a><a href="#keyframes">Keyframes</a><a href="#easing">Easing</a><a href="#stretch">Squash and stretch</a><a href="#code">Motion code</a><a href="#reference">Code reference</a><a href="#workspace">Workspace</a><a href="#curve">Curved text</a><a href="#camera">Camera</a><a href="#beat">Beat</a><a href="#music">Music and lyrics</a><a href="#export">Saving and export</a><a href="#desktop">Desktop program</a><a href="#devices">Phones and tablets</a><a href="#keys">All shortcuts</a><a href="#problems">If something is wrong</a></nav>
 
 <h2 id="start">Quick start</h2>
 <figure><img src="guide-img/overview.jpg" width="1440" height="900" alt="The editor with the library on the left, the preview in the middle, the properties on the right and the timeline below."><figcaption>Library on the left, preview in the middle, properties on the right, timeline below.</figcaption></figure>
@@ -304,11 +304,38 @@ anchory = 1</pre>
 </table>
 <p>The camera cannot tip letters backwards in space; layers always face it.</p>
 
+<h2 id="beat">Beat</h2>
+<figure><img src="guide-img/beat.jpg" width="1392" height="778" alt="Beat settings on the right, and a timeline with bar numbers, beat lines and a change from 4/4 to 7/8."><figcaption>100 BPM in 4/4, then 150 BPM in 7/8 from bar 2 on.</figcaption></figure>
+<ol>
+<li>Press <kbd>B</kbd> or choose <b>Audio &gt; Set the beat</b>.</li>
+<li>Type the BPM and the time signature. BPM counts quarter notes, also in 6/8 or 7/8. If you do not know it, click <b>Tap</b> in time with the music, or use <b>From the music</b>.</li>
+<li>If the music starts later, set <b>First beat</b> to the second of its first beat.</li>
+</ol>
+<p>The timeline now shows bars and beats. Layers, keyframes, new text and the playhead snap to them. Hold <kbd>Alt</kbd> to move freely, or switch the magnet above the timeline off. The metronome next to it clicks along; it is not exported.</p>
+<h3>Changing the beat in the middle</h3>
+<p>Move the playhead to the place and press <kbd>Shift+B</kbd>. A new part starts there with its own BPM, time signature, steps and rhythm. Click its flag in the ruler to change it later. Parts keep their bar: if you change the tempo before them, they move along.</p>
+<h3>Other rhythms</h3>
+<table>
+<tr><td>Snap to</td><td>Bars only, beats, or 2 to 8 steps per beat. 3 gives triplets.</td></tr>
+<tr><td>Swing</td><td>Delays every second step. 0.67 is the usual triplet swing.</td></tr>
+<tr><td>Rhythm</td><td>Uses only some steps: backbeat, offbeat, gallop, tresillo and others. Click the squares to build your own.</td></tr>
+<tr><td>Hits, evenly spread</td><td>Spreads any number of hits over the bar, such as 5 over 16.</td></tr>
+</table>
+<h3>Putting things on the beat</h3>
+<table>
+<tr><td>Move selection to the beat (<kbd>Q</kbd>)</td><td>Moves the selected layers or keyframes to the nearest beats.</td></tr>
+<tr><td>Place selection on beats</td><td>Gives each selected layer its own beat, in order.</td></tr>
+<tr><td><kbd>,</kbd> and <kbd>.</kbd></td><td>Jump to the previous or next beat.</td></tr>
+<tr><td>One per step, One beat long</td><td>Under In and Out: letters or words appear in the rhythm.</td></tr>
+<tr><td>Once per step, beat or bar</td><td>Under Loop: sets the speed of the loop.</td></tr>
+</table>
+<p>Motion code with <code>beat</code> and <code>beats</code>, and the camera move that follows beats, use this beat too, together with any markers.</p>
+
 <h2 id="music">Music and lyrics</h2>
 <ol>
 <li><b>Audio &gt; Add music</b>. MP3, WAV, M4A, OGG and FLAC work in most browsers.</li>
 <li><b>Audio &gt; Detect beats</b> puts a marker on every beat. <kbd>M</kbd> sets or removes one by hand, also while playing.</li>
-<li>Layers and keyframes snap to the markers. <b>Place selection on markers</b> gives each selected layer its own beat.</li>
+<li>Layers and keyframes snap to the markers. <b>Place selection on beats</b> gives each selected layer its own one. For music with a steady tempo, the <a href="#beat">beat</a> is more exact than markers.</li>
 <li><b>Audio &gt; Lyrics</b>: paste the words, open an LRC or SRT file, or tap along with <b>Tap to time</b>.</li>
 </ol>
 <p>All lyric lines share one row. Click the name of the row to select them all and style the whole song at once.</p>
@@ -343,6 +370,9 @@ anchory = 1</pre>
 <tr><td><kbd>I</kbd> <kbd>O</kbd></td><td>Start or end of the range to repeat</td></tr>
 <tr><td><kbd>T</kbd></td><td>Add text</td></tr>
 <tr><td><kbd>S</kbd></td><td>Split the selected layers at the playhead</td></tr>
+<tr><td><kbd>B</kbd> <kbd>Shift+B</kbd></td><td>Set the beat, change it at the playhead</td></tr>
+<tr><td><kbd>Q</kbd></td><td>Move the selected layers or keyframes to the beat</td></tr>
+<tr><td><kbd>,</kbd> <kbd>.</kbd></td><td>Previous or next beat</td></tr>
 <tr><td><kbd>M</kbd></td><td>Set or remove a marker</td></tr>
 <tr><td><kbd>C</kbd> <kbd>F</kbd> <kbd>K</kbd></td><td>Camera: select, show the selection, keyframe the position</td></tr>
 <tr><td><kbd>Alt</kbd>+arrows</td><td>Nudge by 1 px (<kbd>Shift</kbd>: 10)</td></tr>
