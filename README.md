@@ -3,7 +3,7 @@
 An editor made only for typography and motion graphics. Pick a preset, change the text, export a video.
 
 - **Web edition:** https://4330cfheliochrome.github.io/kinetype/
-- **Desktop edition:** [Releases](https://github.com/4330cfHelioChrome/kinetype/releases/latest)
+- **Desktop edition:** [Install page](https://4330cfheliochrome.github.io/kinetype/download.html) (all files: [Releases](https://github.com/4330cfHelioChrome/kinetype/releases/latest))
 - **Guide:** https://4330cfheliochrome.github.io/kinetype/guide.html
 
 ## What it does
@@ -101,6 +101,10 @@ MIT, see [LICENSE](LICENSE).
 The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separate program. Bundled fonts use the SIL Open Font License. Mediabunny is MPL-2.0.
 
 ## Changes
+
+### 0.8.0
+- Install page: finds the right file for your computer, shows what the program adds and how to install it on Windows, macOS and Linux. If the newest version has no macOS file yet, it offers the last one that has.
+- The install button, the Export window, the Help menu and the guide lead to it.
 
 ### 0.7.1
 - The GitHub mark at the bottom right opens the repository.
