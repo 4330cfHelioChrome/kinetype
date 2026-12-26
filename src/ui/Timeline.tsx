@@ -1,12 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent as PE } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent as PE } from 'react'
 import { Icon } from './icons'
-import { isMulti, PROP_NAMES, say } from '../actions'
+import { isMulti, openBeat, PROP_NAMES, say, toggleBeatSnap } from '../actions'
 import { peaks } from '../engine/beats'
 import { changeKeys, type KeyRef } from '../engine/keyframes'
-import { ANIM_PROPS, CAM_PROPS, type Keyframe, type Layer } from '../engine/types'
+import { firstBars, hitsIn, nearest, stepsIn } from '../engine/tempo'
+import { ANIM_PROPS, CAM_PROPS, type Keyframe, type Layer, type Tempo } from '../engine/types'
 import { maskRows } from '../engine/render'
 import { audioMono, onMedia } from '../media'
-import { now, seek, setLooping, setRange, setSpeed, step, subscribe as onPlayer, toggle, usePlayer } from '../player'
+import { now, seek, setClicking, setLooping, setRange, setSpeed, step, subscribe as onPlayer, toggle, usePlayer } from '../player'
 import { animated, CAMERA, endGesture, get, project, reorder, rowsOf, select, selectKeys, update, updateAnimated, updateLayers, useStore } from '../store'
 
 /** The same condition as in styles.css, where the names column gets narrower. */
@@ -21,17 +22,20 @@ export const clockText = (t: number, fps: number) => {
 function snap(t: number, near: number, skip: string[], off: boolean): number {
   const p = project()
   if (!off) {
-    let best = near, to: number | null = null
+    // With a beat, anything else has to be nearer than the next beat to win.
+    const beat = p.tempo?.snap ? nearest(hitsIn(p.tempo, p.duration), t) : null
+    let best = beat === null ? near : Math.min(near, Math.abs(beat - t)), to: number | null = null
     for (const c of [0, p.duration, now(), ...p.markers, ...p.layers.filter((l) => !skip.includes(l.id)).flatMap((l) => [l.start, l.end])]) if (Math.abs(c - t) < best) { best = Math.abs(c - t); to = c }
     if (to !== null) return to
   }
+  if (!off && p.tempo?.snap) { const b = nearest(hitsIn(p.tempo, p.duration), t); if (b !== null) return b }
   return Math.round(t * p.fps) / p.fps
 }
 
 export function Timeline() {
   const HEAD = useSyncExternalStore(onSmall, () => SMALL.matches) ? 122 : 190
   const p = useStore((s) => s.project), selected = useStore((s) => s.selected), key = useStore((s) => s.key), picked = useStore((s) => s.keys)
-  const playing = usePlayer((s) => s.playing), looping = usePlayer((s) => s.looping), speed = usePlayer((s) => s.speed), range = usePlayer((s) => s.range)
+  const playing = usePlayer((s) => s.playing), looping = usePlayer((s) => s.looping), speed = usePlayer((s) => s.speed), range = usePlayer((s) => s.range), clicking = usePlayer((s) => s.clicking)
   const box = useRef<HTMLDivElement>(null), head = useRef<HTMLDivElement>(null), clock = useRef<HTMLElement>(null)
   const [room, setRoom] = useState(800)
   const [zoom, setZoom] = useState(1)
@@ -65,7 +69,12 @@ export function Timeline() {
   }, [])
 
   const timeAt = (e: { clientX: number }) => (e.clientX - box.current!.getBoundingClientRect().left + box.current!.scrollLeft - HEAD) / pps
-  const scrub = (e: PE) => { if (e.buttons & 1) { e.currentTarget.setPointerCapture(e.pointerId); seek(timeAt(e)) } }
+  const scrub = (e: PE) => { if (e.buttons & 1) { 
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const t = timeAt(e), q = project(), b = q.tempo?.snap && !e.altKey ? nearest(hitsIn(q.tempo, q.duration), t) : null
+    if (b !== null && Math.abs(b - t) < 7 / pps) seek(b, true)
+    else seek(t)
+  } }
 
   const gesture = (e: PE, onMove: (dt: number, ev: PointerEvent) => void, onClick = () => {}) => {
     const x0 = e.clientX, s0 = box.current!.scrollLeft
@@ -88,8 +97,8 @@ export function Timeline() {
       if (part === 'move') {
         const first = Math.min(...ids.map((i) => orig.get(i)!.start)), len = l.end - l.start
         const a = snap(l.start + dt, near, ids, ev.altKey), b = snap(l.end + dt, near, ids, ev.altKey) - len
-        const d = Math.max(-first, (Math.abs(a - l.start - dt) <= Math.abs(b - l.start - dt) ? a : b) - l.start)
-        updateLayers(ids, (x) => ({ ...x, start: orig.get(x.id)!.start + d, end: orig.get(x.id)!.end + d }), 'bar')
+        const d = Math.max(-first, (Math.abs(a - l.start - dt) <= Math.abs(b - l.start - dt) ? a : b) - l.start), beat = !ev.altKey && project().tempo?.snap ? Math.max(-first, a - l.start) : d
+        updateLayers(ids, (x) => ({ ...x, start: orig.get(x.id)!.start + beat, end: orig.get(x.id)!.end + beat }), 'bar')
       } else if (part === 'l') {
         const start = Math.max(0, Math.min(l.end - 0.05, snap(l.start + dt, near, ids, ev.altKey))), d = start - l.start
         // Keyframes stay where they are on the timeline while the edge moves.
@@ -164,6 +173,8 @@ export function Timeline() {
           <button type="button" title="Forward one frame (Right)" aria-label="Forward one frame" onClick={() => step(1)}><Icon name="forward" /></button>
           <button type="button" aria-pressed={looping} title="Repeat" aria-label="Repeat" onClick={() => setLooping(!looping)}><Icon name="repeat" /></button>
           <button type="button" aria-pressed={!!range} aria-label={range ? 'Clear the range' : 'Repeat a range'} title={range ? 'Play the whole project again' : 'Repeat only a part: set its start (I) and end (O) at the playhead'} onClick={() => (range ? setRange(null) : say('Move the playhead and press I for the start and O for the end of the part to repeat.'))}><Icon name="range" /></button>
+          <button type="button" aria-pressed={!!p.tempo?.snap} aria-label="Snap to the beat" title={p.tempo ? 'Snap to the beat (hold Alt to move freely)' : 'Set the beat (B)'} onClick={toggleBeatSnap}><Icon name="magnet" /></button>
+          <button type="button" aria-pressed={!!p.tempo && clicking} aria-label="Metronome" title="Metronome: a click on every beat while playing. It is not exported." onClick={() => { if (!p.tempo) openBeat(); setClicking(!clicking || !p.tempo) }}><Icon name="beat" /></button>
           <select aria-label="Playback speed" title="Playback speed. Exports are not affected." value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>{[0.1, 0.25, 0.5, 1, 2].map((v) => <option key={v} value={v}>{v}×</option>)}</select>
           <b className="clock" ref={clock} />
           <span className="dim">/ {clockText(p.duration, p.fps)}</span>
@@ -178,11 +189,13 @@ export function Timeline() {
           <div className="ruler" onPointerDown={scrub} onPointerMove={scrub}>
             <span className="thead" />
             <div className="ticks">
+              {p.tempo && <BarNumbers tempo={p.tempo} duration={p.duration} pps={pps} />}
               {range && <s style={{ left: range.a * pps, width: (range.b - range.a) * pps }} />}
-              {Array.from({ length: Math.floor(p.duration / tick) + 1 }, (_, i) => <i key={i} style={{ left: i * tick * pps }}>{Number((i * tick).toFixed(2))}s</i>)}
+              {!p.tempo && Array.from({ length: Math.floor(p.duration / tick) + 1 }, (_, i) => <i key={i} style={{ left: i * tick * pps }}>{Number((i * tick).toFixed(2))}s</i>)}
               {p.markers.map((m) => <b key={m} style={{ left: m * pps }} title="Marker. Double-click to remove." onDoubleClick={() => update((q) => ({ ...q, markers: q.markers.filter((x) => x !== m) }))} />)}
             </div>
           </div>
+          {p.tempo && <BeatLines tempo={p.tempo} duration={p.duration} pps={pps} left={HEAD} />}
           <div className={`trow camrow${camOn ? ' sel' : ''}`}>
             <div className="thead"><button type="button" className="nm" title="Select the camera (C)" onClick={() => select([CAMERA])}><i>⌖</i>Camera</button></div>
             <div className="lane" onPointerDown={(e) => { if (!e.button) select([CAMERA]) }}>
@@ -225,6 +238,30 @@ export function Timeline() {
     </section>
   )
 }
+
+/** Lines of the beat over all rows. Those that would stand too close are left out. */
+const BeatLines = memo(function BeatLines({ tempo, duration, pps, left }: { tempo: Tempo; duration: number; pps: number; left: number }) {
+  const d = ['', '', ''], last = [-99, -99, -99]
+  for (const s of stepsIn(tempo, duration)) {
+    if (!s.hit && s.level === 2) continue
+    const x = Math.round(s.t * pps) + 0.5
+    // A finer line needs room to the coarser ones as well.
+    if (last.slice(0, s.level + 1).some((v) => x - v < (s.level === 0 ? 4 : 6))) continue
+    last[s.level] = x
+    d[s.level] += `M${x} 0V6000`
+  }
+  return <svg className="beats" style={{ left, width: duration * pps }} aria-hidden="true">{d.map((q, i) => <path key={i} d={q} className={`b${i}`} />)}</svg>
+})
+/** Bar numbers in the ruler, and a flag where a part of the beat starts. */
+const BarNumbers = memo(function BarNumbers({ tempo, duration, pps }: { tempo: Tempo; duration: number; pps: number }) {
+  const bars = firstBars(tempo.parts), at = tempo.parts.map((q) => q.at * pps), out: { x: number; bar: number }[] = [], all = stepsIn(tempo, duration).filter((s) => s.level === 0)
+  const least = Math.min(...all.slice(1).map((s, i) => s.t - all[i].t).filter((v) => v > 0.05), duration) * pps, every = 2 ** Math.max(0, Math.ceil(Math.log2(34 / Math.max(0.01, least))))
+  for (const s of all) { const x = s.t * pps; if ((s.bar - 1) % every === 0 && !at.some((a) => x > a - 26 && x < a + 104)) out.push({ x, bar: s.bar }) }
+  return <>
+    {out.map((o) => <i key={o.bar} style={{ left: o.x }}>{o.bar}</i>)}
+    {tempo.parts.map((q, i) => <button type="button" key={i} className="flag" style={{ left: at[i] }} title={`From bar ${bars[i]}: ${q.bpm} BPM, ${q.beats}/${q.unit}. Click to change.`} onPointerDown={(e) => e.stopPropagation()} onClick={() => openBeat(i)}>{bars[i]} <b>{q.bpm} · {q.beats}/{q.unit}</b></button>)}
+  </>
+})
 
 function AudioRow({ pps, width }: { pps: number; width: number }) {
   const a = useStore((s) => s.project.audio)!, name = useStore((s) => s.project.assets[a.asset]?.name)
