@@ -1,4 +1,6 @@
 import { beatsOf } from '../engine/tempo'
+import { openMenu } from './ContextMenu'
+import { propMenu } from './menus'
 import { useState } from 'react'
 import { openDialog, say } from '../actions'
 import { buildFlight, cameraMove, frameAll, frameLayer, keyTarget, type CameraMove, type Flight, type FlightLayout } from '../engine/camera'
@@ -37,7 +39,7 @@ export function CameraPane() {
   const rows = [...new Map(layers.map((l) => [l.row, l.name])).entries()].filter(([r]) => layers.filter((l) => l.row === r).length > 1)
   const ids = layers.filter((l) => !l.pinned && (pick === 'text' ? l.type === 'text' : pick === 'all' || l.row === pick)).map((l) => l.id)
   const num = (p: CamProp, label: string, step: number, min?: number, max?: number) => (
-    <Num key={p} label={label} step={step} min={min} max={max} value={propAt(cam, p, time)} onChange={(v) => setCamera((c) => withProp(c, p, now(), v), 'cam' + p)}
+    <Num key={p} label={label} step={step} min={min} max={max} value={propAt(cam, p, time)} onChange={(v) => setCamera((c) => withProp(c, p, now(), v), 'cam' + p)} onMenu={(e) => openMenu(e, ...propMenu(CAMERA, p, label, now(), []))}
       extra={<button type="button" className={`kf${cam.tracks[p] ? ' on' : ''}${keyAt(cam, p, time) ? ' here' : ''}`} title={keyAt(cam, p, time) ? 'Remove this keyframe' : 'Add a keyframe at the playhead'} aria-label={`Keyframe for camera ${label}`}
         onPointerDown={(e) => e.stopPropagation()} onClick={() => setCamera((c) => toggleKey(c, p, now()))}>◆</button>} />
   )
@@ -47,7 +49,7 @@ export function CameraPane() {
       <KeyEditor id={CAMERA} length={project().duration} />
       <Section title="Position" extra={<button type="button" className="link" title="Keyframe position, zoom and rotation here (K)" onClick={keyAll}>Key all</button>}>
         {num('x', 'X', 1)}{num('y', 'Y', 1)}{num('zoom', 'Zoom', 0.01, 0.01, 50)}{num('rotation', 'Rotation (°)', 1)}{num('z', 'Forward', 10)}{num('shake', 'Shake', 1, 0, 500)}
-        <div className="row wide"><button type="button" onClick={frameSelection}>Show everything here</button><button type="button" onClick={() => { setCamera(makeCamera); say('Camera reset.') }}>Reset</button></div>
+        <div className="row wide"><button type="button" onClick={frameSelection}>Show everything here</button><button type="button" onClick={resetCamera}>Reset</button></div>
       </Section>
       <Section title="Quick moves">
         <div className="wide moves">{MOVES.map(([m, name, note]) => <button type="button" key={m} title={note} onClick={() => {
@@ -77,6 +79,7 @@ export function CameraPane() {
 }
 
 /** Keyframes the camera's whole position at the playhead. */
+export function resetCamera() { setCamera(makeCamera); say('Camera reset.') }
 export function keyAll() {
   const t = now()
   setCamera((c) => (Object.keys(REST_CAMERA) as CamProp[]).filter((p) => ['x', 'y', 'z', 'zoom', 'rotation'].includes(p)).reduce((o, p) => (keyAt(o, p, t) ? o : toggleKey(o, p, t)), c))
