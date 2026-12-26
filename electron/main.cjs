@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, shell } = require('electron')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
@@ -127,6 +127,10 @@ function createWindow() {
       if (url.startsWith('https://')) shell.openExternal(url)
       else { guide.close(); win?.focus() }
     })
+  })
+  // Browsers bring this menu for text fields, Electron does not. Elsewhere the page shows its own and stops the event.
+  win.webContents.on('context-menu', (_e, m) => {
+    if (m.isEditable) Menu.buildFromTemplate([{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { type: 'separator' }, { role: 'selectAll' }]).popup({ window: win })
   })
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(ORIGIN + '/')) e.preventDefault() })
   win.webContents.on('will-prevent-unload', (e) => {
