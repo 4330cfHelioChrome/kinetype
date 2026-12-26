@@ -1,13 +1,16 @@
+import { sample, scaleNodes } from './pen'
 import type { ShapeLayer } from './types'
+
+type Form = Pick<ShapeLayer, 'shape' | 'w' | 'h' | 'points' | 'radius'> & Partial<Pick<ShapeLayer, 'nodes' | 'closed'>>
 
 type Pt = [number, number]
 type C2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 
 const arc = (x: number, y: number, r: number, from: number): Pt[] => Array.from({ length: 9 }, (_, i) => { const a = ((from + i * 11.25) * Math.PI) / 180; return [x + Math.cos(a) * r, y + Math.sin(a) * r] })
 /** Corners of a shape around its center, or null for rectangles and ellipses, which the canvas can draw itself. */
-export function corners(l: Pick<ShapeLayer, 'shape' | 'w' | 'h' | 'points' | 'radius'>): Pt[] | null {
+export function corners(l: Form): Pt[] | null {
   const { shape, w, h } = l, x = w / 2, y = h / 2
-  if (shape === 'rect' || shape === 'ellipse') return null
+  if (shape === 'rect' || shape === 'ellipse' || shape === 'path') return null
   if (shape === 'line') return [[-x, 0], [x, 0]]
   if (shape === 'arrow') { const n = Math.min(w * 0.6, h * 0.9), s = h * 0.2; return [[-x, -s], [x - n, -s], [x - n, -y], [x, 0], [x - n, y], [x - n, s], [-x, s]] }
   if (shape === 'cross') { const a = Math.min(w, h) / 6; return [[-a, -y], [a, -y], [a, -a], [x, -a], [x, a], [a, a], [a, y], [-a, y], [-a, a], [-x, a], [-x, -a], [-a, -a]] }
@@ -22,12 +25,12 @@ export function corners(l: Pick<ShapeLayer, 'shape' | 'w' | 'h' | 'points' | 'ra
   const n = shape === 'triangle' ? 3 : Math.max(3, Math.round(l.points)), star = shape === 'star', steps = star ? n * 2 : n
   return Array.from({ length: steps }, (_, i) => { const a = (i / steps) * Math.PI * 2 - Math.PI / 2, r = star && i % 2 ? 0.45 : 1; return [Math.cos(a) * r * x, Math.sin(a) * r * y] })
 }
-export const closed = (l: Pick<ShapeLayer, 'shape'>) => l.shape !== 'line'
+export const closed = (l: Pick<Form, 'shape' | 'closed'>) => l.shape !== 'line' && !(l.shape === 'path' && !l.closed)
 
 /** Length of the outline. */
-export function perimeter(l: Pick<ShapeLayer, 'shape' | 'w' | 'h' | 'points' | 'radius'>): number {
-  const { w, h } = l, pts = corners(l)
-  if (pts) return pts.reduce((sum, p, i) => (i || closed(l) ? sum + Math.hypot(p[0] - pts.at(i - 1)![0], p[1] - pts.at(i - 1)![1]) : sum), 0)
+export function perimeter(l: Form): number {
+  const { w, h } = l, pts = l.shape === 'path' ? sample(scaleNodes(l.nodes ?? [], w, h), !!l.closed) : corners(l)
+  if (pts) return pts.reduce((sum, p, i) => (i || (closed(l) && l.shape !== 'path') ? sum + Math.hypot(p[0] - pts.at(i - 1)![0], p[1] - pts.at(i - 1)![1]) : sum), 0)
   if (l.shape === 'rect') return 2 * (w + h) - (8 - 2 * Math.PI) * Math.max(0, Math.min(l.radius, w / 2, h / 2))
   const a = w / 2, b = h / 2, k = ((a - b) / (a + b)) ** 2
   return Math.PI * (a + b) * (1 + (3 * k) / (10 + Math.sqrt(4 - 3 * k)))
@@ -37,6 +40,12 @@ export function shapePath(ctx: C2D, l: ShapeLayer) {
   const { w, h } = l, pts = corners(l)
   ctx.beginPath()
   if (pts) { pts.forEach(([x, y]) => ctx.lineTo(x, y)); if (closed(l)) ctx.closePath() }
+  else if (l.shape === 'path') {
+    const ns = scaleNodes(l.nodes, w, h)
+    if (ns.length) ctx.moveTo(ns[0].x, ns[0].y)
+    for (let i = 1; i < ns.length + (l.closed ? 1 : 0); i++) { const a = ns[i - 1], b = ns[i % ns.length]; ctx.bezierCurveTo(a.x + a.ox, a.y + a.oy, b.x + b.ix, b.y + b.iy, b.x, b.y) }
+    if (l.closed) ctx.closePath()
+  }
   else if (l.shape === 'rect') ctx.roundRect(-w / 2, -h / 2, w, h, Math.max(0, Math.min(l.radius, w / 2, h / 2)))
   // From the top and clockwise, like the hands of a clock.
   else { ctx.ellipse(0, 0, w / 2, h / 2, 0, -Math.PI / 2, Math.PI * 1.5); ctx.closePath() }
