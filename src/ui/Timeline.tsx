@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as PE } from 'react'
-import { say } from '../actions'
+import { PROP_NAMES, say } from '../actions'
 import { peaks } from '../engine/beats'
-import { ANIM_PROPS, type AnimProp, type Layer } from '../engine/types'
+import { ANIM_PROPS, CAM_PROPS, type Keyframe, type Layer } from '../engine/types'
 import { audioMono, onMedia } from '../media'
-import { now, seek, setLooping, step, subscribe as onPlayer, toggle, usePlayer } from '../player'
-import { endGesture, get, project, reorder, rowsOf, select, update, updateLayers, useStore } from '../store'
+import { now, seek, setLooping, setRange, setSpeed, step, subscribe as onPlayer, toggle, usePlayer } from '../player'
+import { CAMERA, endGesture, get, keysOf, project, reorder, rowsOf, select, update, updateAnimated, updateLayers, useStore } from '../store'
 
 const HEAD = 190
 export const clockText = (t: number, fps: number) => {
@@ -25,7 +25,7 @@ function snap(t: number, near: number, skip: string[], off: boolean): number {
 
 export function Timeline() {
   const p = useStore((s) => s.project), selected = useStore((s) => s.selected), key = useStore((s) => s.key)
-  const playing = usePlayer((s) => s.playing), looping = usePlayer((s) => s.looping)
+  const playing = usePlayer((s) => s.playing), looping = usePlayer((s) => s.looping), speed = usePlayer((s) => s.speed), range = usePlayer((s) => s.range)
   const box = useRef<HTMLDivElement>(null), head = useRef<HTMLDivElement>(null), clock = useRef<HTMLElement>(null)
   const [room, setRoom] = useState(800)
   const [zoom, setZoom] = useState(1)
@@ -73,7 +73,7 @@ export function Timeline() {
   const barDown = (e: PE, l: Layer, part: 'move' | 'l' | 'r') => {
     if (e.button) return
     e.stopPropagation()
-    const cur = get().selected
+    const cur = get().selected.filter((i) => i !== CAMERA)
     if (e.shiftKey || e.ctrlKey || e.metaKey) select(cur.includes(l.id) ? cur.filter((i) => i !== l.id) : [...cur, l.id])
     else if (!cur.includes(l.id) || key) select(cur.includes(l.id) ? cur : [l.id])
     if (l.locked) return
@@ -92,22 +92,33 @@ export function Timeline() {
       } else updateLayers(ids, (x) => ({ ...x, end: Math.max(l.start + 0.05, snap(l.end + dt, near, ids, ev.altKey)) }), 'bar')
     })
   }
-  const keyDown = (e: PE, l: Layer, prop: AnimProp, t: number) => {
+  const keyDown = (e: PE, id: string, prop: string, t: number, start: number, length: number, locked: boolean) => {
     if (e.button) return
     e.stopPropagation()
-    select([l.id], { layer: l.id, prop, t })
-    const orig = l.tracks[prop]!
-    if (l.locked) return
+    select([id], { layer: id, prop, t })
+    if (locked) return
+    const orig = keysOf(id, prop), whole = e.shiftKey
     gesture(e, (dt, ev) => {
-      const nt = Math.max(0, Math.min(l.end - l.start, snap(l.start + t + dt, 7 / pps, [], ev.altKey) - l.start))
-      if (orig.some((q) => q.t !== t && Math.abs(q.t - nt) < 0.004)) return
-      updateLayers([l.id], (x) => ({ ...x, tracks: { ...x.tracks, [prop]: orig.map((q) => (q.t === t ? { ...q, t: nt } : q)).sort((a, b) => a.t - b.t) } }), 'key')
-      select([l.id], { layer: l.id, prop, t: nt })
+      const nt = Math.max(0, Math.min(length, snap(start + t + dt, 7 / pps, [], ev.altKey) - start)), d = nt - t
+      // Shift moves this keyframe and all that follow, which keeps the rhythm of a finished move.
+      const next = orig.map((q) => (q.t === t || (whole && q.t > t) ? { ...q, t: q.t + d } : q)).sort((x, y) => x.t - y.t)
+      if (next.some((q, i) => q.t > length + 0.001 || (i > 0 && q.t - next[i - 1].t < 0.004))) return
+      updateAnimated(id, (x) => ({ ...x, tracks: { ...x.tracks, [prop]: next } }), 'key')
+      select([id], { layer: id, prop, t: t + d })
     })
   }
+  const keyRow = (id: string, prop: string, keys: Keyframe[], start: number, length: number, locked: boolean) => (
+    <div className="trow krow" key={id + prop}>
+      <div className="thead">{PROP_NAMES[prop]}</div>
+      <div className="lane">
+        {keys.map((q) => <button type="button" key={q.t} aria-label={`${PROP_NAMES[prop]} keyframe at ${(start + q.t).toFixed(2)} s`} title="Drag to move. Shift+drag moves all that follow." className={`key${key?.layer === id && key.prop === prop && key.t === q.t ? ' on' : ''}`} style={{ left: (start + q.t) * pps }}
+          onPointerDown={(e) => keyDown(e, id, prop, q.t, start, length, locked)} onDoubleClick={() => seek(start + q.t)} />)}
+      </div>
+    </div>
+  )
 
   const steps = [0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 120], tick = steps.find((s) => s * pps > 56) ?? 300
-  const rows = rowsOf(p).reverse()
+  const rows = rowsOf(p).reverse(), camOn = selected[0] === CAMERA
   return (
     <section className="pane timeline" aria-label="Timeline">
       <div className="ptabs"><span className="ptab on">Timeline</span>
@@ -117,6 +128,8 @@ export function Timeline() {
           <button type="button" className="play" title="Play or pause (Space)" onClick={toggle}>{playing ? 'Pause' : 'Play'}</button>
           <button type="button" title="Forward one frame (Right)" aria-label="Forward one frame" onClick={() => step(1)}>▸</button>
           <button type="button" aria-pressed={looping} title="Repeat" onClick={() => setLooping(!looping)}>Repeat</button>
+          <button type="button" aria-pressed={!!range} title={range ? 'Play the whole project again' : 'Repeat only a part: set its start (I) and end (O) at the playhead'} onClick={() => (range ? setRange(null) : say('Move the playhead and press I for the start and O for the end of the part to repeat.'))}>{range ? 'Clear range' : 'Range'}</button>
+          <select aria-label="Playback speed" title="Playback speed. Exports are not affected." value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>{[0.1, 0.25, 0.5, 1, 2].map((v) => <option key={v} value={v}>{v}×</option>)}</select>
           <b className="clock" ref={clock} />
           <span className="dim">/ {clockText(p.duration, p.fps)}</span>
         </div>
@@ -130,10 +143,19 @@ export function Timeline() {
           <div className="ruler" onPointerDown={scrub} onPointerMove={scrub}>
             <span className="thead" />
             <div className="ticks">
+              {range && <s style={{ left: range.a * pps, width: (range.b - range.a) * pps }} />}
               {Array.from({ length: Math.floor(p.duration / tick) + 1 }, (_, i) => <i key={i} style={{ left: i * tick * pps }}>{Number((i * tick).toFixed(2))}s</i>)}
               {p.markers.map((m) => <b key={m} style={{ left: m * pps }} title="Marker. Double-click to remove." onDoubleClick={() => update((q) => ({ ...q, markers: q.markers.filter((x) => x !== m) }))} />)}
             </div>
           </div>
+          <div className={`trow camrow${camOn ? ' sel' : ''}`}>
+            <div className="thead"><button type="button" className="nm" title="Select the camera (C)" onClick={() => select([CAMERA])}><i>⌖</i>Camera</button></div>
+            <div className="lane" onPointerDown={(e) => { if (!e.button) select([CAMERA]) }}>
+              {!camOn && [...new Set(CAM_PROPS.flatMap((n) => (p.camera.tracks[n] ?? []).map((q) => q.t)))].map((t) => <span key={t} className="key mini-key" style={{ left: t * pps }} />)}
+              {camOn && !Object.keys(p.camera.tracks).length && <em>No keyframes yet. Use Quick moves or ◆ on the right.</em>}
+            </div>
+          </div>
+          {camOn && CAM_PROPS.filter((n) => p.camera.tracks[n]?.length).map((n) => keyRow(CAMERA, n, p.camera.tracks[n]!, 0, p.duration, false))}
           {!rows.length && <p className="tempty">No layers yet. Add text from the toolbar, or click a preset.</p>}
           {rows.map((row) => {
             const ls = p.layers.filter((l) => l.row === row), one = ls.find((l) => selected.includes(l.id)), first = one ?? ls[0], ids = ls.map((l) => l.id)
@@ -157,15 +179,7 @@ export function Timeline() {
                     ))}
                   </div>
                 </div>
-                {one && open.map((n) => (
-                  <div className="trow krow" key={n}>
-                    <div className="thead">{n}</div>
-                    <div className="lane">
-                      {one.tracks[n]!.map((q) => <button type="button" key={q.t} aria-label={`${n} keyframe at ${q.t.toFixed(2)} s`} className={`key${key?.layer === one.id && key.prop === n && key.t === q.t ? ' on' : ''}`} style={{ left: (one.start + q.t) * pps }}
-                        onPointerDown={(e) => keyDown(e, one, n, q.t)} onDoubleClick={() => seek(one.start + q.t)} />)}
-                    </div>
-                  </div>
-                ))}
+                {one && open.map((n) => keyRow(one.id, n, one.tracks[n]!, one.start, one.end - one.start, one.locked))}
               </div>
             )
           })}
