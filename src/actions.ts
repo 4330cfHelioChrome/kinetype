@@ -1,20 +1,22 @@
 import { useSyncExternalStore } from 'react'
 import { dbGet, dbPut } from './db'
 import { detectBeats } from './engine/beats'
+import { clearEffects, toggleEffect, type Effect } from './engine/effects'
 import { sequence, styleOf } from './engine/layers'
 import { makeAnim, makeLoop } from './engine/presets'
 import { emptyProject, makeImage, makeShape, makeText, parseProject, uid } from './engine/project'
+import { COUNTER } from './engine/text'
 import { codeOf, compile, ScriptError } from './engine/script'
 import type { Layer, ShapeKind, Unit } from './engine/types'
 import { download, fileName } from './export/web'
 import { KOREAN_FONTS, LATIN_FONTS } from './fonts'
 import { audioBuffer, audioMono, decodeImage, loadAssets, readDataUrl } from './media'
 import { cleanLibrary, embedFonts, library, loadLibraryFonts, saveLibrary, type SavedFont } from './library'
-import { now, pause, seek } from './player'
+import { isPlaying, now, pause, seek } from './player'
 import { addLayers, animated, CAMERA, get, load, project, select, serialize, update, updateLayers } from './store'
 
 export type DialogName = 'export' | 'lyrics' | 'help' | null
-let ui = { status: 'Click a preset to start, or pick a template', bad: false, dialog: null as DialogName, presetTab: 'in' as 'in' | 'loop' | 'out' | 'code', scene: false, left: 'presets' as 'presets' | 'workspace' | 'templates', right: 'props' as 'props' | 'code', panel: 'time' as 'lib' | 'props' | 'time' | '', multi: false }
+let ui = { status: 'Click a preset to start, or pick a template', bad: false, dialog: null as DialogName, presetTab: 'in' as 'in' | 'loop' | 'out' | 'fx' | 'code', scene: false, left: 'presets' as 'presets' | 'workspace' | 'templates', right: 'props' as 'props' | 'code', panel: 'time' as 'lib' | 'props' | 'time' | '', multi: false }
 const subs = new Set<() => void>()
 const set = (o: Partial<typeof ui>) => { ui = { ...ui, ...o }; subs.forEach((f) => f()) }
 export const useUi = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f) } }, () => ui)
@@ -47,6 +49,13 @@ export const focusText = () => { openTab('props'); requestAnimationFrame(() => {
   const el = document.getElementById('layer-text') as HTMLTextAreaElement | null; el?.focus()
   el?.select()
 }) }
+/** A number that counts from 0 to 100. The text around {n} stays. */
+export function addCounter() {
+  const { height, width } = project(), at = span()
+  addLayers([makeText('{n}', { name: 'Number', size: Math.round(Math.min(height, width) * 0.3), ...at, counter: { ...COUNTER, duration: Math.min(2, at.end - at.start) }, in: { ...makeAnim('fade'), unit: 'layer' } })])
+  openTab('props')
+  say('Write text around {n}, for example "${n}" or "{n}%". The numbers are under Counting number.')
+}
 export const addShape = (k: ShapeKind) => addLayers([makeShape(k, { ...span(), in: makeAnim(k === 'line' ? 'wipe' : 'pop') })])
 
 export function applyPreset(phase: 'in' | 'loop' | 'out', id: string | null) {
@@ -59,6 +68,15 @@ export function applyPreset(phase: 'in' | 'loop' | 'out', id: string | null) {
   const l = project().layers.find((x) => x.id === ids[0])
   if (l && id) seek(phase === 'out' ? Math.max(l.start, l.end - 1.5) : l.start)
 }
+
+export function applyEffect(e: Effect) {
+  if (!project().layers.some((l) => get().selected.includes(l.id))) addText()
+  updateLayers(get().selected, (l) => toggleEffect(l, e))
+  const l = project().layers.find((x) => x.id === get().selected[0])
+  // Goes past the entrance, where there is little to see of an effect.
+  if (l && !isPlaying() && (now() < l.start + 1.2 || now() >= l.end)) seek(Math.min(l.end - 0.05, l.start + 1.2))
+}
+export const noEffects = () => updateLayers(get().selected, clearEffects)
 
 const openPicker = (accept: string, multiple = false) => new Promise<File[]>((ok) => {
   const el = document.createElement('input')
@@ -188,7 +206,7 @@ export function cutToMarkers() {
 }
 
 export const PROP_NAMES: Record<string, string> = {
-  x: 'X', y: 'Y', z: 'Depth', scale: 'Scale', rotation: 'Rotation', skew: 'Slant', sx: 'Stretch X', sy: 'Stretch Y', opacity: 'Opacity', blur: 'Blur', tracking: 'Letter spacing', bend: 'Bend', along: 'Along the curve', zoom: 'Zoom', shake: 'Shake', dof: 'Depth blur', focus: 'Focus depth',
+  x: 'X', y: 'Y', z: 'Depth', scale: 'Scale', rotation: 'Rotation', skew: 'Slant', sx: 'Stretch X', sy: 'Stretch Y', opacity: 'Opacity', blur: 'Blur', tracking: 'Letter spacing', bend: 'Bend', along: 'Along the curve', mix: 'Color blend', fx: 'Effect strength', trimStart: 'Line start', trimEnd: 'Line end', trimShift: 'Line shift', zoom: 'Zoom', shake: 'Shake', dof: 'Depth blur', focus: 'Focus depth',
 }
 /** Jumps to the previous or next keyframe or edge of the selection. */
 export function seekKey(dir: 1 | -1) {
