@@ -257,3 +257,9 @@ dialog input[type=text], dialog textarea, dialog select { background: var(--bg);
 .marquee { position: absolute; z-index: 3; border: 1px solid #e3c34a; background: rgba(227, 195, 74, .15); pointer-events: none; }
 .more summary { cursor: pointer; color: var(--dim); font-size: 12px; padding: 2px 0 6px; }
 .nm em[title] { margin: 0 6px 0 0; }
+.beats { position: absolute; top: 0; height: 100%; z-index: 1; pointer-events: none; overflow: hidden; }
+.beats path { stroke-width: 1; fill: none; } .beats .b0 { stroke: rgba(227, 195, 74, .42); } .beats .b1 { stroke: rgba(255, 255, 255, .17); } .beats .b2 { stroke: rgba(255, 255, 255, .08); }
+.flag { position: absolute; bottom: 0; height: 100%; padding: 0 6px 0 4px; background: var(--panel); border: 0; border-left: 2px solid #e3c34a; color: var(--dim); font: 10px/1 var(--mono); white-space: nowrap; } .ticks .flag b { position: static; width: auto; height: auto; margin: 0; background: none; clip-path: none; color: #e3c34a; font-weight: 400; } .flag:hover { background: var(--line2); }
+.parts { display: flex; flex-direction: column; gap: 3px; } .parts button { display: flex; gap: 10px; background: var(--panel); border: 1px solid var(--line2); color: var(--dim); font-size: 12px; padding: 5px 9px; text-align: left; } .parts b { flex: 1; } .parts button:hover { border-color: var(--dim); color: var(--text); } .parts button[aria-pressed=true] { background: var(--pick); border-color: var(--text); color: var(--text); }
+.steps { display: flex; flex-wrap: wrap; gap: 3px; } .steps button { flex: 1 1 13px; min-width: 13px; max-width: 34px; height: 24px; padding: 0; background: var(--panel); border: 1px solid var(--line2); } .steps .first { border-bottom: 2px solid var(--dim); } .steps button[aria-pressed=true] { background: #e3c34a; }
+.row.tight { gap: 4px; flex-wrap: nowrap; } .row.tight button { flex: 1; padding: 4px 2px; justify-content: center; }
