@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { didStep } from './steps'
 import { fail, say } from './actions'
 import { dbGet, dbPut } from './db'
 import { desktop, type Moved, type ProjectFile } from './desktop'
@@ -100,6 +101,7 @@ export async function openFile(f: File) { if (desktop) await openStored(await de
 
 /** Starts a new project or a template. In a browser, Undo brings the old project back; the program asks and starts a new file. */
 export async function replaceProject(make: () => Project, at: number, text: string) {
+  didStep('start')
   if (!(await leave())) return
   pause()
   if (desktop) { load(make()); belongs(null) } else { update(make); select([]) }
