@@ -1,28 +1,36 @@
-import { useEffect, useState } from 'react'
-import { pickAudio, pickFont, saveStyle, say, setPresetTab } from '../actions'
-import { desktop, systemFonts } from '../desktop'
+import { openTab, pickAudio, saveStyle, useUi, say, setPresetTab } from '../actions'
+import { desktop } from '../desktop'
 import { curveOf, makePath } from '../engine/curve'
 import { keyAt, propAt, toggleKey, withProp } from '../engine/keyframes'
 import { IN_OUT, LOOPS, makeAnim, makeLoop } from '../engine/presets'
 import { alignLayer, closeCircle, fitText, type AlignTo } from '../engine/layers'
 import { layerBox, layoutOf } from '../engine/render'
 import type { AnimProp, AnimSpec, FromState, Layer, Paint, Project, TextLayer, TextPath } from '../engine/types'
-import { KOREAN_FONTS, LATIN_FONTS } from '../fonts'
 import { seek, usePlayer } from '../player'
 import { CAMERA, get, update, updateLayers, useStore } from '../store'
 import { CameraPane } from './CameraPane'
+import { CodePane, CodeSection } from './CodePane'
 import { Ease } from './Curve'
 import { Check, Color, Num, Pick, Section, Seg } from './fields'
+import { FontPicker } from './FontPicker'
+import { Icon } from './icons'
 import { KeyEditor } from './KeyEditor'
 
 const UNITS: [string, string][] = [['char', 'Letter'], ['word', 'Word'], ['line', 'Line'], ['layer', 'Whole']]
-const ALIGN: [AlignTo, string, string][] = [['left', '⇤', 'Align left'], ['centerX', '↔', 'Center horizontally'], ['right', '⇥', 'Align right'], ['top', '⤒', 'Align top'], ['centerY', '↕', 'Center vertically'], ['bottom', '⤓', 'Align bottom']]
+const ALIGN: [AlignTo, string][] = [['left', 'Align left'], ['centerX', 'Center horizontally'], ['right', 'Align right'], ['top', 'Align top'], ['centerY', 'Center vertically'], ['bottom', 'Align bottom']]
 const SIZES: [string, string][] = [['1920x1080', '16:9 landscape'], ['1080x1920', '9:16 vertical'], ['1080x1080', '1:1 square'], ['1080x1350', '4:5 portrait'], ['3840x2160', '4K landscape'], ['2160x3840', '4K vertical']]
 
 export function Inspector() {
   const selected = useStore((s) => s.selected), project = useStore((s) => s.project)
   const layer = project.layers.find((l) => l.id === selected[0])
-  return <div className="props">{selected[0] === CAMERA ? <CameraPane /> : layer ? <LayerProps key={layer.id} layer={layer} count={selected.length} project={project} /> : <ProjectProps p={project} />}</div>
+  const tab = useUi().right
+  return <>
+    <div className="ptabs" role="tablist">
+      <button type="button" role="tab" className="ptab" aria-selected={tab === 'props'} onClick={() => openTab('props')}>Properties</button>
+      <button type="button" role="tab" className="ptab" aria-selected={tab === 'code'} onClick={() => openTab('code')}>Code</button>
+    </div>
+    {tab === 'code' ? <CodePane key={layer?.id} layer={layer} /> : <div className="props">{selected[0] === CAMERA ? <CameraPane /> : layer ? <LayerProps key={layer.id} layer={layer} count={selected.length} project={project} /> : <ProjectProps p={project} />}</div>}
+  </>
 }
 
 function ProjectProps({ p }: { p: Project }) {
@@ -89,9 +97,9 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
       <div className="who"><input type="text" aria-label="Layer name" className="pname" value={l.name} onChange={(e) => only({ name: e.target.value }, 'n')} /><span>{count > 1 ? `${count} layers, edited together` : l.type}{l.locked ? ' · locked' : ''}</span></div>
       <KeyEditor id={l.id} length={l.end - l.start} />
       <div className="aligns" role="group" aria-label="Align to the canvas">
-        {ALIGN.map(([to, sign, name]) => <button type="button" key={to} title={name} aria-label={name} onClick={() => updateLayers(selected, (x) => alignLayer(project, x, to))}>{sign}</button>)}
+        {ALIGN.map(([to, name]) => <button type="button" key={to} title={name} aria-label={name} onClick={() => updateLayers(selected, (x) => alignLayer(project, x, to))}><Icon name={`a${to}`} /></button>)}
         <span className="grow" />
-        <button type="button" title="Keep this look and motion for other projects (Presets > Mine)" onClick={saveStyle}>Save style</button>
+        <button type="button" title="Keep this look and motion for other projects (Workspace)" onClick={saveStyle}>Save style</button>
       </div>
       {l.type === 'text' && <TextProps l={l} put={put} only={only} project={project} />}
       {l.type === 'text' && (
@@ -119,13 +127,14 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
       )}
       {l.type === 'image' && <Section title="Image"><Num label="Width" value={l.w} min={1} onChange={(w) => put({ w, h: (l.h / l.w) * w })} /><Num label="Height" value={l.h} min={1} onChange={(h) => put({ h, w: (l.w / l.h) * h })} /></Section>}
       <Section title="Transform">
-        {prop('x', 'X', 1)}{prop('y', 'Y', 1)}{prop('rotation', 'Rotation (°)', 1)}{prop('scale', 'Scale', 0.01, 0, 100)}{prop('opacity', 'Opacity', 0.01, 0, 1)}{prop('blur', 'Blur', 0.5, 0, 500)}{prop('z', 'Depth', 10)}{prop('skew', 'Slant (°)', 1, -80, 80)}
+        {prop('x', 'X', 1)}{prop('y', 'Y', 1)}{prop('rotation', 'Rotation (°)', 1)}{prop('scale', 'Scale', 0.01, 0, 100)}{prop('opacity', 'Opacity', 0.01, 0, 1)}{prop('blur', 'Blur', 0.5, 0, 500)}{prop('z', 'Depth', 10)}{prop('skew', 'Slant (°)', 1, -80, 80)}{prop('sx', 'Stretch X', 0.01, -20, 20)}{prop('sy', 'Stretch Y', 0.01, -20, 20)}
         {l.type === 'text' && prop('tracking', 'Letter spacing', 0.5)}
         <Check label="Ignore the camera" value={l.pinned} onChange={(pinned) => put({ pinned })} />
       </Section>
       <Motion phase="in" title="In" l={l} put={put} />
       <LoopProps l={l} put={put} />
       <Motion phase="out" title="Out" l={l} put={put} />
+      <CodeSection layer={l} />
       {l.type !== 'image' && (
         <Section title="Fill and outline">
           {!(l.type === 'shape' && l.shape === 'line') && <PaintProps value={l.fill} onChange={(fill) => put({ fill })} />}
@@ -172,26 +181,16 @@ function realign(l: TextLayer, align: TextLayer['align']): TextLayer {
   return next
 }
 
-let systemList: string[] | null = null
 function TextProps({ l, put, only, project }: { l: TextLayer; put: (o: object, t?: string) => void; only: (o: object, t?: string) => void; project: Project }) {
-  const [system, setSystem] = useState(systemList ?? [])
-  useEffect(() => { if (!systemList) void systemFonts().then((f) => { if (f.length) systemList = f; setSystem(f) }) }, [])
-  const own = Object.values(project.assets).filter((a) => a.kind === 'font').map((a) => a.name)
-  const known = [...own, ...LATIN_FONTS, ...KOREAN_FONTS, ...system].includes(l.font)
-  const group = (label: string, list: string[]) => list.length > 0 && <optgroup label={label}>{list.map((f) => <option key={f} value={f}>{f}</option>)}</optgroup>
   return (
     <Section title="Text">
       <textarea id="layer-text" className="wide" aria-label="Text" rows={3} value={l.text} style={{ textAlign: l.align }} onChange={(e) => only({ text: e.target.value }, 't')} />
-      <Pick label="Font" wide value={l.font} onChange={(font) => put({ font })} options={<>
-        {!known && <option value={l.font}>{l.font} (missing)</option>}
-        {group('In this project', own)}{group('Latin', LATIN_FONTS)}{group('Korean', KOREAN_FONTS)}{group('Installed', system)}
-      </>} />
+      <FontPicker value={l.font} onChange={(font) => put({ font })} />
       <Num label="Size" value={l.size} min={1} max={4000} onChange={(size) => put({ size })} extra={<button type="button" className="fit" title="Make the text as large as the canvas allows" onPointerDown={(e) => e.stopPropagation()} onClick={() => updateLayers(get().selected, (x) => (x.type === 'text' ? fitText(project, x) : x))}>Fit</button>} />
       <Pick label="Weight" value={String(l.weight)} options={[['300', 'Light'], ['400', 'Regular'], ['500', 'Medium'], ['700', 'Bold'], ['800', 'Extra bold'], ['900', 'Black']]} onChange={(v) => put({ weight: Number(v) })} />
       <Num label="Line height" value={l.lineHeight} step={0.05} min={0.3} max={5} onChange={(lineHeight) => put({ lineHeight })} />
       <Check label="Italic" value={l.italic} onChange={(italic) => put({ italic })} />
-      <div className="wide spread"><Seg label="Alignment" value={l.align} options={[['left', 'Left'], ['center', 'Center'], ['right', 'Right']]} onChange={(align) => updateLayers(get().selected, (x) => (x.type === 'text' ? realign(x, align) : x))} />
-        <button type="button" className="mini" onClick={() => void pickFont()}>Add font</button></div>
+      <div className="wide spread"><Seg label="Alignment" value={l.align} options={[['left', 'Left', 'left'], ['center', 'Center', 'center'], ['right', 'Right', 'right']]} onChange={(align) => updateLayers(get().selected, (x) => (x.type === 'text' ? realign(x, align) : x))} /></div>
       <Check label="Accent words" value={l.accent !== null} onChange={(v) => put({ accent: v ? '#ffd23f' : null })} />
       {l.accent !== null && <><Color label="Accent color" value={l.accent} onChange={(accent) => put({ accent })} /><p className="note wide">Put *asterisks* around the words to color.</p></>}
     </Section>
