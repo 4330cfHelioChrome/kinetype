@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { pickAudio, pickFont, saveStyle, setPresetTab } from '../actions'
+import { pickAudio, pickFont, saveStyle, say, setPresetTab } from '../actions'
 import { desktop, systemFonts } from '../desktop'
+import { curveOf, makePath } from '../engine/curve'
 import { keyAt, propAt, toggleKey, withProp } from '../engine/keyframes'
 import { IN_OUT, LOOPS, makeAnim, makeLoop } from '../engine/presets'
-import { alignLayer, fitText, type AlignTo } from '../engine/layers'
-import { layerBox } from '../engine/render'
-import type { AnimProp, AnimSpec, FromState, Layer, Paint, Project, TextLayer } from '../engine/types'
+import { alignLayer, closeCircle, fitText, type AlignTo } from '../engine/layers'
+import { layerBox, layoutOf } from '../engine/render'
+import type { AnimProp, AnimSpec, FromState, Layer, Paint, Project, TextLayer, TextPath } from '../engine/types'
 import { KOREAN_FONTS, LATIN_FONTS } from '../fonts'
 import { seek, usePlayer } from '../player'
 import { CAMERA, get, update, updateLayers, useStore } from '../store'
@@ -72,6 +73,17 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
       extra={<button type="button" className={`kf${l.tracks[name] ? ' on' : ''}${keyAt(l, name, t) ? ' here' : ''}`} title={keyAt(l, name, t) ? 'Remove this keyframe' : 'Add a keyframe at the playhead'} aria-label={`Keyframe for ${label}`}
         onPointerDown={(e) => e.stopPropagation()} onClick={() => updateLayers([l.id], (x) => toggleKey(x, name, t))}>◆</button>} />
   )
+  const curve = (o: Partial<TextPath>) => updateLayers(selected, (x) => (x.type === 'text' && x.path ? { ...x, path: { ...x.path, ...o } } : x), 'curve' + Object.keys(o))
+  /** Keyframes that take the text around the circle once, or from before the start of the curve to behind its end. */
+  const travel = () => {
+    updateLayers(selected, (x) => {
+      if (x.type !== 'text' || !x.path) return x
+      const w = layoutOf(x).groups.layer[0].w, c = curveOf(x.path, x.props.bend, w, x.align), len = x.end - x.start
+      const [a, b] = x.path.kind === 'circle' ? [0, 2 * Math.PI * x.path.radius * (x.path.inside ? -1 : 1)] : x.path.kind === 'free' ? [c.from - w / 2, c.to + w / 2] : [-w, w]
+      return { ...x, tracks: { ...x.tracks, along: [{ t: 0, v: Math.round(a * 10) / 10, ease: 'linear' }, { t: len, v: Math.round(b * 10) / 10, ease: 'linear' }] } }
+    })
+    say('Two keyframes added to Along the curve. Press Space to watch.')
+  }
   return (
     <fieldset disabled={l.locked}>
       <div className="who"><input type="text" aria-label="Layer name" className="pname" value={l.name} onChange={(e) => only({ name: e.target.value }, 'n')} /><span>{count > 1 ? `${count} layers, edited together` : l.type}{l.locked ? ' · locked' : ''}</span></div>
@@ -82,6 +94,20 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
         <button type="button" title="Keep this look and motion for other projects (Presets > Mine)" onClick={saveStyle}>Save style</button>
       </div>
       {l.type === 'text' && <TextProps l={l} put={put} only={only} project={project} />}
+      {l.type === 'text' && (
+        <Section title="Curve">
+          <Pick label="Follow" wide value={l.path?.kind ?? ''} options={[['', 'Straight line'], ['arc', 'Arc'], ['circle', 'Circle'], ['wave', 'Wave'], ['free', 'Free curve']]}
+            onChange={(v) => updateLayers(selected, (x) => (x.type !== 'text' ? x : { ...x, path: v ? { ...(x.path ?? makePath('arc', x.size)), kind: v as TextPath['kind'] } : null }))} />
+          {l.path && <>
+            {l.path.kind === 'arc' && prop('bend', 'Bend (°)', 1, -720, 720)}
+            {l.path.kind === 'circle' && <><Num label="Radius" value={l.path.radius} min={1} max={20000} onChange={(radius) => curve({ radius })} /><Check label="Inside, along the bottom" value={l.path.inside} onChange={(inside) => curve({ inside })} /></>}
+            {l.path.kind === 'wave' && <><Num label="Wave height" value={l.path.height} onChange={(height) => curve({ height })} /><Num label="Wave length" value={l.path.length} min={10} onChange={(length) => curve({ length })} /></>}
+            {l.path.kind === 'free' && <p className="note wide">Drag the four yellow handles in the preview.</p>}
+            {prop('along', 'Along the curve', 1)}
+            <div className="row wide">{l.path.kind === 'circle' && <button type="button" title="Set the radius so that the text goes around exactly once" onClick={() => updateLayers(selected, (x) => (x.type === 'text' ? closeCircle(x) : x))}>Close the circle</button>}<button type="button" title="Adds two keyframes to Along the curve. Change them in the timeline." onClick={travel}>{l.path.kind === 'circle' ? 'Turn once around' : 'Run along the curve'}</button></div>
+          </>}
+        </Section>
+      )}
       {l.type === 'shape' && (
         <Section title="Shape">
           <Pick label="Kind" value={l.shape} options={[['rect', 'Rectangle'], ['ellipse', 'Ellipse'], ['triangle', 'Triangle'], ['star', 'Star'], ['polygon', 'Polygon'], ['line', 'Line']]} onChange={(shape) => put({ shape })} />
