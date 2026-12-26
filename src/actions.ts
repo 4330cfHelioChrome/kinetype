@@ -125,7 +125,7 @@ export function cutToMarkers() {
 }
 
 export const PROP_NAMES: Record<string, string> = {
-  x: 'X', y: 'Y', z: 'Depth', scale: 'Scale', rotation: 'Rotation', skew: 'Slant', opacity: 'Opacity', blur: 'Blur', tracking: 'Letter spacing', zoom: 'Zoom', shake: 'Shake', dof: 'Depth blur', focus: 'Focus depth',
+  x: 'X', y: 'Y', z: 'Depth', scale: 'Scale', rotation: 'Rotation', skew: 'Slant', opacity: 'Opacity', blur: 'Blur', tracking: 'Letter spacing', bend: 'Bend', along: 'Along the curve', zoom: 'Zoom', shake: 'Shake', dof: 'Depth blur', focus: 'Focus depth',
 }
 /** Jumps to the previous or next keyframe or edge of the selection. */
 export function seekKey(dir: 1 | -1) {
