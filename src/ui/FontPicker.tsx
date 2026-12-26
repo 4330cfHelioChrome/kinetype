@@ -23,7 +23,7 @@ export function FontPicker({ value, onChange }: { value: string; onChange: (font
   useEffect(() => { if (open) box.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }) }, [open, value])
   const move = (d: number) => { const i = flat.indexOf(value), f = flat[Math.min(flat.length - 1, Math.max(0, i < 0 ? 0 : i + d))]; if (f) onChange(f) }
   return (
-    <div className="fld wide fontpick" onKeyDown={(e) => {
+    <div className="fld wide fontpick" data-f="Font" onKeyDown={(e) => {
       if (!open) return
       if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) }
       else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); move(e.key === 'ArrowDown' ? 1 : -1) }
