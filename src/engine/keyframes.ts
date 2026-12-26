@@ -1,5 +1,8 @@
 import { easing } from './easing'
-import type { AnimProp, Keyframe, Layer } from './types'
+import type { Keyframe } from './types'
+
+/** Anything with keyframes: a layer or the camera. */
+export interface Animated<P extends string> { props: Record<P, number>; tracks: Partial<Record<P, Keyframe[]>> }
 
 export function evalTrack(keys: Keyframe[], t: number): number {
   if (t <= keys[0].t) return keys[0].v
@@ -11,16 +14,15 @@ export function evalTrack(keys: Keyframe[], t: number): number {
   return a.v + (b.v - a.v) * easing(a.ease)((t - a.t) / (b.t - a.t))
 }
 
-/** `t` is relative to the start of the layer. */
-export function propAt(layer: Layer, prop: AnimProp, t: number): number {
-  const keys = layer.tracks[prop]
-  return keys?.length ? evalTrack(keys, t) : layer.props[prop]
+/** For a layer, `t` is relative to its start. For the camera it is the project time. */
+export function propAt<P extends string>(o: Animated<P>, prop: P, t: number): number {
+  const keys = o.tracks[prop]
+  return keys?.length ? evalTrack(keys, t) : o.props[prop]
 }
 
 const EPS = 0.004
-
-export function keyAt(layer: Layer, prop: AnimProp, t: number): Keyframe | undefined {
-  return layer.tracks[prop]?.find((k) => Math.abs(k.t - t) < EPS)
+export function keyAt<P extends string>(o: Animated<P>, prop: P, t: number): Keyframe | undefined {
+  return o.tracks[prop]?.find((k) => Math.abs(k.t - t) < EPS)
 }
 
 export function setKey(keys: Keyframe[], t: number, v: number, ease = 'easeInOut'): Keyframe[] {
@@ -29,19 +31,21 @@ export function setKey(keys: Keyframe[], t: number, v: number, ease = 'easeInOut
 }
 
 /** Writes a value the way an editor expects: an animated property gets a key at `t`, any other changes its base value. */
-export function withProp<L extends Layer>(layer: L, prop: AnimProp, t: number, v: number): L {
-  const keys = layer.tracks[prop]
-  if (keys?.length) return { ...layer, tracks: { ...layer.tracks, [prop]: setKey(keys, t, v) } }
-  return { ...layer, props: { ...layer.props, [prop]: v } }
+export function withProp<P extends string, O extends Animated<P>>(o: O & Animated<P>, prop: P, t: number, v: number): O {
+  const keys = o.tracks[prop]
+  if (keys?.length) return { ...o, tracks: { ...o.tracks, [prop]: setKey(keys, t, v) } }
+  return { ...o, props: { ...o.props, [prop]: v } }
 }
 
-export function toggleKey<L extends Layer>(layer: L, prop: AnimProp, t: number): L {
-  const keys = layer.tracks[prop] ?? []
-  const value = propAt(layer, prop, t)
-  const hit = keyAt(layer, prop, t)
-  const next = hit ? keys.filter((k) => k !== hit) : setKey(keys, t, value)
-  const tracks = { ...layer.tracks }
-  if (next.length) tracks[prop] = next
+/** Replaces the keys of a property. An empty list ends the animation and leaves the property at `rest`. */
+export function withKeys<P extends string, O extends Animated<P>>(o: O & Animated<P>, prop: P, keys: Keyframe[], rest: number): O {
+  const tracks = { ...o.tracks }
+  if (keys.length) tracks[prop] = keys
   else delete tracks[prop]
-  return { ...layer, tracks, props: next.length ? layer.props : { ...layer.props, [prop]: value } }
+  return { ...o, tracks, props: keys.length ? o.props : { ...o.props, [prop]: rest } }
+}
+
+export function toggleKey<P extends string, O extends Animated<P>>(o: O & Animated<P>, prop: P, t: number): O {
+  const keys = o.tracks[prop] ?? [], value = propAt(o, prop, t), hit = keyAt(o, prop, t)
+  return withKeys<P, O>(o, prop, hit ? keys.filter((k) => k !== hit) : setKey(keys, t, value), value)
 }
