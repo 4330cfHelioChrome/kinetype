@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { endGesture, project } from '../store'
+import { Icon, type IconName } from './icons'
 
 export function Section({ title, extra, open = true, children }: { title: string; extra?: ReactNode; open?: boolean; children: ReactNode }) {
   const [on, setOn] = useState(open)
+  // A section unfolds when its content appears, for example after a click on a preset.
+  useEffect(() => { if (open) setOn(true) }, [open])
   return (
     <section className="sec">
       <h3><button type="button" aria-expanded={on} onClick={() => setOn(!on)}><i>{on ? '▾' : '▸'}</i>{title}</button>{extra}</h3>
@@ -81,10 +84,10 @@ export const Check = ({ label, value, onChange }: { label: string; value: boolea
   <label className="fld chk"><input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} /><span>{label}</span></label>
 )
 
-export function Seg<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: [T, string][] }) {
+export function Seg<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: [T, string, IconName?][] }) {
   return (
     <div className="seg" role="group" aria-label={label}>
-      {options.map(([v, n]) => <button type="button" key={v} aria-pressed={v === value} onClick={() => onChange(v)}>{n}</button>)}
+      {options.map(([v, n, icon]) => <button type="button" key={v} aria-pressed={v === value} aria-label={n} title={icon && n} onClick={() => onChange(v)}>{icon ? <Icon name={icon} /> : n}</button>)}
     </div>
   )
 }
