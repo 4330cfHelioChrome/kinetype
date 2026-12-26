@@ -32,6 +32,8 @@ An editor made only for typography and motion graphics. Pick a preset, change th
 | 1440p and 4K export | | ✓ |
 | ProRes 4444 and PNG sequence with transparency | | ✓ |
 | Motion blur | | ✓ |
+| Library: projects as cards with pictures, folders with colors and icons, search, export of a whole folder | | ✓ |
+| Saves to the same file, asks before unsaved changes are lost | | ✓ |
 | Fonts installed on the computer | | ✓ |
 | Batch export from a CSV file | | ✓ |
 
@@ -61,6 +63,8 @@ Projects stay on your computer. Nothing is uploaded. A saved `.kinetype` file co
 **Moving the workspace:** File > Save workspace writes your code, styles, curves and fonts into one file. File > Open workspace adds them in another browser or the desktop edition.
 
 **Batch export (desktop):** write `{{name}}` in a text layer, then load a CSV file with a `name` column in the Export window. Each row becomes one video.
+
+**Library (desktop):** press Ctrl+L. Projects are kept in the folder `Kinetype` in your Documents folder; More > Change the library folder picks another one. Right-click a card or a folder for everything it can do.
 
 ## Development
 
@@ -101,6 +105,12 @@ MIT, see [LICENSE](LICENSE).
 The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separate program. Bundled fonts use the SIL Open Font License. Mediabunny is MPL-2.0.
 
 ## Changes
+
+### 0.9.0
+- Library in the desktop program: a folder on your computer whose projects are shown with picture, name and date. Open, rename, copy, move by dragging, delete to the recycle bin, search and sort.
+- Folders inside the library, each with its own color, icon or picture.
+- Export every project of a folder at once.
+- The desktop program saves to the same file (Ctrl+S), has Save as (Ctrl+Shift+S), marks unsaved changes and asks before another project replaces them.
 
 ### 0.8.0
 - Install page: finds the right file for your computer, shows what the program adds and how to install it on Windows, macOS and Linux. If the newest version has no macOS file yet, it offers the last one that has.
