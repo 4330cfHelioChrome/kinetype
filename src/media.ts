@@ -51,7 +51,8 @@ export async function loadAssets(p: Project) {
         if (a.kind === 'image') images.set(id, await decodeImage(a.data))
         else if (a.kind === 'audio') buffers.set(id, await decodeAudio(a.data))
         else {
-          const face = new FontFace(a.name, bytes(a.data))
+          // The full range of weights lets variable fonts vary, and keeps the browser from thickening the others.
+          const face = new FontFace(a.name, bytes(a.data), { weight: '100 900' })
           await face.load()
           document.fonts.add(face)
           clearLayouts()
