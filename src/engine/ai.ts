@@ -1,0 +1,293 @@
+import { makeBit } from './bits'
+import { buildFlight, cameraMove, type CameraMove, type Flight } from './camera'
+import { makePath } from './curve'
+import { canHave, EFFECTS, makeCopies, makeDepth, makeMark, makeSplit, markColor, unitOf } from './effects'
+import type { Animated } from './keyframes'
+import { PATTERN } from './look'
+import { fromHex, isColorPath, pathName, readPath, toHex } from './paths'
+import { node, refit, scaleNodes } from './pen'
+import { inOutPreset, loopPreset, makeAnim, makeLoop } from './presets'
+import { emptyProject, makeCamera, makeImage, makeShape, makeText } from './project'
+import { codeOf, compile, ScriptError } from './script'
+import { PART } from './tempo'
+import { COUNTER } from './text'
+import { ANIM_PROPS, CAM_PROPS, type AnimProp, type AnimSpec, type CamProp, type Extra, type Keyframe, type Layer, type LoopSpec, type Paint, type Project, type ShapeKind, type TextLayer, type TextPath, type Unit } from './types'
+
+/*
+ * Turns what an AI asks for into a changed project. The kinds and limits of the values were checked before (electron/mcp/tools.cjs).
+ * Everything here either succeeds as a whole or throws an Error whose text helps the AI to correct itself.
+ */
+
+type Any = Record<string, unknown>
+export type LayerChange = Any & { id?: string; type?: Layer['type'] }
+type KeySpec = Record<string, { t: number; v: number | string; ease?: string }[]>
+export interface Outcome { project: Project; ids: string[]; notes: string[]; /** Text layers whose circle should close. */ fit: string[] }
+
+const TEXT = ['text', 'font', 'size', 'weight', 'italic', 'align', 'lineHeight', 'letters', 'accent', 'path', 'mark', 'counter', 'bits', 'bend', 'along', 'tracking']
+const SHAPE = ['shape', 'radius', 'points', 'nodes', 'closed', 'dash', 'gap', 'march', 'round', 'trimStart', 'trimEnd', 'trimShift']
+const DIRECT = ['name', 'visible', 'pinned', 'blend', 'choppy', 'tint', 'text', 'font', 'size', 'weight', 'italic', 'align', 'lineHeight', 'letters', 'accent', 'shape', 'w', 'h', 'radius', 'points', 'closed', 'stroke', 'strokeWidth', 'dash', 'gap', 'march', 'round']
+const round = (v: number) => Math.round(v * 1000) / 1000
+const isObj = (v: unknown): v is Any => typeof v === 'object' && v !== null && !Array.isArray(v)
+/** A group that can be off: null switches it off, values change it, and `base` fills the rest when it was off. */
+const part = <T extends object>(v: unknown, old: T | null, base: () => T): T | null => (v === null ? null : { ...(old ?? base()), ...(v as Partial<T>) })
+
+function paint(v: unknown, old: Paint | null): Paint | null {
+  if (v === null) return null
+  const base: Paint = old ?? { color: '#ffffff', color2: null, angle: 90 }
+  if (typeof v === 'string') return { ...base, color: v, color2: null, mid: undefined, kind: undefined }
+  const { kind, ...rest } = v as Any
+  return { ...base, ...rest, ...(kind !== undefined && { kind: kind === 'linear' ? undefined : kind }) } as Paint
+}
+function motion(v: unknown, old: AnimSpec | null): AnimSpec | null {
+  if (v === null) return null
+  if (typeof v === 'string') return makeAnim(v)
+  const { from, ...rest } = v as Any, preset = rest.preset as string, base = old?.preset === preset ? old : makeAnim(preset)
+  return { ...base, ...rest, from: base.from && { ...base.from, ...(from as object) } } as AnimSpec
+}
+function looped(v: unknown, old: LoopSpec | null): LoopSpec | null {
+  if (v === null) return null
+  if (typeof v === 'string') return makeLoop(v)
+  const o = v as Partial<LoopSpec>
+  return { ...(old?.preset === o.preset ? old! : makeLoop(o.preset!)), ...o }
+}
+function extra(m: { phase: Extra['phase']; motion: unknown }): Extra {
+  const id = typeof m.motion === 'string' ? m.motion : (m.motion as { preset: string }).preset, loop = m.phase === 'loop'
+  if (loop ? !loopPreset(id) : !inOutPreset(id) && id !== 'custom') throw new Error(`"${id}" is not a preset for "${m.phase}". See get_reference "motions".`)
+  return loop ? { phase: 'loop', spec: looped(m.motion, null)! } : { phase: m.phase as 'in' | 'out', spec: motion(m.motion, null)! }
+}
+
+/** Puts the given keyframes on something that has them. */
+function withTracks<O extends object>(o: O & { tracks: Partial<Record<string, Keyframe[]>> }, spec: KeySpec, props: readonly string[], length: number, who: string, notes: string[]): O {
+  const tracks = { ...o.tracks }
+  for (const [prop, list] of Object.entries(spec)) {
+    if (!props.includes(prop) && !pathName(prop)) throw new Error(`${who}: "${prop}" cannot have keyframes. See get_reference "keyframes".`)
+    if (!list.length) { delete tracks[prop]; continue }
+    if (!props.includes(prop) && readPath(o, prop) === undefined) throw new Error(`${who}: "${prop}" is switched off, so it cannot have keyframes. Set it first, in the same call.`)
+    const color = isColorPath(prop)
+    const keys = list.map((k): Keyframe => {
+      if ((typeof k.v === 'string') !== color) throw new Error(`${who}: keyframes of "${prop}" need ${color ? 'colors such as "#ff8800"' : 'numbers'}.`)
+      return { t: k.t, v: typeof k.v === 'string' ? fromHex(k.v) : k.v, ease: k.ease ?? 'easeInOut' }
+    }).sort((a, b) => a.t - b.t)
+    keys.forEach((k, i) => { if (i && k.t - keys[i - 1].t < 0.004) throw new Error(`${who}: "${prop}" has two keyframes at ${k.t} s.`) })
+    if (keys[keys.length - 1].t > length + 0.001) notes.push(`${who}: keyframes of "${prop}" lie after its end (${round(length)} s).`)
+    tracks[prop] = keys
+  }
+  return { ...o, tracks }
+}
+
+const byRef = (p: Project, ref: string) => p.layers.find((l) => l.id === ref) ?? p.layers.find((l) => l.name === ref) ?? p.layers.find((l) => l.row === ref)
+
+/** `dims` gives the size of an embedded picture. */
+export function changeLayers(p: Project, changes: LayerChange[], dims: (asset: string) => { w: number; h: number } | null = () => null): Outcome {
+  const notes: string[] = [], ids: string[] = [], fit: string[] = [], masks: [string, unknown][] = []
+  let layers = [...p.layers]
+  for (const [n, c] of changes.entries()) {
+    const old = c.id === undefined ? undefined : layers.find((l) => l.id === c.id), short = Math.min(p.width, p.height)
+    if (c.id !== undefined && !old) throw new Error(`There is no layer with the id "${c.id}". Call get_project for the ids.`)
+    if (old?.locked) throw new Error(`The layer "${old.name}" is locked by the user. Leave it, or ask the user to unlock it.`)
+    const type = old?.type ?? c.type ?? (typeof c.text === 'string' ? 'text' : c.shape ? 'shape' : c.asset ? 'image' : undefined), who = old ? `Layer "${old.name}"` : `New layer ${n + 1}`
+    if (!type) throw new Error(`${who}: give a type (text, shape or image).`)
+    if (old && c.type && c.type !== old.type) throw new Error(`${who} is of type ${old.type}. Delete it and add another one instead.`)
+    const wrong = Object.keys(c).filter((k) => (type !== 'text' && TEXT.includes(k)) || (type !== 'shape' && SHAPE.includes(k)) || (type === 'text' && (k === 'w' || k === 'h')) || (type === 'image' && ['fill', 'stroke', 'strokeWidth'].includes(k)) || (type !== 'image' && k === 'asset'))
+    if (wrong.length) throw new Error(`${who} is of type ${type}, which has no ${wrong.map((k) => `"${k}"`).join(', ')}.${type === 'text' && (wrong.includes('w') || wrong.includes('h')) ? ' The size of a text follows from "size".' : ''}`)
+
+    let l: Layer
+    if (old) l = old
+    else if (type === 'text') {
+      if (typeof c.text !== 'string') throw new Error(`${who}: "text" is missing.`)
+      l = makeText(c.text, { name: c.text.split('\n')[0].slice(0, 40) || 'Text', size: Math.round(short * 0.16) })
+    } else if (type === 'shape') l = makeShape((c.shape as ShapeKind) ?? (c.nodes ? 'path' : 'rect'), c.closed === false ? { fill: null, strokeWidth: Math.max(2, Math.round(short * 0.012)) } : {})
+    else {
+      const asset = p.assets[String(c.asset)], d = dims(String(c.asset))
+      if (asset?.kind !== 'image') throw new Error(`${who}: "asset" must be the id of a picture. Add one with add_files.`)
+      const w = d?.w ?? 400, h = d?.h ?? 400, k = Math.min(1, (p.width * 0.7) / w, (p.height * 0.7) / h)
+      l = makeImage(String(c.asset), Math.round(w * k), Math.round(h * k), { name: asset.name })
+      // One side is enough to size a picture.
+      if (typeof c.w === 'number' && c.h === undefined) l = { ...l, h: Math.round((c.w * h) / w) }
+      if (typeof c.h === 'number' && c.w === undefined) l = { ...l, w: Math.round((c.h * w) / h) }
+    }
+    if (old && c.asset !== undefined) { if (p.assets[String(c.asset)]?.kind !== 'image') throw new Error(`${who}: "asset" must be the id of a picture.`); l = { ...l, asset: String(c.asset) } as Layer }
+
+    const start = (c.start as number) ?? (old ? l.start : 0), end = (c.end as number) ?? (old ? l.end : start < p.duration - 0.05 ? p.duration : start + 4)
+    if (end - start < 0.02) throw new Error(`${who}: the end (${end}) must be after the start (${start}).`)
+    l = { ...l, start, end, ...Object.fromEntries(DIRECT.filter((k) => c[k] !== undefined).map((k) => [k, c[k]])) } as Layer
+    if (typeof c.row === 'string') l = { ...l, row: layers.find((x) => x.id === c.row || x.name === c.row)?.row ?? c.row }
+    if (l.type === 'shape' && Array.isArray(c.nodes)) {
+      if (l.shape !== 'path') throw new Error(`${who}: "nodes" need the shape "path".`)
+      if (c.nodes.length < 2) throw new Error(`${who}: a path needs two points or more.`)
+      const drawn = refit({ ...l, w: 1, h: 1, nodes: c.nodes.map((q) => node(0, 0, q as object)) })
+      l = c.w || c.h ? { ...drawn, w: (c.w as number) ?? drawn.w, h: (c.h as number) ?? drawn.h } : drawn
+    } else if (l.type === 'shape' && l.shape === 'path' && !l.nodes.length) throw new Error(`${who}: the shape "path" needs "nodes".`)
+
+    const props = Object.fromEntries(ANIM_PROPS.filter((k) => c[k] !== undefined).map((k) => [k, c[k] as number])) as Partial<Record<AnimProp, number>>
+    l = { ...l, props: { ...l.props, ...props } }
+    if (l.type !== 'image' && c.fill !== undefined) l = { ...l, fill: paint(c.fill, l.fill) }
+    if (c.in !== undefined) l = { ...l, in: motion(c.in, l.in) }
+    if (c.out !== undefined) l = { ...l, out: motion(c.out, l.out) }
+    if (c.loop !== undefined) l = { ...l, loop: looped(c.loop, l.loop) }
+    if (Array.isArray(c.more)) l = { ...l, more: c.more.map(extra) }
+
+    for (const [key, on] of [['effectsOff', false], ['effects', true]] as const) for (const id of (c[key] as string[] | undefined) ?? []) {
+      const e = EFFECTS.find((x) => x.id === id)!
+      if (on && !canHave(e, l)) throw new Error(`${who}: the effect "${id}" does not work on ${type === 'image' ? 'an image' : `a ${type}`}.`)
+      if (e.on(l) !== on) l = { ...l, ...(on ? e.set(l, unitOf(l)) : e.off) } as Layer
+    }
+    const u = unitOf(l)
+    if (c.shadow !== undefined) l = { ...l, shadow: part(c.shadow, l.shadow, () => ({ color: '#000000', blur: Math.round(u * 0.15), x: 0, y: 0 })) }
+    if (c.depth !== undefined) l = { ...l, depth: part(c.depth, l.depth, () => makeDepth(u)) }
+    if (c.split !== undefined) l = { ...l, split: part(c.split, l.split, () => makeSplit(u)) }
+    if (c.copies !== undefined) l = { ...l, copies: part(c.copies, l.copies, () => makeCopies(u)) }
+    if (c.code !== undefined) {
+      if (c.code === null) l = { ...l, code: null }
+      else {
+        const q = c.code as { name?: string; source: string; unit?: Unit; values?: Record<string, number> }, s = compile(q.source)
+        if (s instanceof ScriptError) throw new Error(`${who}: line ${s.line} of the code: ${s.message}`)
+        const strange = Object.keys(q.values ?? {}).filter((k) => !s.params.some((x) => x.name === k))
+        if (strange.length) throw new Error(`${who}: the code has no "param" named ${strange.join(', ')}.`)
+        l = { ...l, code: codeOf({ name: q.name ?? 'Code', source: q.source, unit: l.type === 'text' ? q.unit ?? 'char' : 'layer', values: q.values }) }
+      }
+    }
+    if (l.type === 'text') {
+      if (c.mark !== undefined) { const kind = isObj(c.mark) ? (c.mark.kind as 'box') : 'box'; l = { ...l, mark: part(c.mark, l.mark?.kind === kind ? l.mark : null, () => makeMark(kind, u, { color: markColor(kind, l) })) } }
+      if (c.counter !== undefined) { l = { ...l, counter: part(c.counter, l.counter, () => COUNTER) }; if (l.counter && !l.text.includes('{n}')) notes.push(`${who}: the text has no {n}, so the counting number is not shown.`) }
+      if (c.path !== undefined) {
+        const q = c.path as (Partial<TextPath> & { fit?: boolean }) | null, { fit: close, ...rest } = q ?? {}
+        l = { ...l, path: q && ({ ...(l.path?.kind === q.kind ? l.path : makePath(q.kind!, l.size)), ...rest } as TextPath) }
+        if (close) { if (q?.kind !== 'circle') throw new Error(`${who}: "fit" is only for the circle.`); fit.push(l.id) }
+      }
+      if (isObj(c.bits)) {
+        const bits: TextLayer['bits'] = { ...l.bits }
+        for (const [i, b] of Object.entries(c.bits)) {
+          if (!/^\d{1,5}$/.test(i)) throw new Error(`${who}: "bits" are named by the number of the letter, from 0.`)
+          if (b === null) delete bits[Number(i)]
+          else bits[Number(i)] = { ...makeBit(), ...bits[Number(i)], ...(b as object) }
+        }
+        l = { ...l, bits } as TextLayer
+      }
+    }
+    if (isObj(c.keyframes)) l = withTracks(l, c.keyframes as KeySpec, ANIM_PROPS, end - start, who, notes) as Layer
+    const idle = Object.keys(c).filter((k) => (k in props || k === 'size') && l.tracks[k]?.length && !(isObj(c.keyframes) && k in c.keyframes))
+    if (idle.length) notes.push(`${who}: ${idle.join(', ')} already has keyframes, which decide. Change these, or remove them with an empty list.`)
+    if (c.mask !== undefined) masks.push([l.id, c.mask])
+    layers = old ? layers.map((x) => (x === old ? l : x)) : [...layers, l]
+    if (c.to) { const mine = layers.filter((x) => x.row === l.row), rest = layers.filter((x) => x.row !== l.row); layers = c.to === 'front' ? [...rest, ...mine] : [...mine, ...rest] }
+    ids.push(l.id)
+  }
+  let project: Project = { ...p, layers }
+  // Last, so that a window made in the same call is known.
+  for (const [id, m] of masks) {
+    const me = layers.find((l) => l.id === id)!, q = m as { layer: string; invert?: boolean } | null, window = q && byRef(project, q.layer)
+    if (q && !window) throw new Error(`Mask of "${me.name}": there is no layer "${q.layer}". Use an id or the exact name.`)
+    if (window && window.row === me.row) throw new Error(`"${me.name}" cannot be its own mask.`)
+    project = { ...project, layers: project.layers.map((l) => (l.id === id ? { ...l, mask: window ? { row: window.row, invert: q!.invert ?? false } : null } : l)) }
+  }
+  const last = Math.max(p.duration, ...project.layers.filter((l) => ids.includes(l.id)).map((l) => l.end))
+  if (last > p.duration) { project = { ...project, duration: last }; notes.push(`The project is now ${round(last)} s long.`) }
+  return { project, ids, notes, fit }
+}
+
+export function dropLayers(p: Project, ids: string[]): Project {
+  for (const id of ids) {
+    const l = p.layers.find((x) => x.id === id)
+    if (!l) throw new Error(`There is no layer with the id "${id}".`)
+    if (l.locked) throw new Error(`The layer "${l.name}" is locked by the user.`)
+  }
+  return { ...p, layers: p.layers.filter((l) => !ids.includes(l.id)) }
+}
+
+export function changeCamera(p: Project, c: Any): { project: Project; notes: string[] } {
+  const notes: string[] = []
+  let camera = c.reset ? makeCamera() : p.camera
+  const props = Object.fromEntries(CAM_PROPS.filter((k) => c[k] !== undefined).map((k) => [k, c[k] as number])) as Partial<Record<CamProp, number>>
+  camera = { ...camera, props: { ...camera.props, ...props } }
+  if (isObj(c.keyframes)) {
+    const strange = Object.keys(c.keyframes).find((k) => !(CAM_PROPS as string[]).includes(k))
+    if (strange) throw new Error(`The camera has no "${strange}". Use ${CAM_PROPS.join(', ')}.`)
+    camera = withTracks(camera, c.keyframes as KeySpec, CAM_PROPS, p.duration, 'The camera', notes)
+  }
+  let project: Project = { ...p, camera }
+  if (isObj(c.move)) {
+    const m = c.move as { kind: CameraMove; strength?: number; time?: number }
+    if (m.kind === 'beats' && !p.tempo && !p.markers.length) throw new Error('"beats" needs a beat or markers. Set them with set_project.')
+    project = { ...project, camera: cameraMove(project, m.kind, m.time ?? 0, m.strength ?? 1) }
+  }
+  if (isObj(c.flight)) {
+    const { layers: ids, ...o } = c.flight as Partial<Flight> & { layers: string[] }, layout = o.layout ?? 'keep'
+    for (const id of ids) {
+      const l = p.layers.find((x) => x.id === id)
+      if (!l) throw new Error(`There is no layer with the id "${id}".`)
+      if (l.pinned) throw new Error(`"${l.name}" is pinned to the screen, so the camera cannot fly to it.`)
+      if (l.locked) throw new Error(`The layer "${l.name}" is locked by the user, and a flight can change its time or place.`)
+    }
+    project = buildFlight(project, ids, { layout, travel: o.travel ?? 0.6, fill: o.fill ?? 0.8, ease: o.ease ?? 'power(inOut,4)', overview: o.overview ?? false, stay: o.stay ?? true })
+  }
+  const idle = Object.keys(props).filter((k) => project.camera.tracks[k as CamProp]?.length && !(isObj(c.keyframes) && k in c.keyframes))
+  if (idle.length) notes.push(`The camera already has keyframes for ${idle.join(', ')}, which decide.`)
+  return { project, notes }
+}
+
+export function changeProject(p: Project, c: Any): { project: Project; notes: string[] } {
+  const notes: string[] = []
+  let q: Project = { ...p, ...Object.fromEntries(['name', 'width', 'height', 'fps', 'duration'].filter((k) => c[k] !== undefined).map((k) => [k, c[k]])) }
+  if (isObj(c.background)) {
+    const { pattern, kind, ...rest } = c.background, old = p.background
+    q = { ...q, background: { ...old, ...(rest.type === undefined && (rest.color2 !== undefined || kind !== undefined) && { type: 'gradient' as const }), ...rest, ...(kind !== undefined && { kind: kind === 'linear' ? undefined : (kind as 'radial') }), pattern: pattern === undefined ? old.pattern : part(pattern, old.pattern, () => PATTERN) } }
+  }
+  if (isObj(c.look)) q = { ...q, look: { ...p.look, ...c.look } }
+  if (c.beat !== undefined) {
+    const b = c.beat as { snap?: boolean; parts: Partial<typeof PART>[] } | null
+    q = { ...q, tempo: b && { snap: b.snap ?? p.tempo?.snap ?? true, parts: b.parts.map((x) => ({ ...PART, ...x })).sort((x, y) => x.at - y.at) } }
+  }
+  if (Array.isArray(c.markers)) q = { ...q, markers: [...new Set(c.markers as number[])].sort((a, b) => a - b) }
+  if (c.audio === null) q = { ...q, audio: null }
+  else if (isObj(c.audio)) { if (!p.audio) throw new Error('The project has no music. Add it with add_files.'); q = { ...q, audio: { ...p.audio, ...c.audio } } }
+  if (isObj(c.keyframes)) {
+    const strange = Object.keys(c.keyframes).find((k) => !/^(background|look)\./.test(k))
+    if (strange) throw new Error(`The project has no keyframes for "${strange}", only for "background.…" and "look.…".`)
+    q = withTracks(q, c.keyframes as KeySpec, [], q.duration, 'The project', notes)
+  }
+  const late = q.layers.filter((l) => l.end > q.duration + 0.01).length
+  if (late) notes.push(`${late} ${late === 1 ? 'layer ends' : 'layers end'} after the end of the project (${round(q.duration)} s).`)
+  return { project: q, notes }
+}
+
+// Describing
+
+const keysOut = (tracks: Partial<Record<string, Keyframe[]>>) => { const e = Object.entries(tracks).filter(([, k]) => k?.length); return e.length ? { keyframes: Object.fromEntries(e.map(([n, ks]) => [n, ks!.map((k) => ({ t: round(k.t), v: isColorPath(n) ? toHex(k.v) : round(k.v), ease: k.ease }))])) } : {} }
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+/** Leaves out the hidden state that a preset does not have. */
+const plain = (s: object) => Object.fromEntries(Object.entries(s).filter(([k, v]) => k !== 'from' || v))
+/** Every setting that is not as in a new layer, with the names that changeLayers takes. */
+export function describeLayer(p: Project, l: Layer): Any {
+  const { id, type, props, tracks, mask, more, nodes, assets: _a, ...rest } = l as Layer & Any
+  const fresh = (l.type === 'text' ? makeText('') : l.type === 'shape' ? makeShape(l.shape) : makeImage('', 0, 0)) as Layer & Any
+  const out: Any = { id, type, name: l.name, start: round(l.start), end: round(l.end), ...(l.type === 'shape' && { shape: l.shape }) }
+  for (const [k, v] of Object.entries(rest)) if (!(k in out) && !(k === 'row' && v === id) && !same(v, fresh[k])) out[k] = v
+  for (const k of ['in', 'out'] as const) if (l[k]) out[k] = plain(l[k])
+  for (const k of ANIM_PROPS) if (props[k] !== (fresh.props as Record<AnimProp, number>)[k]) out[k] = round(props[k])
+  if (l.type === 'shape' && l.shape === 'path') out.nodes = scaleNodes(l.nodes, l.w, l.h).map((n) => Object.fromEntries(Object.entries(n).filter(([k, v]) => v || k === 'x' || k === 'y').map(([k, v]) => [k, Math.round(v * 10) / 10])))
+  if (l.type === 'text' && l.path) { const { points, nodes: drawn, ...line } = l.path; out.path = l.path.kind === 'free' ? { ...line, points } : l.path.kind === 'drawn' ? { ...line, nodes: drawn } : line }
+  if (more.length) out.more = more.map((m) => ({ phase: m.phase, motion: plain(m.spec) }))
+  if (mask) { const w = p.layers.find((x) => x.row === mask.row); out.mask = w ? { layer: w.id, invert: mask.invert } : null }
+  return { ...out, ...keysOut(tracks) }
+}
+/** One line for each layer: enough to know what is where. */
+export function listLayers(p: Project, box: (l: Layer) => { w: number; h: number }): Any[] {
+  return p.layers.map((l) => {
+    const b = box(l), keyed = Object.keys(l.tracks).filter((k) => l.tracks[k]?.length)
+    return {
+      id: l.id, type: l.type, name: l.name, ...(l.type === 'text' ? { text: l.text, font: l.font, size: l.size } : l.type === 'shape' ? { shape: l.shape } : {}), start: round(l.start), end: round(l.end), x: round(l.props.x), y: round(l.props.y),
+      w: Math.round(b.w), h: Math.round(b.h), ...(l.in && { in: l.in.preset }), ...(l.loop && { loop: l.loop.preset }), ...(l.out && { out: l.out.preset }), ...(l.code && { code: l.code.name }), ...(keyed.length && { keyframes: keyed }), ...(l.row !== l.id && { row: l.row }),
+      ...(!l.visible && { visible: false }), ...(l.locked && { locked: true }), ...(l.pinned && { pinned: true }),
+    }
+  })
+}
+export function describeProject(p: Project): Any {
+  const cam = Object.fromEntries(CAM_PROPS.filter((k) => p.camera.props[k] !== makeCamera().props[k]).map((k) => [k, round(p.camera.props[k])])), empty = emptyProject()
+  return {
+    name: p.name, width: p.width, height: p.height, fps: p.fps, duration: round(p.duration), background: p.background, ...(!same(p.look, empty.look) && { look: p.look }), ...keysOut(p.tracks),
+    camera: { ...cam, ...keysOut(p.camera.tracks as Animated<string>['tracks']) }, ...(p.tempo && { beat: p.tempo }), ...(p.markers.length && { markers: p.markers.length > 60 ? `${p.markers.length} markers, see get_beats` : p.markers.map(round) }),
+    ...(p.audio && { audio: { name: p.assets[p.audio.asset]?.name, start: p.audio.start, trim: p.audio.trim, volume: p.audio.volume, fadeOut: p.audio.fadeOut } }),
+    files: Object.entries(p.assets).map(([id, a]) => ({ id, name: a.name, kind: a.kind })),
+  }
+}
