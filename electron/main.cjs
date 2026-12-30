@@ -7,6 +7,7 @@ const { startEncoder, safeName, removeQuietly } = require('./ffmpeg.cjs')
 const { checkUpdates } = require('./updates.cjs')
 const { inside } = require('./folder.cjs')
 const library = require('./library.cjs')
+const ai = require('./mcp.cjs')
 
 const DIST = path.join(__dirname, '..', 'dist')
 const ORIGIN = 'app://kinetype'
@@ -45,6 +46,7 @@ const handle = (name, fn) => ipcMain.handle(name, async (e, ...args) => {
 })
 
 library.init(handle, () => win)
+ai.init(handle, () => win, (file, folder) => { if (file) files.add(file); if (folder) folders.add(folder) })
 
 handle('pickFile', async (name, ext) => {
   const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('videos'), `${safeName(name)}.${ext}`), filters: [{ name: ext.toUpperCase(), extensions: [ext] }] })
@@ -113,7 +115,7 @@ handle('update', () => checkUpdates(true, exporting))
 function createWindow() {
   win = new BrowserWindow({
     width: 1500, height: 940, minWidth: 900, minHeight: 600, backgroundColor: '#0f1114', autoHideMenuBar: true, title: 'Kinetype',
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, autoplayPolicy: 'no-user-gesture-required' },
   })
   // The editor has its own menus; the system one would take over its shortcuts.
   if (process.platform !== 'darwin') win.removeMenu()
@@ -142,7 +144,8 @@ function createWindow() {
     const go = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1, message: 'An export is still running.', detail: 'Closing stops it.' })
     if (go === 0) e.preventDefault()
   })
-  win.on('closed', () => { win = null; ready = false; for (const [id, j] of jobs) { jobs.delete(id); void j.enc.cancel() } })
+  win.webContents.on('did-start-loading', () => ai.lost())
+  win.on('closed', () => { win = null; ready = false; ai.lost(); for (const [id, j] of jobs) { jobs.delete(id); void j.enc.cancel() } })
   win.loadURL(ORIGIN + '/index.html')
 }
 
