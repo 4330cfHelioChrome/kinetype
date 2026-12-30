@@ -99,14 +99,15 @@ export const openFromLibrary = async (rel: string) => openStored(await desktop!.
 export async function openFromDisk() { try { const f = await desktop!.openProject(); if (f) await openStored(f) } catch (e) { fail(e) } }
 export async function openFile(f: File) { if (desktop) await openStored(await desktop.openDropped(f)); else show(parseProject(await f.text()), null) }
 
-/** Starts a new project or a template. In a browser, Undo brings the old project back; the program asks and starts a new file. */
-export async function replaceProject(make: () => Project, at: number, text: string) {
+/** Starts a new project or a template. Resolves to false when the open project stays. In a browser, Undo brings the old project back; the program asks and starts a new file. */
+export async function replaceProject(make: () => Project, at: number, text: string): Promise<boolean> {
   didStep('start')
-  if (!(await leave())) return
+  if (!(await leave())) return false
   pause()
   if (desktop) { load(make()); belongs(null) } else { update(make); select([]) }
   seek(at)
   say(text)
+  return true
 }
 
 /** Follows the open file when it, or a folder around it, was moved, renamed or deleted in the library. */
