@@ -6,6 +6,8 @@ export interface Listing { path: string; name: string; rel: string; look: Folder
 /** A project file on the disk. `rel` is null when it is not in the library. */
 export interface ProjectFile { file: string; name: string; rel: string | null }
 export interface Moved { from: string; to: string | null }
+/** The connection for AI programs. `command` and `args` are for those that start their tools themselves. */
+export interface AiState { on: boolean; error: string | null; used: { name: string; time: number } | null; url: string; key: string; command: string; args: string[] }
 export interface DesktopApi {
   library(rel: string): Promise<Listing>
   librarySearch(rel: string, text: string): Promise<Entry[]>
@@ -42,6 +44,16 @@ export interface DesktopApi {
   reveal(path: string): Promise<void>
   /** Looks for a newer release. The desktop shell shows the result. */
   update(): Promise<void>
+  aiState(): Promise<AiState>
+  aiSwitch(on: boolean): Promise<AiState>
+  /** The old key stops working. */
+  aiNewKey(): Promise<AiState>
+  /** Reads a picture, sound or font for a running tool. */
+  aiFile(path: string): Promise<{ name: string; type: string; data: Uint8Array<ArrayBuffer> }>
+  /** A place for an export that no file has yet. Without `ext` a folder for pictures. */
+  aiTarget(name: string, ext: string | null): Promise<{ file: string | null; folder: string | null; name: string }>
+  /** Runs `fn` for every tool that an AI calls. What it throws goes to the AI as an answer. */
+  onAi(fn: (name: string, args: Record<string, unknown>) => Promise<unknown>): void
   onOpenFile(fn: (file: ProjectFile & { text: string }) => void): void
 }
 declare global {
