@@ -48,6 +48,7 @@ An editor made only for typography and motion graphics. Pick a preset, change th
 | Saves to the same file, asks before unsaved changes are lost | | ✓ |
 | Fonts installed on the computer | | ✓ |
 | Batch export from a CSV file | | ✓ |
+| MCP: an AI such as Claude works in the open project | | ✓ |
 
 Projects stay on your computer. Nothing is uploaded. A saved `.kinetype` file contains its images, music and fonts.
 
@@ -80,6 +81,23 @@ Projects stay on your computer. Nothing is uploaded. A saved `.kinetype` file co
 
 **Library (desktop):** press Ctrl+L. Projects are kept in the folder `Kinetype` in your Documents folder; More > Change the library folder picks another one. Right-click a card or a folder for everything it can do.
 
+## Working with an AI (MCP)
+
+The desktop edition can be used by AI programs over the [Model Context Protocol](https://modelcontextprotocol.io). The AI edits the open project, looks at frames to check its work, and exports. Every step appears at once and can be undone with Ctrl+Z. It is off until you switch it on.
+
+1. In Kinetype choose **File > Connect an AI** and switch it on.
+2. Choose Claude Desktop, Claude Code or Other. The window shows what to copy and where to put it.
+3. Keep Kinetype open and ask, for example: "Make a 5 second title in Kinetype that says HELLO, with the letters bouncing in."
+
+| Tools | What they do |
+|---|---|
+| `get_reference`, `get_project`, `get_beats`, `show_frames` | Read the manual, the project and the beat; look at pictures of the video |
+| `new_project`, `set_project`, `set_layers`, `delete_layers`, `set_camera`, `add_files`, `undo`, `play` | Change the open project |
+| `list_projects`, `open_project`, `save_project` | Use the library |
+| `export_video`, `export_status` | Export into `Videos/Kinetype`, without overwriting anything |
+
+Safety: the server listens on this computer only (`127.0.0.1`), asks for a key and refuses web pages. Locked layers stay as they are. Before unsaved work would be replaced, Kinetype asks you. The AI can read only images, music and fonts from the disk.
+
 ## Development
 
 Needs [Node.js](https://nodejs.org) 22 or newer.
@@ -101,7 +119,7 @@ npm install
 | `src/engine` | Animation logic and drawing. No interface code. |
 | `src/export` | Video, GIF and image export |
 | `src/ui` | Interface |
-| `electron` | Desktop shell and FFmpeg |
+| `electron` | Desktop shell, FFmpeg and the connection for AI programs |
 | `public/guide.html` | The guide. Its pictures are in `public/guide-img`. |
 
 ## Publishing
@@ -119,6 +137,10 @@ MIT, see [LICENSE](LICENSE).
 The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separate program. Bundled fonts use the SIL Open Font License. Mediabunny is MPL-2.0.
 
 ## Changes
+
+### 0.12.0
+
+- Connect an AI (desktop): Claude and other programs can work in the open project over MCP. They add and animate layers, move the camera, follow the beat, look at the result and export it. You see every step, and Ctrl+Z takes it back. Switch it on under File > Connect an AI.
 
 ### 0.11.0
 
