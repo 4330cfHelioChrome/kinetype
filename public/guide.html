@@ -35,7 +35,7 @@ figure { margin: 16px 0; } figure img { display: block; max-width: 100%; height:
 <p><a href="./index.html">← Back to Kinetype</a></p>
 <h1>Kinetype · Guide</h1>
 <p class="lead">An editor for typography and motion graphics. This guide goes through the screen, every tool and every shortcut. Your projects stay on your computer; nothing is uploaded.</p>
-<nav class="toc" aria-label="Contents"><a href="#start">Quick start</a><a href="#find">Finding things</a><a href="#screen">The screen</a><a href="#menus">Right-click menus</a><a href="#layers">Layers</a><a href="#text">Text and fonts</a><a href="#letters">Single letters</a><a href="#drawing">Drawing</a><a href="#presets">Presets</a><a href="#effects">Effects</a><a href="#numbers">Counting numbers</a><a href="#masks">Masks</a><a href="#background">Background and finish</a><a href="#keyframes">Keyframes</a><a href="#easing">Easing</a><a href="#stretch">Squash and stretch</a><a href="#code">Motion code</a><a href="#reference">Code reference</a><a href="#workspace">Workspace</a><a href="#curve">Curved text</a><a href="#camera">Camera</a><a href="#beat">Beat</a><a href="#music">Music and lyrics</a><a href="#export">Saving and export</a><a href="#desktop">Desktop program</a><a href="#library">Library</a><a href="#devices">Phones and tablets</a><a href="#keys">All shortcuts</a><a href="#problems">If something is wrong</a></nav>
+<nav class="toc" aria-label="Contents"><a href="#start">Quick start</a><a href="#find">Finding things</a><a href="#screen">The screen</a><a href="#menus">Right-click menus</a><a href="#layers">Layers</a><a href="#text">Text and fonts</a><a href="#letters">Single letters</a><a href="#drawing">Drawing</a><a href="#presets">Presets</a><a href="#effects">Effects</a><a href="#numbers">Counting numbers</a><a href="#masks">Masks</a><a href="#background">Background and finish</a><a href="#keyframes">Keyframes</a><a href="#easing">Easing</a><a href="#stretch">Squash and stretch</a><a href="#code">Motion code</a><a href="#reference">Code reference</a><a href="#workspace">Workspace</a><a href="#curve">Curved text</a><a href="#camera">Camera</a><a href="#beat">Beat</a><a href="#music">Music and lyrics</a><a href="#export">Saving and export</a><a href="#desktop">Desktop program</a><a href="#library">Library</a><a href="#ai">Working with an AI</a><a href="#devices">Phones and tablets</a><a href="#keys">All shortcuts</a><a href="#problems">If something is wrong</a></nav>
 
 <h2 id="start">Quick start</h2>
 <figure><img src="guide-img/overview.jpg" width="1440" height="900" alt="The editor with the library on the left, the preview in the middle, the properties on the right and the timeline below."><figcaption>Library on the left, preview in the middle, properties on the right, timeline below.</figcaption></figure>
@@ -432,6 +432,24 @@ anchory = 1</pre>
 <tr><td>Another place</td><td><b>More &gt; Change the library folder</b>. Choose a synchronised folder to have the same projects on several computers.</td></tr>
 </table>
 
+<h2 id="ai">Working with an AI (desktop program)</h2>
+<figure><img src="guide-img/ai.jpg" width="1440" height="900" alt="The window Connect an AI with the steps for Claude Desktop."><figcaption>The window shows the steps for each program.</figcaption></figure>
+<p>An AI such as Claude can work in the project that is open: write and place text, animate it, move the camera, look at the result and export it. This uses MCP, a common way for AI programs to use other programs. It is off until you switch it on.</p>
+<ol>
+<li>Choose <b>File &gt; Connect an AI</b> and tick <b>Let AI programs on this computer use Kinetype</b>.</li>
+<li><b>Claude Desktop:</b> open its Settings &gt; Developer, click <b>Edit Config</b>, open the file <code>claude_desktop_config.json</code> in a text editor, paste the text that Kinetype shows, save, then quit Claude Desktop completely and start it again.<br><b>Claude Code:</b> paste the line that Kinetype shows into a terminal and press Enter.</li>
+<li>Keep Kinetype open and ask for what you want.</li>
+</ol>
+<table>
+<tr><td>What to ask</td><td>"Make a 5 second title that says HELLO, letters bouncing in." "Turn these lyrics into a video at 120 BPM." "The subtitle is too close to the title. Fix it and show me second 2."</td></tr>
+<tr><td>Undo</td><td>Every step of the AI is one step for <kbd>Ctrl+Z</kbd>.</td></tr>
+<tr><td>Protect a layer</td><td>Lock it in the timeline. The AI cannot change or delete it.</td></tr>
+<tr><td>Unsaved work</td><td>Before the AI opens another project, Kinetype asks you whether to save.</td></tr>
+<tr><td>Exports</td><td>They go into the folder <b>Kinetype</b> in your Videos folder. Nothing is overwritten.</td></tr>
+<tr><td>Who can connect</td><td>Only programs on this computer that have the key. <b>New key</b> locks out Claude Code and others that have the old one; Claude Desktop goes on. To stop everything, switch the connection off.</td></tr>
+<tr><td>What leaves the computer</td><td>The AI program sees your project and the pictures that it asks for, and sends them to its maker like everything you write to it. Kinetype itself sends nothing.</td></tr>
+</table>
+
 <h2 id="devices">Phones and tablets</h2>
 <div class="figs">
 <figure><img src="guide-img/phone.jpg" width="260" height="563" alt="The editor on a phone."><figcaption>Upright phone.</figcaption></figure>
@@ -481,6 +499,7 @@ anchory = 1</pre>
 <tr><td>Playback is not smooth</td><td>Make the window smaller, or reduce blur, shadows, copies and long depth. Exports are always complete, however slow the preview is.</td></tr>
 <tr><td>A font shows "(missing)"</td><td>The project uses a font that is not in its file, for example one installed on another computer. Upload it or choose another.</td></tr>
 <tr><td>A letter motion looks cut off</td><td>The layer is shorter than its In and Out motions together. Drag the end of its bar.</td></tr>
+<tr><td>The AI does not find Kinetype</td><td>Kinetype has to be open, and the connection switched on. Quit Claude Desktop completely after changing its file: closing the window is not enough. If you moved or reinstalled Kinetype, copy the text again.</td></tr>
 <tr><td>Found a mistake in the program</td><td><a href="https://github.com/4330cfHelioChrome/kinetype/issues">Report it</a>.</td></tr>
 </table>
 </main>
