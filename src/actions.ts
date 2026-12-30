@@ -23,7 +23,7 @@ import { cleanLibrary, embedFonts, library, loadLibraryFonts, saveLibrary, type 
 import { isPlaying, now, pause, seek } from './player'
 import { addLayers, animated, CAMERA, get, load, project, select, selectKeys, serialize, update, updateAnimated, updateLayers } from './store'
 
-export type DialogName = 'export' | 'lyrics' | 'help' | 'library' | 'find' | null
+export type DialogName = 'export' | 'lyrics' | 'help' | 'library' | 'ai' | 'find' | null
 let ui = { status: 'Click a preset to start, or pick a template', bad: false, dialog: null as DialogName, presetTab: 'in' as 'in' | 'loop' | 'out' | 'fx' | 'code', scene: false, left: 'presets' as 'presets' | 'workspace' | 'templates', right: 'props' as 'props' | 'code', panel: 'time' as 'lib' | 'props' | 'time' | '', multi: false, beat: 0, /** Which settings of a layer are shown. */ group: 'all' as Group, /** A setting to scroll to and mark. */ reveal: null as Setting | null, tool: '' as '' | 'pen' | 'draw' | 'letters' | 'points', /** Letters chosen with the letter tool. */ picked: [] as number[], /** Projects of the library to export, instead of the open one. */ batch: null as { name: string; from: string; projects: string[] } | null }
 const subs = new Set<() => void>()
 const set = (o: Partial<typeof ui>) => { ui = { ...ui, ...o }; subs.forEach((f) => f()) }
@@ -195,7 +195,7 @@ async function importImage(f: File) {
   update((q) => ({ ...q, assets: { ...q.assets, [id]: { name: f.name, kind: 'image', data } } }))
   addLayers([makeImage(id, Math.round(w * k), Math.round(h * k), { name: f.name, ...span(), in: makeAnim('fade') })])
 }
-async function importAudio(f: File) {
+export async function importAudio(f: File) {
   say(`Reading ${f.name}...`)
   const id = uid(), data = await readDataUrl(f), asset = { name: f.name, kind: 'audio' as const, data }
   await loadAssets({ ...emptyProject(), assets: { [id]: asset } })
@@ -209,7 +209,8 @@ async function importAudio(f: File) {
 }
 const register = (fonts: SavedFont[]) => loadAssets({ ...emptyProject(), assets: Object.fromEntries(fonts.map((f) => [f.id, { name: f.name, kind: 'font' as const, data: f.data }])) })
 export const startLibrary = async () => register(await loadLibraryFonts())
-async function importFont(f: File) {
+/** `use` also gives the font to the selected texts. Returns its name. */
+export async function importFont(f: File, use = true) {
   const data = await readDataUrl(f), base = f.name.replace(/\.[^.]+$/, '').replace(/["\\]/g, ''), fonts = library().fonts
   let font = fonts.find((x) => x.data === data), ok = true
   if (!font) {
@@ -222,8 +223,9 @@ async function importFont(f: File) {
     ok = await saveLibrary({ fonts: [...fonts, font] })
   }
   const { name } = font
-  updateLayers(get().selected, (l) => (l.type === 'text' ? { ...l, font: name } : l))
+  if (use) updateLayers(get().selected, (l) => (l.type === 'text' ? { ...l, font: name } : l))
   kept(ok, `Font ${name} added to the workspace. It is in the font list of every project.`)
+  return name
 }
 /** Takes a font out of the workspace. A project that uses it keeps its own copy. */
 export function removeFont(id: string) {
