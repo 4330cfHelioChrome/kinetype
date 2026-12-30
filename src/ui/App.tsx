@@ -15,6 +15,8 @@ import { didStep, showSteps } from '../steps'
 import { HelpDialog } from './HelpDialog'
 import { autosave, openGiven, replaceProject, restore, save, saveAs, startWith, useDirty } from '../files'
 import { LibraryDialog } from './LibraryDialog'
+import { AiDialog } from './AiDialog'
+import { startAi, useAi } from '../ai'
 import { GitHubMark, Icon, type IconName } from './icons'
 import { Inspector } from './Inspector'
 import { ContextMenu, openMenu } from './ContextMenu'
@@ -37,7 +39,7 @@ const giveStyle = () => { if (!pasteStyle()) say('Copy a style first.', true) }
 const split = (unit: 'char' | 'word' | 'line') => { const n = splitSelected(unit); say(n ? `Split into ${n} layers. Move them, or let the camera fly through them.` : 'Select a text layer first.', !n) }
 const camera = () => select([CAMERA])
 const MENUS: [string, Item[]][] = [
-  ['File', [['New', newProject], ['Open', () => void pickProject(), 'Ctrl+O'], ['Save', () => void save(), 'Ctrl+S'], ...(desktop ? [['Save as', () => void saveAs(), 'Ctrl+Shift+S'], ['Library', () => openDialog('library'), 'Ctrl+L']] satisfies Item[] : []), null, ['Save workspace', saveWorkspace], ['Open workspace', () => void pickWorkspace()], null, ['Export', () => openDialog('export'), 'Ctrl+E']]],
+  ['File', [['New', newProject], ['Open', () => void pickProject(), 'Ctrl+O'], ['Save', () => void save(), 'Ctrl+S'], ...(desktop ? [['Save as', () => void saveAs(), 'Ctrl+Shift+S'], ['Library', () => openDialog('library'), 'Ctrl+L'], ['Connect an AI', () => openDialog('ai')]] satisfies Item[] : []), null, ['Save workspace', saveWorkspace], ['Open workspace', () => void pickWorkspace()], null, ['Export', () => openDialog('export'), 'Ctrl+E']]],
   ['Edit', [['Undo', undo, 'Ctrl+Z'], ['Redo', redo, 'Ctrl+Shift+Z'], null, ['Copy', copy, 'Ctrl+C'], ['Paste', pasteAny, 'Ctrl+V'], ['Duplicate', duplicate, 'Ctrl+D'], ['Split at playhead', () => splitAt(now()), 'S'], null, ['Copy style', takeStyle, 'Ctrl+Alt+C'], ['Paste style', giveStyle, 'Ctrl+Alt+V'], ['Save style', saveStyle], null, ['Edit letters or points', editParts, 'E'], ['Edit code', () => openTab('code')], ['Add code to workspace', () => void keepCode()], null, ['Split into words', () => split('word')], ['Split into lines', () => split('line')], ['Split into letters', () => split('char')], ['Play one after another', () => sequenceSelected(null)], ['Start 0.1 s apart', () => sequenceSelected(0.1)], null, ['Move up', () => reorder(1), 'Ctrl+]'], ['Move down', () => reorder(-1), 'Ctrl+['], ['Delete', removeSelected, 'Del'], null, ['Select all', () => select(project().layers.map((l) => l.id)), 'Ctrl+A']]],
   ['Add', [['Text', () => addText(), 'T', 'text'], ['Counting number', () => addCounter(), '', 'number'], ...SHAPES.map(([k, n]): Item => [n, () => addShape(k), '', k]), ['Pen', () => setTool('pen'), 'P', 'pen'], ['Freehand', () => setTool('draw'), 'D', 'draw'], ['Image', () => void pickImage(), '', 'image'], ['Font files', () => void pickFont(), '', 'font']]],
   ['Camera', [['Select the camera', camera, 'C'], ['Show the selection here', frameSelection, 'F'], ['Keyframe the position', keyAll, 'K'], null, ['Camera view', () => setScene(false)], ['Whole scene', () => setScene(true)]]],
@@ -147,6 +149,7 @@ function useSession() {
         timer = window.setTimeout(() => autosave().catch(() => { if (!warned) { warned = true; say('This browser cannot keep the project. Save it as a file before you leave.', true) } }), 800)
       })
       desktop?.onOpenFile(openGiven)
+      startAi()
     })().catch(fail)
     return () => { clearTimeout(timer); off() }
   }, [])
@@ -161,7 +164,7 @@ function Splitter({ dir, onDrag }: { dir: 'x' | 'y'; onDrag: (d: number) => void
 }
 
 export function App() {
-  const ui = useUi()
+  const ui = useUi(), ai = useAi()
   const [menu, setMenu] = useState<string | null>(null)
   const left = ui.left
   const [dim, setDim] = useState(() => ({ l: clamp(innerWidth * 0.18, 216, 300), r: clamp(innerWidth * 0.22, 256, 360), b: clamp(innerHeight * 0.28, 170, 340) }))
@@ -188,6 +191,7 @@ export function App() {
         <button type="button" className="dbtn" onClick={() => openDialog('export')}>Export</button>
         <button type="button" className="dbtn" title={dirty ? 'There are changes that are not in the file yet (Ctrl+S)' : 'Ctrl+S'} onClick={() => void save()}>Save{dirty && <i className="unsaved" />}</button>
         {desktop && <button type="button" className="dbtn ghost" title="Your projects on this computer (Ctrl+L)" onClick={() => openDialog('library')}>Library</button>}
+        {ai?.on && <button type="button" className="dbtn ghost" title="AI programs can work in this project. Click for the settings." onClick={() => openDialog('ai')}>AI<i className="aion" /></button>}
         <span className="grow" />
         {!desktop && <a className="installbtn" href="./download.html" target="_blank" rel="noopener" title="Desktop program: 4K, ProRes, motion blur, system fonts, batch export">↓ Install the program</a>}
       </header>
@@ -237,6 +241,7 @@ export function App() {
       <Tips />
       {ui.dialog === 'find' && <FindDialog commands={COMMANDS} onClose={() => openDialog(null)} />}
       {ui.dialog === 'library' && <LibraryDialog onClose={() => openDialog(null)} />}
+      {ui.dialog === 'ai' && <AiDialog onClose={() => openDialog(null)} />}
       {ui.dialog === 'export' && <ExportDialog onClose={() => openDialog(null)} />}
       {ui.dialog === 'lyrics' && <LyricsDialog onClose={() => openDialog(null)} />}
       {ui.dialog === 'help' && <HelpDialog onClose={() => openDialog(null)} />}
