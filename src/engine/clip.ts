@@ -1,3 +1,4 @@
+import { makeVideo } from './project'
 import { makeAnim } from './presets'
 import { propAt } from './keyframes'
 import type { Adjust, Crop, ImageLayer, Layer, Project, ShapeLayer, TextLayer, VideoLayer } from './types'
@@ -89,6 +90,40 @@ export function freezeAt(p: Project, id: string, t: number, hold: number, newId:
   const first: VideoLayer = { ...l, ...a, end: t, out: null, more: l.more.filter((m) => m.phase !== 'out') }
   const last: VideoLayer = { ...structuredClone(l), ...b, id: newId(), start: t + hold, end: l.end + hold, in: null, more: l.more.filter((m) => m.phase !== 'in'), tracks: move(off), code: l.code && { ...l.code, offset: l.code.offset + off } }
   return { project: grow({ ...p, layers: shift(p.layers, l.row, l.end, hold, [l.id]).flatMap((x) => (x.id === id ? [first, still, last] : [x])) }), id: still.id }
+}
+
+/** Splits layers at time `t`. The second halves get new ids and lie in the same row. */
+export function splitLayers(p: Project, ids: string[], t: number, newId: () => string): { project: Project; made: string[] } {
+  const made: string[] = []
+  return { made, project: { ...p, layers: p.layers.flatMap((l) => {
+    if (!ids.includes(l.id) || l.locked || t <= l.start + 0.02 || t >= l.end - 0.02) return [l]
+    const off = t - l.start, id = newId(), tracks = Object.fromEntries(Object.entries(l.tracks).map(([k, keys]) => [k, (keys ?? []).map((q) => ({ ...q, t: q.t - off }))]))
+    // Numbers and marks go on where the first half stops.
+    const later = l.type === 'text' ? { counter: l.counter && { ...l.counter, delay: l.counter.delay - off }, mark: l.mark && { ...l.mark, delay: l.mark.delay - off } } : {}
+    const [a, b] = l.type === 'video' ? halves(l, off) : [{}, {}]
+    made.push(id)
+    return [{ ...l, ...a, end: t, out: null, more: l.more.filter((m) => m.phase !== 'out') } as Layer, { ...structuredClone(l), ...later, ...b, id, start: t, in: null, more: l.more.filter((m) => m.phase !== 'in'), tracks, code: l.code && { ...l.code, offset: l.code.offset + off } } as Layer]
+  }) } }
+}
+/** Moves the layers of the rows together, so that nothing is empty between them. The first one goes to `from`. */
+export function closeRows(p: Project, rows: string[], from = 0): Project {
+  const at = new Map<string, number>()
+  for (const row of rows) {
+    let end = from, by = 0
+    for (const [i, l] of p.layers.filter((x) => x.row === row).sort((a, b) => a.start - b.start).entries()) { by = i ? by + Math.max(0, l.start - by - end) : l.start - from; at.set(l.id, by); end = Math.max(end, l.end - by) }
+  }
+  return grow({ ...p, layers: p.layers.map((l) => (at.get(l.id) ? { ...l, start: l.start - at.get(l.id)!, end: l.end - at.get(l.id)! } : l)) })
+}
+/** The sound of videos as clips of their own, in one new row. The videos are muted. */
+export function detachSounds(p: Project, ids: string[], row: string): { project: Project; made: string[] } {
+  const made: VideoLayer[] = []
+  const layers = p.layers.map((l) => {
+    if (l.type !== 'video' || !ids.includes(l.id) || l.locked || l.soundOnly || !l.speed || !p.assets[l.asset]?.sound) return l
+    const { volume, ...tracks } = l.tracks
+    made.push(makeVideo(l.asset, 100, 100, l.length, { name: `${l.name} sound`, row, start: l.start, end: l.end, trim: l.trim, speed: l.speed, reverse: l.reverse, volume: l.volume, fadeIn: l.fadeIn, fadeOut: l.fadeOut, keepPitch: l.keepPitch, soundOnly: true, tracks: volume ? { volume } : {} }))
+    return { ...l, muted: true, tracks }
+  })
+  return { project: { ...p, layers: [...layers, ...made] }, made: made.map((l) => l.id) }
 }
 
 /** The motions that work as a transition: the next clip comes in over the end of the one before. */
