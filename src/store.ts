@@ -1,6 +1,6 @@
 import { embedFonts } from './library'
 import { useSyncExternalStore } from 'react'
-import { halves } from './engine/clip'
+import { splitLayers } from './engine/clip'
 import { splitText, styleOf, withStyle, type Style } from './engine/layers'
 import { dropKeys, setKey, type Animated, type KeyRef } from './engine/keyframes'
 import { readPath } from './engine/paths'
@@ -140,20 +140,7 @@ export const duplicate = () => paste(state.project.layers.filter((l) => state.se
 
 /** Cuts the selected layers in two at time `t`. The first half keeps the entrance, the second the exit. */
 export function splitAt(t: number, ids: string[] = state.selected) {
-  const hit = state.project.layers.filter((l) => ids.includes(l.id) && !l.locked && t > l.start + 0.02 && t < l.end - 0.02)
-  if (!hit.length) return
-  update((p) => ({
-    ...p,
-    layers: p.layers.flatMap((l) => {
-      if (!hit.includes(l)) return [l]
-      const off = t - l.start
-      const tracks = Object.fromEntries(Object.entries(l.tracks).map(([k, keys]) => [k, (keys ?? []).map((q) => ({ ...q, t: q.t - off }))]))
-      // Numbers and marks go on where the first half stops.
-      const later = l.type === 'text' ? { counter: l.counter && { ...l.counter, delay: l.counter.delay - off }, mark: l.mark && { ...l.mark, delay: l.mark.delay - off } } : {}
-      const [a, b] = l.type === 'video' ? halves(l, off) : [{}, {}]
-      return [{ ...l, ...a, end: t, out: null, more: l.more.filter((m) => m.phase !== 'out') } as Layer, { ...structuredClone(l), ...later, ...b, id: uid(), start: t, in: null, more: l.more.filter((m) => m.phase !== 'in'), tracks, code: l.code && { ...l.code, offset: l.code.offset + off } } as Layer]
-    }),
-  }))
+  if (state.project.layers.some((l) => ids.includes(l.id) && !l.locked && t > l.start + 0.02 && t < l.end - 0.02)) update((p) => splitLayers(p, ids, t, uid).project)
 }
 let style: Style | null = null
 export function copyStyle() { const l = state.project.layers.find((x) => x.id === state.selected[0]); if (l) style = styleOf(l); return !!l }
