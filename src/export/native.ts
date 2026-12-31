@@ -9,7 +9,7 @@ export async function encodeNative(p: Project, format: FfFormat, o: RenderOption
   if (!desktop) throw new Error('This format needs the desktop edition.')
   await prepare(p)
   const alpha = format !== 'mp4' && p.background.type === 'transparent'
-  const src = frameSource(p, o, !alpha), sound = format === 'png' ? null : await mixAudio(p)
+  const src = frameSource(p, o, !alpha), sound = format === 'png' ? null : await mixAudio(p, job.signal)
   const id = await desktop.start({
     format, alpha, width: src.width, height: src.height, fps: o.fps, file: to.file ?? null, folder: to.folder ?? null, sub: to.sub, name: to.name, wav: sound && wav(sound),
   })
@@ -17,7 +17,7 @@ export async function encodeNative(p: Project, format: FfFormat, o: RenderOption
     const n = frameCount(p, o.fps)
     for (let i = 0; i < n; i++) {
       abortCheck(job.signal)
-      src.draw(i)
+      await src.draw(i)
       await desktop.frame(id, src.ctx.getImageData(0, 0, src.width, src.height).data.buffer as ArrayBuffer)
       job.progress((i + 1) / n)
     }
@@ -25,5 +25,5 @@ export async function encodeNative(p: Project, format: FfFormat, o: RenderOption
   } catch (e) {
     await desktop.cancel(id)
     throw e
-  }
+  } finally { src.close() }
 }
