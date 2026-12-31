@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { emptyProject, makeText } from '../src/engine/project'
 import { peekTime } from '../src/engine/peek'
 
-const F = createRequire(import.meta.url)('../electron/folder.cjs')
+const F = createRequire(import.meta.url)('../electron/folder.cjs'), P = createRequire(import.meta.url)('../electron/pack.cjs')
 let root = ''
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'kinetype-'))
@@ -60,10 +60,10 @@ describe('library folder', () => {
     expect(readdirSync(join(root, 'Clips')).filter((n) => n.startsWith('.'))).toEqual([])
   })
   it('writes whole files', async () => {
-    await F.write(join(root, 'Intro.kinetype'), 'new')
+    await P.write(join(root, 'Intro.kinetype'), 'new')
     expect(readFileSync(join(root, 'Intro.kinetype'), 'utf8')).toBe('new')
     expect(readdirSync(root).filter((n) => n.endsWith('.part'))).toEqual([])
-    await expect(F.write(join(root, 'none/x.kinetype'), 'x')).rejects.toThrow()
+    await expect(P.write(join(root, 'none/x.kinetype'), 'x')).rejects.toThrow()
   })
 })
 describe('picture of a project', () => {
