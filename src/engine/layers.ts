@@ -1,5 +1,6 @@
 import { makeText, uid } from './project'
 import { renumber } from './bits'
+import { hasInk } from './clip'
 import { makePath, scalePath } from './curve'
 import { curveAt, layerBox, layoutOf } from './render'
 import { scaleNodes } from './pen'
@@ -58,7 +59,7 @@ const TEXT = ['font', 'size', 'weight', 'italic', 'lineHeight', 'accent', 'mark'
 const MOTION = ['in', 'loop', 'out', 'more', 'code', 'blend', 'shadow', 'depth', 'split', 'copies', 'choppy', 'tint'] as const
 export type Style = Partial<Omit<TextLayer, 'id' | 'type' | 'props' | 'tracks' | 'text'>>
 export function styleOf(l: Layer): Style {
-  const keys = [...(l.type === 'text' ? TEXT : []), ...(l.type === 'image' ? [] : INK), ...(l.type === 'shape' ? LINE : []), ...MOTION]
+  const keys = [...(l.type === 'text' ? TEXT : []), ...(hasInk(l) ? INK : ['adjust', 'radius'] as const), ...(l.type === 'shape' ? LINE : []), ...MOTION]
   return structuredClone(Object.fromEntries(keys.map((k) => [k, l[k as keyof Layer]])))
 }
 /** Applies only what the layer can have: a shape takes the colors and motion of a text style. */
