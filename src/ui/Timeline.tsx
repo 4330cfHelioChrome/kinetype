@@ -7,9 +7,11 @@ import { peaks } from '../engine/beats'
 import { changeKeys, type KeyRef } from '../engine/keyframes'
 import { livePaths } from '../engine/paths'
 import { firstBars, hitsIn, nearest, stepsIn } from '../engine/tempo'
-import { ANIM_PROPS, CAM_PROPS, type Keyframe, type Layer, type Tempo } from '../engine/types'
+import { ANIM_PROPS, CAM_PROPS, type Keyframe, type Layer, type Tempo, type VideoLayer } from '../engine/types'
+import { cutLeft, cutRight, sourceAt } from '../engine/clip'
 import { maskRows } from '../engine/render'
 import { audioMono, onMedia } from '../media'
+import { onStrips, PEAKS, stripOf } from '../video'
 import { now, seek, setClicking, setLooping, setRange, setSpeed, step, subscribe as onPlayer, toggle, usePlayer } from '../player'
 import { animated, CAMERA, endGesture, get, PROJECT, project, reorder, rowsOf, select, selectKeys, update, updateAnimated, updateLayers, useStore } from '../store'
 
@@ -119,11 +121,9 @@ export function Timeline() {
         const d = Math.max(-first, (Math.abs(a - l.start - dt) <= Math.abs(b - l.start - dt) ? a : b) - l.start), beat = !ev.altKey && project().tempo?.snap ? Math.max(-first, a - l.start) : d
         updateLayers(ids, (x) => ({ ...x, start: orig.get(x.id)!.start + beat, end: orig.get(x.id)!.end + beat }), 'bar')
       } else if (part === 'l') {
-        const start = Math.max(0, Math.min(l.end - 0.05, snap(l.start + dt, near, ids, ev.altKey))), d = start - l.start
-        // Keyframes stay where they are on the timeline while the edge moves.
-        const tracks = Object.fromEntries(Object.entries(l.tracks).map(([n, ks]) => [n, (ks ?? []).map((q) => ({ ...q, t: q.t - d }))]))
-        updateLayers(ids, (x) => ({ ...x, start, tracks }), 'bar')
-      } else updateLayers(ids, (x) => ({ ...x, end: Math.max(l.start + 0.05, snap(l.end + dt, near, ids, ev.altKey)) }), 'bar')
+        const next = cutLeft(l, snap(l.start + dt, near, ids, ev.altKey))
+        updateLayers(ids, () => next, 'bar')
+      } else { const next = cutRight(l, snap(l.end + dt, near, ids, ev.altKey)); updateLayers(ids, () => next, 'bar') }
     })
   }
   /** Pulls a frame over the keyframes of the open layer and selects those inside. */
@@ -240,15 +240,15 @@ export function Timeline() {
                 <div className={`trow${one ? ' sel' : ''}`} onContextMenu={(e) => openMenu(e, ...laneMenu(spot(e), row))}>
                   <div className="thead" onContextMenu={(e) => { if (!ids.some((i) => get().selected.includes(i))) select(ids); openMenu(e, ...layerMenu(first)) }}>
                     <button type="button" className="nm" title={ls.length > 1 ? 'Select all layers in this row' : first.name} onClick={() => { const cur = get().selected.filter((i) => i !== CAMERA); select(!isMulti() ? ids : ids.every((i) => cur.includes(i)) ? cur.filter((i) => !ids.includes(i)) : [...new Set([...cur, ...ids])]); if (ls.length > 1) say(`${ls.length} layers selected. Edits apply to all of them.`) }}>
-                      <i>{first.type === 'text' ? 'T' : first.type === 'image' ? '▣' : '◆'}</i>{windows.has(row) && <em title="Works as a mask for other layers and is not drawn itself">mask</em>}{first.name}{ls.length > 1 && <em>{ls.length}</em>}
+                      <i>{first.type === 'text' ? 'T' : first.type === 'image' ? '▣' : first.type === 'video' ? (first.soundOnly ? '♫' : '▶') : '◆'}</i>{windows.has(row) && <em title="Works as a mask for other layers and is not drawn itself">mask</em>}{first.name}{ls.length > 1 && <em>{ls.length}</em>}
                     </button>
                     <button type="button" className="eye" aria-label={first.locked ? 'Unlock' : 'Lock'} title={first.locked ? 'Unlock' : 'Lock'} aria-pressed={first.locked} onClick={() => flag({ locked: !first.locked })}><Icon name={first.locked ? 'lock' : 'open'} /></button>
                     <button type="button" className="eye" aria-label={first.visible ? 'Hide' : 'Show'} title={first.visible ? 'Hide' : 'Show'} aria-pressed={!first.visible} onClick={() => flag({ visible: !first.visible })}><Icon name={first.visible ? 'eye' : 'hidden'} /></button>
                   </div>
                   <div className="lane" onPointerDown={(e) => { if (!e.shiftKey && !e.button) select([]) }}>
                     {ls.map((l) => (
-                      <div key={l.id} className={`bar ${l.type}${selected.includes(l.id) ? ' on' : ''}${l.visible ? '' : ' hid'}`} style={{ left: l.start * pps, width: Math.max(3, (l.end - l.start) * pps) }} onPointerDown={(e) => barDown(e, l, 'move')} onContextMenu={(e) => { pickLayer(l.id); openMenu(e, ...layerMenu(l)) }}>
-                        <u className="l" onPointerDown={(e) => barDown(e, l, 'l')} /><span>{l.type === 'text' ? l.text.replace(/\n/g, ' ') : l.name}</span><u className="r" onPointerDown={(e) => barDown(e, l, 'r')} />
+                      <div key={l.id} className={`bar ${l.type === 'video' && l.soundOnly ? 'sound' : l.type}${selected.includes(l.id) ? ' on' : ''}${l.visible ? '' : ' hid'}`} style={{ left: l.start * pps, width: Math.max(3, (l.end - l.start) * pps) }} onPointerDown={(e) => barDown(e, l, 'move')} onContextMenu={(e) => { pickLayer(l.id); openMenu(e, ...layerMenu(l)) }}>
+                        <u className="l" onPointerDown={(e) => barDown(e, l, 'l')} />{l.type === 'video' && <ClipStrip l={l} width={(l.end - l.start) * pps} />}<span>{l.type === 'text' ? l.text.replace(/\n/g, ' ') : l.name}</span><u className="r" onPointerDown={(e) => barDown(e, l, 'r')} />
                       </div>
                     ))}
                   </div>
@@ -309,3 +309,35 @@ function AudioRow({ pps, width }: { pps: number; width: number }) {
   }, [a, pps, width, v])
   return <div className="trow arow" onContextMenu={(e) => openMenu(e, ...audioMenu())}><button type="button" className="thead nm" onClick={() => select([])}><i>♪</i>{name}</button><canvas ref={ref} style={{ width }} /></div>
 }
+
+/** Small pictures of a video, or the waveform of a sound clip, in its bar. */
+const ClipStrip = memo(function ClipStrip({ l, width }: { l: VideoLayer; width: number }) {
+  const asset = useStore((s) => s.project.assets[l.asset]), ref = useRef<HTMLCanvasElement>(null), [v, setV] = useState(0)
+  useEffect(() => { const again = () => setV((n) => n + 1), off = [onStrips(again), onMedia(again)]; return () => off.forEach((f) => f()) }, [])
+  useEffect(() => {
+    const c = ref.current!, w = Math.max(1, Math.min(8000, Math.round(width))), h = c.height = 28, x = c.getContext('2d')!, strip = asset && stripOf(asset), len = l.end - l.start
+    c.width = w
+    if (!strip) return
+    const wave = (top: number, high: number, color: string) => {
+      if (!strip.peaks || l.muted || !l.speed) return
+      x.fillStyle = color
+      for (let i = 0; i < w; i++) {
+        const a = sourceAt(l, (i / w) * len) * PEAKS, b = sourceAt(l, ((i + 1) / w) * len) * PEAKS
+        let peak = 0
+        for (let k = Math.floor(Math.min(a, b)); k <= Math.max(a, b); k++) peak = Math.max(peak, strip.peaks[k] ?? 0)
+        const y = Math.max(1, peak * high)
+        x.fillRect(i, top + (high - y) / 2, 1, y)
+      }
+    }
+    if (l.soundOnly) { wave(0, h, '#8fd0b8'); return }
+    const tile = Math.max(8, h * strip.ratio)
+    for (let at = 0; at < w; at += tile) {
+      const img = strip.thumbs[Math.min(strip.thumbs.length - 1, Math.floor(sourceAt(l, (Math.min(w, at + tile / 2) / w) * len) / strip.step))]
+      if (img) x.drawImage(img, at, 0, tile, h)
+    }
+    x.fillStyle = '#0b0d1066'
+    x.fillRect(0, 0, w, h)
+    wave(h * 0.55, h * 0.45, '#d8f3e8b0')
+  }, [l, width, asset, v])
+  return <canvas ref={ref} className="strip" aria-hidden="true" />
+})
