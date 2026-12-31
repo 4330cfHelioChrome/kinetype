@@ -1,3 +1,4 @@
+import { hasInk, isPicture } from './clip'
 import { isLight } from './color'
 import type { Copies, Depth, Layer, Mark, ShapeLayer, Split, TextLayer } from './types'
 
@@ -5,7 +6,7 @@ import type { Copies, Depth, Layer, Mark, ShapeLayer, Split, TextLayer } from '.
 export interface Effect { id: string; name: string; note: string; textOnly?: boolean; on: (l: Layer) => boolean; set: (l: Layer, unit: number) => object; off: object }
 
 export const unitOf = (l: Layer) => (l.type === 'text' ? l.size : Math.max(20, l.type === 'shape' && l.shape === 'line' ? l.w * 0.2 : Math.min(l.w, l.h) * 0.6))
-const inkOf = (l: Layer) => (l.type === 'image' ? '#ffffff' : l.fill?.color ?? l.stroke)
+const inkOf = (l: Layer) => (hasInk(l) ? l.fill?.color ?? l.stroke : '#ffffff')
 const r = (v: number) => Math.max(1, Math.round(v))
 
 export const makeDepth = (u: number, o: Partial<Depth> = {}): Depth => ({ size: r(u * 0.12), angle: 45, color: '#e8432e', ...o })
@@ -35,10 +36,10 @@ export const EFFECTS: Effect[] = [
   mark('highlight', 'Highlighter', 'A bar behind every line'), mark('box', 'Label', 'One box behind the text'), mark('underline', 'Underline', 'A line that draws itself'), mark('strike', 'Strike through', 'A line through the text'), mark('circle', 'Circled', 'A ring drawn around the text'),
   { id: 'neon', name: 'Neon', note: 'Glow in the color of the layer', on: (l) => !!l.shadow && !l.shadow.x && !l.shadow.y, set: (l, u) => ({ shadow: { color: inkOf(l), blur: r(u * 0.3), x: 0, y: 0 } }), off: { shadow: null } },
   { id: 'drop', name: 'Soft shadow', note: 'Lifts the layer off the background', on: (l) => !!l.shadow && !!(l.shadow.x || l.shadow.y), set: (_l, u) => ({ shadow: { color: '#000000', blur: r(u * 0.15), x: 0, y: r(u * 0.08) } }), off: { shadow: null } },
-  { id: 'sticker', name: 'Sticker', note: 'Thick border around the letters', on: (l) => l.type !== 'image' && l.strokeWidth >= unitOf(l) * 0.05, set: (l, u) => (l.type === 'image' ? {} : { stroke: l.fill && isLight(l.fill.color) ? '#e8432e' : '#ffffff', strokeWidth: r(u * 0.09) }), off: { strokeWidth: 0 } },
+  { id: 'sticker', name: 'Sticker', note: 'Thick border around the letters', on: (l) => hasInk(l) && l.strokeWidth >= unitOf(l) * 0.05, set: (l, u) => (!hasInk(l) ? {} : { stroke: l.fill && isLight(l.fill.color) ? '#e8432e' : '#ffffff', strokeWidth: r(u * 0.09) }), off: { strokeWidth: 0 } },
   { id: 'choppy', name: 'Stop motion', note: 'Moves in 8 steps a second', on: (l) => l.choppy > 0, set: () => ({ choppy: 8 }), off: { choppy: 0 } },
 ]
-export const canHave = (e: Effect, l: Layer) => (l.type === 'text' ? true : e.textOnly ? false : l.type === 'image' ? !['block', 'long', 'split', 'glitch', 'stack', 'sticker'].includes(e.id) : !(e.id === 'sticker' && (l as ShapeLayer).shape === 'line'))
+export const canHave = (e: Effect, l: Layer) => (l.type === 'text' ? true : e.textOnly ? false : isPicture(l) ? !['block', 'long', 'split', 'glitch', 'stack', 'sticker'].includes(e.id) : !(e.id === 'sticker' && (l as ShapeLayer).shape === 'line'))
 /** Turns an effect on, or off when it is on already. */
 export function toggleEffect<L extends Layer>(l: L, e: Effect): L {
   if (!canHave(e, l)) return l
