@@ -1,3 +1,4 @@
+import type { Phrase } from './engine/listen'
 export type FfFormat = 'mp4' | 'prores' | 'webm' | 'png'
 export interface FolderLook { color?: string; icon?: string; /** PNG as a data URL. */ picture?: string }
 /** A project or a folder in the library. `rel` is its path in the library, `in` the path of the folder that holds it. */
@@ -8,6 +9,8 @@ export interface ProjectFile { file: string; name: string; rel: string | null }
 export interface Moved { from: string; to: string | null }
 /** The connection for AI programs. `command` and `args` are for those that start their tools themselves. */
 export interface AiState { on: boolean; error: string | null; used: { name: string; time: number } | null; url: string; key: string; command: string; args: string[] }
+/** `base` and `better` tell what is installed, `sizes` are megabytes. */
+export interface ListenState { busy: { step: 'ask' | 'download' | 'unpack' | 'voice' | 'listen'; done: number } | null; base: boolean; better: boolean; sizes: { base: number; better: number } }
 export interface DesktopApi {
   library(rel: string): Promise<Listing>
   librarySearch(rel: string, text: string): Promise<Entry[]>
@@ -52,6 +55,12 @@ export interface DesktopApi {
   aiBundle(): Promise<string>
   /** Reads a picture, sound or font for a running tool. */
   aiFile(path: string): Promise<{ name: string; type: string; data: Uint8Array<ArrayBuffer> }>
+  /** Finds what is sung in the music and when. Asks the user first if something has to be fetched. */
+  listen(channels: Float32Array[], rate: number, language: string): Promise<Phrase[]>
+  listenState(): Promise<ListenState>
+  listenGet(better: boolean): Promise<ListenState>
+  listenStop(): Promise<void>
+  listenRemove(): Promise<ListenState>
   /** A place for an export that no file has yet. Without `ext` a folder for pictures. */
   aiTarget(name: string, ext: string | null): Promise<{ file: string | null; folder: string | null; name: string }>
   /** Runs `fn` for every tool that an AI calls. What it throws goes to the AI as an answer. */
