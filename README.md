@@ -1,6 +1,6 @@
 # Kinetype
 
-An editor made only for typography and motion graphics. Pick a preset, change the text, export a video.
+An editor for typography and motion graphics that also cuts video. Pick a preset, change the text, export a video.
 
 - **Web edition:** https://4330cfheliochrome.github.io/kinetype/
 - **Desktop edition:** [Install page](https://4330cfheliochrome.github.io/kinetype/download.html) (all files: [Releases](https://github.com/4330cfHelioChrome/kinetype/releases/latest))
@@ -38,9 +38,11 @@ An editor made only for typography and motion graphics. Pick a preset, change th
 | Beat: BPM, time signatures, changes in the middle, triplets, swing, rhythms, tap, metronome | ✓ | ✓ |
 | Music, waveform, beat detection, snapping | ✓ | ✓ |
 | Lyrics: LRC/SRT import, tap to time, karaoke fill | ✓ | ✓ |
+| Video: split, trim, speed, backwards, freeze, transitions, color looks, crop, volume, fades, separate sound clips | ✓ | ✓ |
 | Text, shapes, images, uploaded font files (TTF, OTF, WOFF, WOFF2) | ✓ | ✓ |
 | Layouts for phones, tablets and large screens | ✓ | |
 | MP4, WebM, GIF, PNG up to 1080p | ✓ | ✓ |
+| Converts videos that cannot be played directly (AVI, MKV, HEVC and others) | | ✓ |
 | 1440p and 4K export | | ✓ |
 | ProRes 4444 and PNG sequence with transparency | | ✓ |
 | Motion blur | | ✓ |
@@ -73,6 +75,7 @@ Projects stay on your computer. Nothing is uploaded. A saved `.kinetype` file co
 10. **Single letters:** select a text and press E. Drag, turn and size letters in the preview, or type values under Single letters. **Uneven** shakes them up a little.
 11. **Drawing:** press P for the pen or D for freehand. E shows the points of any shape. Under Curve, a text can follow a drawing.
 12. **Menus:** right-click anything, or hold a finger on it, to see what can be done with it.
+13. **Video:** drop a video onto the window. S splits it at the playhead, `[` and `]` cut off its start and end, Shift+Delete removes a part and closes the gap. Speed, sound and colors are under Properties.
 
 **Fonts:** open the font list and click Upload, or drop font files onto the window.
 
@@ -146,6 +149,15 @@ MIT, see [LICENSE](LICENSE).
 The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separate program, and [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0). To read lyrics it fetches, after a question, the models SenseVoice (FunASR model license), Whisper (MIT) and MDX-Net 9482 of [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) (MIT). Bundled fonts use the SIL Open Font License. Mediabunny is MPL-2.0.
 
 ## Changes
+
+### 0.16.0
+
+- Video. Add clips, split and trim them, change their speed, play them backwards, freeze a picture, and let one go over into the next. Every motion, effect, mask and keyframe that Kinetype has works on them.
+- Sound of clips: volume with keyframes, mute, fades, pitch kept at other speeds, detaching from the picture, and any number of extra sound clips.
+- Color looks, brightness, contrast, saturation, hue, sepia, crop and round corners for videos and images.
+- New keys: `[` and `]` cut off the start and the end, Shift+Delete closes the gap. S also splits the video under the playhead when nothing is selected.
+- Project files contain their videos. Older projects open as before; projects with videos need this version.
+- The desktop program converts videos that it cannot play. An AI can add and cut videos.
 
 ### 0.15.0
 
