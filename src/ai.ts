@@ -18,6 +18,8 @@ import { fileName } from './export/web'
 import { openFromLibrary, replaceProject, save } from './files'
 import { KOREAN_FONTS, LATIN_FONTS } from './fonts'
 import { library } from './library'
+import { readClip } from './clips'
+import { loadTrack, trackOf } from './track'
 import { hear, isHearing, STEPS, wordsOf } from './listen'
 import { audioBuffer, audioMono, decodeImage, images, loadAssets, loadFonts, readDataUrl } from './media'
 import { isPlaying, now, pause, seek, toggle } from './player'
@@ -93,24 +95,25 @@ async function showFrames(a: Args) {
   const c = sheet.getContext('2d')!
   c.scale(k, k)
   c.fillStyle = '#000'; c.fillRect(0, 0, W, H)
-  times.forEach((t, i) => {
+  try { for (const [i, t] of times.entries()) {
     const x = (i % cols) * (src.width + gap), y = Math.floor(i / cols) * (src.height + head + gap)
-    src.draw(t)
+    await src.draw(t)
     if (head) { c.fillStyle = '#fff'; c.font = '14px "IBM Plex Sans", sans-serif'; c.fillText(`${r2(t)} s`, x + 4, y + 15) }
     // Gray stands for transparent.
     c.fillStyle = '#7f7f7f'; c.fillRect(x, y + head, src.width, src.height)
     c.drawImage(src.canvas, x, y + head)
-  })
+  } } finally { src.close() }
   const data = sheet.toDataURL('image/jpeg', 0.86)
   return { content: [{ type: 'image', data: data.slice(data.indexOf(',') + 1), mimeType: 'image/jpeg' }, ...(p.background.type === 'transparent' ? [{ type: 'text', text: 'The background is transparent, shown in gray.' }] : [])] }
 }
 
-function getBeats(a: Args) {
+async function getBeats(a: Args) {
   const p = project(), from = (a.from as number) ?? 0, to = (a.to as number) ?? p.duration, inside = (t: number) => t >= from - 0.001 && t <= to + 0.001
   if (a.detect) {
-    const m = p.audio && audioMono(p.audio.asset), b = p.audio && audioBuffer(p.audio.asset)
-    if (!p.audio || !m || !b) throw new Error('The project has no music. Add it with add_files.')
-    const at = p.audio, found = detectBeats(m, b.sampleRate).map((t) => t - at.trim + at.start).filter((t) => t >= 0), tempo = estimateTempo(found), hits = found.filter(inside)
+    await loadTrack(p)
+    const at = trackOf(p), m = at && audioMono(at.asset), b = at && audioBuffer(at.asset)
+    if (!at || !m || !b) throw new Error('The project has no music. Add it with add_files.')
+    const found = detectBeats(m, b.sampleRate).map((t) => t - at.trim + at.start).filter((t) => t >= 0), tempo = estimateTempo(found), hits = found.filter(inside)
     return text({ tempo: tempo && { bpm: tempo.bpm, firstBeat: r2(tempo.at) }, beats: hits.slice(0, 600).map((t) => Math.round(t * 1000) / 1000), ...(hits.length > 600 && { more: 'Ask again with from and to.' }), hint: tempo ? 'To use it: set_project beat {parts:[{bpm, at}]}.' : 'No steady tempo found.' })
   }
   if (!p.tempo && !p.markers.length) throw new Error('The project has no beat and no markers. Set "beat" with set_project, or use detect if there is music.')
@@ -121,15 +124,15 @@ function getBeats(a: Args) {
 const LANGUAGES: Record<string, string> = { ko: 'Korean', en: 'English', ja: 'Japanese', zh: 'Chinese', yue: 'Cantonese' }
 async function listenToMusic(a: Args) {
   if (a.cancel) { await desktop!.listenStop(); return text('Stopped.') }
-  const at = project().audio
-  if (!at) throw new Error('The project has no music. Add it with add_files.')
-  await loadAssets(project())
+  const at = trackOf(project())
+  if (!at) throw new Error('The project has no music and no clips with sound. Add them with add_files.')
+  await loadTrack(project())
   // The time of a program for one answer is short, so it asks again until all is done.
   const work = hear(at.asset, String(a.language ?? 'auto').toLowerCase(), a.again === true && !isHearing()), wait = Symbol()
   say('AI: listening to the music')
   const r = await Promise.race([work, new Promise<typeof wait>((ok) => setTimeout(() => ok(wait), 25000))])
   if (typeof r === 'symbol') { const { busy } = await desktop!.listenState(); return text(busy ? `Not finished. ${STEPS[busy.step]}${busy.step === 'ask' ? '' : `: ${Math.round(busy.done * 100)}%`}. Call listen_to_music again${busy.step === 'ask' ? ' after telling the user' : ''}.` : 'Almost finished. Call listen_to_music again.') }
-  const p = project(), track = p.audio
+  const p = project(), track = trackOf(p)
   if (!track || track.asset !== at.asset) throw new Error('The music was changed meanwhile. Call listen_to_music again.')
   const move = track.start - track.trim, mono = audioMono(track.asset)!, rate = audioBuffer(track.asset)!.sampleRate, seen = r.filter((x) => x.end + move > 0)
   const line = (x: Phrase) => {
@@ -145,7 +148,7 @@ async function listenToMusic(a: Args) {
 }
 
 async function setLyrics(a: Args) {
-  const given = (a.lines as (string | { text: string; start?: number; end?: number })[]).map((l) => (typeof l === 'string' ? { text: l } : l)) as { text: string; start?: number; end?: number }[], p0 = project(), track = p0.audio
+  const given = (a.lines as (string | { text: string; start?: number; end?: number })[]).map((l) => (typeof l === 'string' ? { text: l } : l)) as { text: string; start?: number; end?: number }[], p0 = project(), track = trackOf(p0)
   if (given.some((l) => !l.text.trim())) throw new Error('A line is empty.')
   const phrases = track && wordsOf(track.asset), move = track ? track.start - track.trim : 0, free = given.some((l) => l.start === undefined)
   if (free && !track) throw new Error('The project has no music, so every line needs a start.')
@@ -191,7 +194,7 @@ async function setLyrics(a: Args) {
 }
 
 async function syncLyrics(a: Args) {
-  const track = project().audio
+  const track = trackOf(project())
   if (!track) throw new Error('The project has no music. Add it with add_files.')
   const phrases = wordsOf(track.asset)
   if (!phrases) throw new Error('Call listen_to_music first and wait until it is finished.')
@@ -211,10 +214,15 @@ async function syncLyrics(a: Args) {
 async function addFiles(a: Args) {
   const out: string[] = [], pictures: Record<string, Asset> = {}
   // All are read first, so that a wrong path changes nothing.
-  const files = await Promise.all((a.paths as string[]).map(async (path) => { const f = await desktop!.aiFile(path); return new File([f.data], f.name, { type: f.type }) }))
-  if (files.filter((f) => f.type.startsWith('audio/')).length > 1) throw new Error('A project has one music file. Give only one.')
+  const files = await Promise.all((a.paths as string[]).map(async (path) => { const f = await desktop!.aiFile(path, a.sounds === 'clips'); return Object.assign(new File(f.data ? [f.data] : [], f.name, { type: f.type }), { video: f.video }) }))
+  const clips = a.sounds === 'clips'
+  if (!clips && files.filter((f) => f.type.startsWith('audio/')).length > 1) throw new Error('A project has one music file. Give only one, or use sounds "clips".')
   for (const f of files) {
-    if (f.type.startsWith('image/')) {
+    if (f.video) {
+      const { fps, ...asset } = await readClip(f.name, null, f.video), id = uid()
+      pictures[id] = asset
+      out.push(`${f.name}: ${asset.w ? `video, asset "${id}", ${asset.w} x ${asset.h} px, ${Math.round((fps ?? 0) * 100) / 100} frames per second` : `sound clip, asset "${id}"`}, ${r2(asset.length!)} s, ${asset.sound ? 'with' : 'without'} sound`)
+    } else if (f.type.startsWith('image/')) {
       const data = await readDataUrl(f), img = await decodeImage(data), id = uid()
       pictures[id] = { name: f.name, kind: 'image', data }
       out.push(`${f.name}: image, asset "${id}", ${img.naturalWidth || 400} x ${img.naturalHeight || 400} px`)
