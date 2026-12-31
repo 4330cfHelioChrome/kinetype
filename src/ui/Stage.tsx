@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as PE } from 'react'
 import { addText, pickAudio, pickImage, setLeft, editParts, focusText, getTool, isMulti, setMulti, setTool, setScene, useUi } from '../actions'
+import { isSound } from '../engine/clip'
 import { drawOrder, FOCAL, poseOf, sceneBox, viewAt, type View } from '../engine/camera'
 import { propAt, withProp } from '../engine/keyframes'
 import { curveAt, layerBox, renderFrame } from '../engine/render'
@@ -12,7 +13,7 @@ import { LetterTool, PenTool, PointTool, sceneAt, TOOL_HELP } from './StageTools
 import { cameraMenu, layerMenu, pickLayer, stageMenu } from './menus'
 import { CAMERA, endGesture, get, project, select, subscribe as onStore, update, updateLayers, useStore } from '../store'
 
-const live = (l: Layer, t: number) => l.visible && t >= l.start && t < l.end
+const live = (l: Layer, t: number) => l.visible && !isSound(l) && t >= l.start && t < l.end
 const DEG = Math.PI / 180
 const coarse = matchMedia('(pointer: coarse)').matches
 
