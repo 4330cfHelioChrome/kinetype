@@ -96,12 +96,14 @@ The desktop edition can be used by AI programs over the [Model Context Protocol]
 | Tools | What they do |
 |---|---|
 | `get_reference`, `get_project`, `get_beats`, `show_frames` | Read the manual, the project and the beat; look at pictures of the video |
-| `listen_to_music`, `set_lyrics` | Find what is sung and when; add lyrics in time |
+| `listen_to_music`, `set_lyrics`, `sync_lyrics` | Find what is sung and when; add lyrics in time; move lyrics that are already there into time |
 | `new_project`, `set_project`, `set_layers`, `delete_layers`, `set_camera`, `add_files`, `undo`, `play` | Change the open project |
 | `list_projects`, `open_project`, `save_project` | Use the library |
 | `export_video`, `export_status` | Export into `Videos/Kinetype`, without overwriting anything |
 
 **Lyrics from music:** ask "Listen to the music and add the lyrics in time". Kinetype separates the voice from the instruments, reads the words, and places the lines that the AI writes where they are sung. It asks before it fetches what it needs from github.com, once: 193 MB for Korean, English, Japanese and Chinese, or 757 MB for better words and other languages. The music itself is sent nowhere; the AI gets only the text and the times. Reading takes about a third of the length of the song, longer with the large files. If words are misheard, give the AI the right lyrics: it needs no times.
+
+If the lyrics are already written as text layers, ask "Move the lyrics into time with the music": only their times change. Other texts, such as titles, stay as they are.
 
 Safety: the server listens on this computer only (`127.0.0.1`), asks for a key and refuses web pages. Locked layers stay as they are. Before unsaved work would be replaced, Kinetype asks you. The AI can read only images, music and fonts from the disk.
 
@@ -144,6 +146,10 @@ MIT, see [LICENSE](LICENSE).
 The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separate program, and [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0). To read lyrics it fetches, after a question, the models SenseVoice (FunASR model license), Whisper (MIT) and MDX-Net 9482 of [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) (MIT). Bundled fonts use the SIL Open Font License. Mediabunny is MPL-2.0.
 
 ## Changes
+
+### 0.15.0
+
+- Lyrics that are already in the project can be moved into time with the music by an AI. Their look, place and motion stay. A text with several lines can be split into lines or words on the way.
 
 ### 0.14.0
 
