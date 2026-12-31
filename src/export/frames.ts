@@ -1,5 +1,6 @@
 import { renderFrame } from '../engine/render'
 import type { Project } from '../engine/types'
+import { clipReader, clipSound, heardClips, volumeCurve } from './clips'
 import { audioBuffer, images, loadAssets, loadFonts } from '../media'
 
 export interface RenderOptions { height: number; fps: number; motionBlur: number }
@@ -17,16 +18,17 @@ export async function prepare(p: Project) {
   await loadFonts(p)
 }
 
-/** Returns a canvas and a function that draws frame n on it. */
+/** Returns a canvas and a function that draws frame n on it. `close` frees the videos. */
 export function frameSource(p: Project, o: RenderOptions, opaque: boolean) {
   const { width, height } = outputSize(p, o.height)
   const canvas = document.createElement('canvas'), sub = document.createElement('canvas')
   canvas.width = sub.width = width
   canvas.height = sub.height = height
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!, sctx = sub.getContext('2d')!
-  const px = height / p.height, n = Math.max(1, o.motionBlur)
-  const draw = (frame: number) => {
-    if (n === 1) renderFrame(ctx, p, frame / o.fps, px, images)
+  const px = height / p.height, n = Math.max(1, o.motionBlur), clips = clipReader(p, images)
+  const draw = async (frame: number) => {
+    await clips.at(frame / o.fps)
+    if (n === 1) renderFrame(ctx, p, frame / o.fps, px, clips.images)
     else {
       // Averages n moments inside half a frame (a 180 degree shutter).
       ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -34,7 +36,7 @@ export function frameSource(p: Project, o: RenderOptions, opaque: boolean) {
       ctx.globalCompositeOperation = 'lighter'
       ctx.globalAlpha = 1 / n
       for (let i = 0; i < n; i++) {
-        renderFrame(sctx, p, (frame + (i / n) * 0.5) / o.fps, px, images)
+        renderFrame(sctx, p, (frame + (i / n) * 0.5) / o.fps, px, clips.images)
         ctx.drawImage(sub, 0, 0)
       }
       ctx.globalAlpha = 1
@@ -48,24 +50,38 @@ export function frameSource(p: Project, o: RenderOptions, opaque: boolean) {
       ctx.globalCompositeOperation = 'source-over'
     }
   }
-  return { canvas, ctx, width, height, draw }
+  return { canvas, ctx, width, height, draw, close: clips.close }
 }
 
-/** Mixes the project's audio into one buffer as long as the project. */
-export async function mixAudio(p: Project): Promise<AudioBuffer | null> {
-  const a = p.audio, buf = a && audioBuffer(a.asset)
-  if (!a || !buf) return null
-  const rate = 48000, ctx = new OfflineAudioContext(2, Math.ceil(p.duration * rate), rate)
-  const src = ctx.createBufferSource(), gain = ctx.createGain()
-  src.buffer = buf
-  gain.gain.value = a.volume
-  if (a.fadeOut > 0) {
-    gain.gain.setValueAtTime(a.volume, Math.max(0, p.duration - a.fadeOut))
-    gain.gain.linearRampToValueAtTime(0, p.duration)
+/** Mixes the music and the sound of all clips into one buffer as long as the project. Null when there is nothing to hear. */
+export async function mixAudio(p: Project, signal?: AbortSignal): Promise<AudioBuffer | null> {
+  const a = p.audio, buf = a && audioBuffer(a.asset), heard = heardClips(p), rate = 48000
+  if (!buf && !heard.length) return null
+  const ctx = new OfflineAudioContext(2, Math.ceil(p.duration * rate), rate)
+  if (a && buf) {
+    const src = ctx.createBufferSource(), gain = ctx.createGain()
+    src.buffer = buf
+    gain.gain.value = a.volume
+    if (a.fadeOut > 0) {
+      gain.gain.setValueAtTime(a.volume, Math.max(0, p.duration - a.fadeOut))
+      gain.gain.linearRampToValueAtTime(0, p.duration)
+    }
+    src.connect(gain).connect(ctx.destination)
+    src.start(Math.max(0, a.start), a.trim + Math.max(0, -a.start))
   }
-  src.connect(gain).connect(ctx.destination)
-  src.start(Math.max(0, a.start), a.trim + Math.max(0, -a.start))
-  return ctx.startRendering()
+  let any = !!buf
+  for (const l of heard) {
+    if (signal) abortCheck(signal)
+    const sound = await clipSound(p, l)
+    if (!sound) continue
+    any = true
+    const src = ctx.createBufferSource(), gain = ctx.createGain()
+    src.buffer = sound
+    gain.gain.setValueCurveAtTime(volumeCurve(l), l.start, l.end - l.start)
+    src.connect(gain).connect(ctx.destination)
+    src.start(l.start, 0, l.end - l.start)
+  }
+  return any ? ctx.startRendering() : null
 }
 
 export function wav(b: AudioBuffer): ArrayBuffer {
