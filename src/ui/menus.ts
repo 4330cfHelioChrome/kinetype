@@ -1,5 +1,6 @@
 import { addCounter, addMarker, addMotion, editParts, setTool, addShape, addText, applyCode, applyEffect, applyPreset, beatFromMusic, beats, changeBeatHere, cutToMarkers, focusText, keepCode, noEffects, openBeat, openDialog, openTab, pickAudio, pickImage, propName, saveStyle, say, sequenceSelected, setScene, snapToBeat } from '../actions'
-import { closeGaps, detachSound, editClips, fitClips, freezeHere, joinNext, pickSound, pickVideo, removeClosing, replaceClip, setClipSpeed, splitHere, toRow, trimHere, turnClips } from '../clips'
+import { COVERS } from '../engine/scenes'
+import { closeGaps, coverHere, detachSound, editClips, fitClips, freezeHere, joinNext, pickSound, pickVideo, removeClosing, replaceClip, setClipSpeed, splitHere, toRow, trimHere, turnClips } from '../clips'
 import { hasInk, isPicture, isSound, LOOKS, nextInRow, TRANSITIONS } from '../engine/clip'
 import { desktop } from '../desktop'
 import { save } from '../files'
@@ -98,7 +99,7 @@ const dropKeysOf = (l: Layer, names: (keyof Layer['props'])[]): Layer => {
   return { ...l, tracks, props }
 }
 
-const addMore = (o?: Point): Entries => [{ name: 'Text', icon: 'text', key: 'T', run: () => addText(o) }, { name: 'Counting number', icon: 'number', run: () => addCounter(o) }, { name: 'Shape', icon: 'shape', more: SHAPES.map(([k, n]) => ({ name: n, icon: k, run: () => addShape(k, o) })) }, { name: 'Pen', icon: 'pen', key: 'P', run: () => setTool('pen') }, { name: 'Freehand', icon: 'draw', key: 'D', run: () => setTool('draw') }, { name: 'Image', icon: 'image', run: () => void pickImage() }, { name: 'Video', icon: 'video', run: () => void pickVideo() }, { name: 'Sound clip', icon: 'sound', run: () => void pickSound() }]
+const addMore = (o?: Point): Entries => [{ name: 'Text', icon: 'text', key: 'T', run: () => addText(o) }, { name: 'Counting number', icon: 'number', run: () => addCounter(o) }, { name: 'Shape', icon: 'shape', more: SHAPES.map(([k, n]) => ({ name: n, icon: k, run: () => addShape(k, o) })) }, { name: 'Pen', icon: 'pen', key: 'P', run: () => setTool('pen') }, { name: 'Freehand', icon: 'draw', key: 'D', run: () => setTool('draw') }, { name: 'Image', icon: 'image', run: () => void pickImage() }, { name: 'Video', icon: 'video', run: () => void pickVideo() }, { name: 'Sound clip', icon: 'sound', run: () => void pickSound() }, { name: 'Scene transition', icon: 'cover', more: COVERS.map(([k, n]) => ({ name: n, run: () => coverHere(k) })) }]
 export const stageMenu = (o: Point, scene: boolean): [string, Entries] => ['Canvas', [
   ...addMore(o), '', pasteHere(), { name: 'Select all', key: 'Ctrl+A', off: !project().layers.length, run: () => select(project().layers.map((l) => l.id)) }, '',
   { name: 'Background and size', run: () => { select([]); openTab('props') } }, { name: 'Whole scene', on: scene, run: () => setScene(!scene) }, { name: 'Select the camera', key: 'C', run: () => select([CAMERA]) }, '', ...history(),
