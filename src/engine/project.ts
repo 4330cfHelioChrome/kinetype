@@ -7,7 +7,9 @@ import { PART } from './tempo'
 import { pathName } from './paths'
 import { node } from './pen'
 import { makeBit } from './bits'
-import { ANIM_PROPS, CAM_PROPS, type AnimProp, type Camera, type CamProp, type CodeSpec, type Extra, type ImageLayer, type Keyframe, type Layer, type Paint, type PathNode, type Project, type ShapeKind, type ShapeLayer, type Tempo, type TextLayer } from './types'
+import { isPicture, NO_ADJUST, NO_CROP } from './clip'
+import { isVideoKey } from './pack'
+import { ANIM_PROPS, CAM_PROPS, type AnimProp, type Camera, type CamProp, type CodeSpec, type Extra, type ImageLayer, type Keyframe, type Layer, type Paint, type PathNode, type Project, type ShapeKind, type ShapeLayer, type Tempo, type TextLayer, type VideoLayer } from './types'
 
 export const uid = () => Math.random().toString(36).slice(2, 10)
 export const REST_PROPS: Record<AnimProp, number> = { x: 0, y: 0, z: 0, scale: 1, sx: 1, sy: 1, rotation: 0, skew: 0, opacity: 1, blur: 0, tracking: 0, bend: 120, along: 0, mix: 0, fx: 1, trimStart: 0, trimEnd: 1, trimShift: 0 }
@@ -33,7 +35,9 @@ export const makeShape = (shape: ShapeKind, o: Over<ShapeLayer> = {}): ShapeLaye
   points: shape === 'polygon' ? 6 : 5, nodes: [], closed: true, fill: { color: '#ffffff', color2: null, angle: 90 }, stroke: '#ffffff', strokeWidth: shape === 'line' ? 8 : 0, dash: 0, gap: 20, march: 0, round: false, ...strip(o),
 } as ShapeLayer)
 export const makeImage = (asset: string, w: number, h: number, o: Over<ImageLayer> = {}): ImageLayer =>
-  ({ ...base('Image', o as Over<Layer>), type: 'image', asset, w, h, ...strip(o) } as ImageLayer)
+  ({ ...base('Image', o as Over<Layer>), type: 'image', asset, w, h, radius: 0, crop: null, adjust: null, ...strip(o) } as ImageLayer)
+export const makeVideo = (asset: string, w: number, h: number, length: number, o: Over<VideoLayer> = {}): VideoLayer =>
+  ({ ...base('Video', o as Over<Layer>), type: 'video', asset, w, h, radius: 0, crop: null, adjust: null, length, trim: 0, speed: 1, reverse: false, volume: 1, muted: false, fadeIn: 0, fadeOut: 0, keepPitch: true, soundOnly: false, ...strip(o) } as VideoLayer)
 function strip<T extends object>(o: T) {
   const { props: _p, ...rest } = o as T & { props?: unknown }
   return rest
@@ -46,7 +50,7 @@ export const emptyProject = (o: Partial<Project> = {}): Project => ({
 
 /** Drops embedded files that nothing refers to any more. Fonts stay: the user added them on purpose. */
 export function pruneAssets(p: Project): Project {
-  const used = new Set(p.layers.flatMap((l) => (l.type === 'image' ? [l.asset] : [])))
+  const used = new Set(p.layers.flatMap((l) => (isPicture(l) ? [l.asset] : [])))
   if (p.audio) used.add(p.audio.asset)
   return { ...p, assets: Object.fromEntries(Object.entries(p.assets).filter(([id, a]) => a.kind === 'font' || used.has(id))) }
 }
@@ -84,14 +88,19 @@ export function parseProject(json: string): Project {
   // A note of the desktop edition for itself, see files.ts.
   delete (raw as { savedAs?: string }).savedAs
   const layers = raw.layers.map((l): Layer => {
-    const full = l.type === 'text' ? makeText('', l) : l.type === 'shape' ? makeShape(l.shape, l) : l.type === 'image' ? makeImage(l.asset, l.w, l.h, l) : null
+    const full = l.type === 'text' ? makeText('', l) : l.type === 'shape' ? makeShape(l.shape, l) : l.type === 'image' ? makeImage(l.asset, l.w, l.h, l) : l.type === 'video' ? makeVideo(l.asset, l.w, l.h, l.length, l) : null
     if (!full || !isNum(full.start) || !isNum(full.end)) throw new Error('This project contains a layer that cannot be read.')
     for (const p of ANIM_PROPS) if (!isNum(full.props[p])) full.props[p] = REST_PROPS[p]
     // Fields that version 0.1 did not have.
     for (const k of ['in', 'out'] as const) { const s = full[k]; if (s) full[k] = { ...s, amount: s.amount ?? 1, from: s.from ?? null } }
     full.tracks = readTracks(full.tracks, ANIM_PROPS)
     full.more = readMore(full.more)
-    if (full.type !== 'image' && full.fill) full.fill = readMid(full.fill)
+    if (isPicture(full)) { full.crop = group(full.crop, NO_CROP); full.adjust = group(full.adjust, NO_ADJUST) }
+    if (full.type === 'video') {
+      const rest = makeVideo('', 1, 1, 0) as unknown as Record<string, unknown>, own = full as unknown as Record<string, unknown>
+      for (const k of ['w', 'h', 'length', 'trim', 'speed', 'volume', 'fadeIn', 'fadeOut', 'radius']) if (!isNum(own[k]) || (own[k] as number) < 0) own[k] = rest[k]
+    }
+    if (!isPicture(full) && full.fill) full.fill = readMid(full.fill)
     if (full.type === 'shape') full.nodes = readNodes(full.nodes)
     const c = full.code as Partial<CodeSpec> | null | undefined
     full.code = c && typeof c.source === 'string' ? { name: String(c.name ?? 'Code'), source: c.source, unit: UNITS.includes(c.unit!) ? c.unit! : 'char', values: Object.fromEntries(Object.entries(c.values ?? {}).filter(([, v]) => isNum(v))), offset: isNum(c.offset) ? c.offset : 0 } : null
@@ -110,6 +119,7 @@ export function parseProject(json: string): Project {
   const camera = { props: { ...REST_CAMERA, ...raw.camera?.props }, tracks: raw.camera?.tracks ?? {} }
   for (const p of CAM_PROPS) if (!isNum(camera.props[p])) camera.props[p] = REST_CAMERA[p]
   const empty = emptyProject()
+  for (const a of Object.values(raw.assets ?? {})) if (a?.kind === 'video' && !isVideoKey(a.data)) throw new Error('This project contains a video that cannot be read.')
   return { ...empty, ...raw, tracks: readTracks(raw.tracks, []), background: { ...readMid({ ...empty.background, ...raw.background }), pattern: group(raw.background?.pattern, PATTERN) }, look: group(raw.look, empty.look) ?? empty.look, layers, camera, assets: raw.assets ?? {}, markers: (raw.markers ?? []).filter(isNum), tempo: readTempo(raw.tempo) }
 }
 
