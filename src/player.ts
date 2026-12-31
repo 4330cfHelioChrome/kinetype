@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { audioBuffer } from './media'
+import { syncClips } from './decks'
+import { audioBuffer, onMedia } from './media'
 import { stepsIn } from './engine/tempo'
 import { project, subscribe as onStore } from './store'
 
@@ -8,7 +9,7 @@ let time = 0, playing = false, looping = true, speed = 1
 let range: { a: number; b: number } | null = null
 let snap: { time: number; playing: boolean; looping: boolean; speed: number; clicking: boolean; range: { a: number; b: number } | null } = { time, playing, looping, speed, clicking: false, range }
 const subs = new Set<() => void>()
-const emit = () => { snap = { time, playing, looping, speed, clicking, range }; subs.forEach((f) => f()) }
+const emit = () => { syncClips(project(), time, playing, speed, audioContext); snap = { time, playing, looping, speed, clicking, range }; subs.forEach((f) => f()) }
 
 export const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
 export const usePlayer = <T,>(pick: (s: typeof snap) => T): T => useSyncExternalStore(subscribe, () => pick(snap))
@@ -87,7 +88,7 @@ function tick() {
 }
 export async function play() {
   if (playing) return
-  if (project().audio) await audioContext().resume()
+  if (project().audio || project().layers.some((l) => l.type === 'video')) await audioContext().resume()
   if (range && (time < range.a || time >= range.b - 0.001)) time = range.a
   else if (time >= project().duration - 0.001) time = 0
   playing = true
@@ -123,8 +124,10 @@ export const setLooping = (v: boolean) => { looping = v; emit() }
 
 // Audio settings changed or the project got shorter while playing.
 let audioRef = project().audio
+onMedia(() => { if (!playing) syncClips(project(), time, playing, speed, audioContext) })
 onStore(() => {
   const p = project()
+  if (!playing) syncClips(p, time, playing, speed, audioContext)
   if (time > p.duration) seek(p.duration)
   if (range && range.b > p.duration + 0.001) setRange(null)
   if (p.audio !== audioRef) {
