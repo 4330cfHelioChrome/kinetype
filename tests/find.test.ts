@@ -5,9 +5,10 @@ import camera from '../src/ui/CameraPane.tsx?raw'
 import curve from '../src/ui/Curve.tsx?raw'
 import fonts from '../src/ui/FontPicker.tsx?raw'
 import inspector from '../src/ui/Inspector.tsx?raw'
+import clip from '../src/ui/ClipProps.tsx?raw'
 import { groupOf, helpOf, score, SETTINGS, TOPICS } from '../src/find'
 
-const src = inspector + camera, panel = src + curve + fonts + actions
+const src = inspector + clip + camera, panel = src + curve + fonts + actions
 const best = (q: string) => SETTINGS.map((s) => ({ s, v: score(q, s.label, s.words, s.help) * (s.needs ? 0.8 : 1) })).filter((x) => x.v).sort((a, b) => b.v - a.v)[0]?.s.label
 
 describe('settings', () => {
