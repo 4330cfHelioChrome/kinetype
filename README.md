@@ -141,6 +141,11 @@ The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separat
 
 ## Changes
 
+### Website
+
+- The green Install button also shows on phones and narrow windows, as an icon. The line at the bottom links to the program.
+- The install page has a new icon for the AI connection.
+
 ### 0.13.0
 
 - Claude Desktop is connected with one file, `kinetype.mcpb`, instead of editing its settings. File > Connect an AI saves it, and it is also with every release.
