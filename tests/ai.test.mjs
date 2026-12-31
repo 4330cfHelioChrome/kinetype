@@ -1,7 +1,12 @@
 import { createRequire } from 'node:module'
 import { afterEach, describe, expect, it } from 'vitest'
+import { viewAt } from '../src/engine/camera'
+import { TRANSITIONS } from '../src/engine/clip'
+import { propAt } from '../src/engine/keyframes'
+import { sample, scaleNodes, toDrawing } from '../src/engine/pen'
+import { COVERS, makeCover } from '../src/engine/scenes'
 import { AI_GUIDE } from '../src/engine/aiGuide'
-import { changeCamera, changeLayers, changeProject, describeLayer, dropLayers } from '../src/engine/ai'
+import { changeCamera, changeLayers, changeProject, describeLayer, dropLayers, editClips } from '../src/engine/ai'
 import { parseEase } from '../src/engine/easing'
 import { EFFECTS } from '../src/engine/effects'
 import { IN_OUT, LOOPS } from '../src/engine/presets'
@@ -9,6 +14,8 @@ import { emptyProject, makeText, parseProject, TEMPLATES } from '../src/engine/p
 
 const require = createRequire(import.meta.url), T = require('../electron/mcp/tools.cjs'), { answer, NEW, VERSION } = require('../electron/mcp/protocol.cjs'), { serve } = require('../electron/mcp/server.cjs')
 const schema = (n) => T.TOOLS.find((t) => t.name === n).inputSchema
+/** Whether a point lies inside a drawing. */
+const inShape = (l, x, y) => { const p = sample(scaleNodes(l.nodes, l.w, l.h), true); let odd = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > y !== p[j][1] > y && x < ((p[j][0] - p[i][0]) * (y - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) odd = !odd; return odd }
 /** As a call from outside: the arguments are checked first. */
 const set = (p, ...layers) => { const e = T.check(schema('set_layers'), { layers }); if (e) throw new Error(e); return changeLayers(p, layers) }
 
@@ -19,6 +26,8 @@ describe('the lists of the tools', () => {
     expect(T.EFFECTS).toEqual(EFFECTS.map((e) => e.id))
     expect(T.TEMPLATES).toEqual(TEMPLATES.map((t) => t.id))
     expect(Object.keys(AI_GUIDE)).toEqual(T.TOPICS)
+    expect(T.CLIP_PRESETS).toEqual(TRANSITIONS.map(([id]) => id))
+    expect(T.COVERS).toEqual(COVERS.map(([id]) => id))
   })
   it('accept every easing of the program and no other', () => {
     for (const e of [...IN_OUT.map((p) => p.defaults.ease), 'bezier(0.6,-0.2,0.4,1)', 'back(out,1.7)', 'steps(4)', 'elastic(inOut,3,6)']) { expect(e).toMatch(new RegExp(T.EASE)); expect(parseEase(e).family === 'linear').toBe(e === 'linear') }
@@ -165,5 +174,62 @@ describe('the server', () => {
     expect(status).toBe(403)
     await Promise.all([1, 2, 3].map(() => go(key, '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"play","arguments":{}}}')))
     expect(most).toBe(1)
+  })
+})
+
+describe('recipes', () => {
+  const examples = AI_GUIDE.recipes().split('\n').filter((l) => l.startsWith('[{')).map((l) => JSON.parse(l))
+  it('work as they are written', () => { expect(examples.length).toBe(4); for (const e of examples) expect(set(emptyProject(), ...e).notes).toEqual([]) })
+  it('keep the tip at the end of the line', () => {
+    const l = set(emptyProject(), ...examples[1]).project.layers[1]
+    expect([l.tracks.x[0].v, l.tracks.y[0].v, l.tracks.x.at(-1).v, l.tracks.y.at(-1).v]).toEqual([-600, 200, 600, -200])
+    const mid = l.tracks.x[Math.floor(l.tracks.x.length / 2)], y = l.tracks.y[Math.floor(l.tracks.y.length / 2)]
+    expect(Math.abs(mid.v) + Math.abs(y.v)).toBeLessThan(60)
+  })
+})
+describe('scenes', () => {
+  it('are covered completely at the moment of the change', () => {
+    for (const [width, height] of [[1920, 1080], [1080, 1920]]) for (const kind of T.COVERS) for (const angle of [0, 30, 90, 180, -120]) for (const shape of ['ellipse', 'star', 'heart', 'cross', 'triangle']) for (const colors of [['#ff0000'], ['#ff0000', '#00ff00', '#0000ff']]) {
+      if (kind !== 'iris' && shape !== 'ellipse') continue
+      const layers = makeCover(emptyProject({ width, height }), { kind, time: 2, duration: 1, colors, angle, shape }), at = (l, k) => propAt(l, k, 2 - l.start)
+      for (let i = 0; i < 400; i++) {
+        const X = ((i % 20) / 19 - 0.5) * width, Y = (Math.floor(i / 20) / 19 - 0.5) * height
+        const covered = layers.some((l) => {
+          const s = at(l, 'scale'), a = (-at(l, 'rotation') * Math.PI) / 180, dx = (X - at(l, 'x')) / s, dy = (Y - at(l, 'y')) / s, x = dx * Math.cos(a) - dy * Math.sin(a), y = dx * Math.sin(a) + dy * Math.cos(a)
+          return l.shape === 'rect' ? Math.abs(x) <= l.w / 2 && Math.abs(y) <= l.h / 2 : inShape(toDrawing(l), x, y)
+        })
+        if (!covered) throw new Error(`${kind} ${angle} ${shape} ${width}: ${X}, ${Y} is free`)
+      }
+      for (const l of layers) expect(l.start).toBeGreaterThanOrEqual(1.49)
+    }
+  })
+})
+describe('editing clips by an AI', () => {
+  const asset = { name: 'a.mp4', kind: 'video', data: 'video:abcdefgh1234', size: 9, type: 'video/mp4', length: 10, w: 1920, h: 1080, sound: true }
+  let n = 0
+  const id = () => `n${n++}`, edit = (p, ...steps) => { const e = T.check(schema('edit_clips'), { steps }); if (e) throw new Error(e); return editClips(p, steps, id) }
+  const base = () => { const o = set(emptyProject({ duration: 1, assets: { v: asset } }), { type: 'video', asset: 'v', name: 'A' }, { type: 'video', asset: 'v', name: 'B', start: 10, end: 14 }); return { p: o.project, a: o.ids[0], b: o.ids[1] } }
+  const row = (p, name) => p.layers.filter((l) => l.name === name).map((l) => [l.start, l.end, l.trim ?? 0])
+  it('splits, takes parts out and closes the gap', () => {
+    const { p, a, b } = base(), joined = edit(p, { do: 'join', ids: [a, b] }).project, cut = edit(joined, { do: 'cut', id: a, from: 2, to: 5 }).project
+    expect(row(cut, 'A')).toEqual([[0, 2, 0], [2, 7, 5]]); expect(row(cut, 'B')).toEqual([[7, 11, 0]])
+    expect(row(edit(p, { do: 'split', id: a, times: [3, 1] }).project, 'A')).toEqual([[0, 1, 0], [1, 3, 1], [3, 10, 3]])
+    expect(row(edit(joined, { do: 'speed', id: a, speed: 2 }).project, 'B')).toEqual([[5, 9, 0]])
+    expect(row(edit(joined, { do: 'transition', ids: [a], preset: 'wipe', seconds: 1 }).project, 'B')).toEqual([[9, 13, 0]])
+  })
+  it('explains what is wrong', () => {
+    const { p, a, b } = base()
+    expect(() => edit(p, { do: 'split', id: a, time: 40 })).toThrow('lasts from 0 to 10')
+    expect(() => edit(p, { do: 'transition', id: a })).toThrow('join')
+    expect(() => edit(p, { do: 'speed', id: b })).toThrow('"speed" is missing')
+  })
+})
+describe('a flight as one scene', () => {
+  it('leaves the camera alone before and after, and keeps the order', () => {
+    const o = set(emptyProject({ duration: 10 }), ...[0, 1, 2].map((i) => ({ type: 'shape', shape: 'rect', w: 100, h: 100, x: i * 1000, start: 3, end: 8 }))), order = [o.ids[2], o.ids[0], o.ids[1]]
+    const p = changeCamera(o.project, { flight: { layers: order, to: 8 } }).project, x = (t) => viewAt(p.camera, t)
+    for (const t of [0, 2.9, 8.05, 9.9]) expect(x(t)).toMatchObject({ x: 0, zoom: 1 })
+    expect([3.1, 5.5, 7.8].map((t) => Math.round(x(t).x))).toEqual([2000, 0, 1000])
+    for (const k of Object.values(p.camera.tracks)) k.forEach((q, i) => i && expect(q.t).toBeGreaterThan(k[i - 1].t))
   })
 })
