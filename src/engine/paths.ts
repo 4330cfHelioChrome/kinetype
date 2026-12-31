@@ -11,6 +11,7 @@ const NAMES: Record<string, string> = {
   'copies.count': 'Copies', 'copies.x': 'Copy shift X', 'copies.y': 'Copy shift Y', 'copies.rotation': 'Copy turn', 'copies.radius': 'Copy distance', 'copies.scale': 'Copy scale', 'copies.fade': 'Copy fade', 'copies.delay': 'Copy delay', 'copies.color': 'Last color',
   'mark.color': 'Marker color', 'mark.size': 'Marker size', 'mark.pad': 'Marker padding', 'mark.radius': 'Marker corners', 'path.radius': 'Circle radius', 'path.lift': 'Lift from the curve', 'path.height': 'Wave height', 'path.length': 'Wave length',
   'background.color': 'Background', 'background.color2': 'Background 2', 'background.angle': 'Background angle', 'background.pattern.color': 'Pattern color', 'background.pattern.opacity': 'Pattern opacity', 'background.pattern.size': 'Pattern size', 'background.pattern.angle': 'Pattern angle',
+  volume: 'Volume', 'adjust.brightness': 'Brightness', 'adjust.contrast': 'Contrast', 'adjust.saturation': 'Saturation', 'adjust.hue': 'Hue', 'adjust.sepia': 'Sepia',
   'look.grain': 'Film grain', 'look.vignette': 'Dark corners', 'look.scanlines': 'Scan lines',
 }
 const BIT: Record<string, string> = { x: 'X', y: 'Y', rotation: 'rotation', scale: 'scale', opacity: 'opacity', color: 'color' }
