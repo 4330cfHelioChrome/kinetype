@@ -3,6 +3,7 @@ import { beatFromMusic, changeBeatHere, openBeat, openTab, pickAudio, setBeat, s
 import { desktop } from '../desktop'
 import { curveOf, makePath } from '../engine/curve'
 import { keepBits, lettersOf, makeBit, resetBits, withBits } from '../engine/bits'
+import { hasInk, isPicture, cutLeft, cutRight } from '../engine/clip'
 import { mixColor } from '../engine/color'
 import { readPath } from '../engine/paths'
 import { keyAt, propAt, toggleKey, withProp, type Animated } from '../engine/keyframes'
@@ -18,6 +19,7 @@ import type { AnimProp, AnimSpec, Bit, Copies, Counter, Depth, Extra, FromState,
 import { seek, usePlayer } from '../player'
 import { CAMERA, get, PROJECT, rowsOf, update, updateAnimated, updateLayers, useStore } from '../store'
 import { CameraPane } from './CameraPane'
+import { ClipProps, PictureProps } from './ClipProps'
 import { CodePane, CodeSection } from './CodePane'
 import { Ease } from './Curve'
 import { Check, Color, Diamond, GroupContext, KeyContext, Num, Pick, Section, Seg, type Keying } from './fields'
@@ -170,16 +172,17 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
     })
     say('Two keyframes added to Along the curve. Press Space to watch.')
   }
+  const mute = l.type === 'video' && l.soundOnly
   const drawings = project.layers.filter((x): x is ShapeLayer => x.type === 'shape' && x.shape === 'path')
   return (
     <KeyContext.Provider value={keying}><fieldset disabled={l.locked}>
-      <div className="who"><input type="text" aria-label="Layer name" className="pname" value={l.name} onChange={(e) => only({ name: e.target.value }, 'n')} /><span>{count > 1 ? `${count} layers, edited together` : l.type}{l.locked ? ' · locked' : ''}</span></div>
+      <div className="who"><input type="text" aria-label="Layer name" className="pname" value={l.name} onChange={(e) => only({ name: e.target.value }, 'n')} /><span>{count > 1 ? `${count} layers, edited together` : mute ? 'sound' : l.type}{l.locked ? ' · locked' : ''}</span></div>
       <KeyEditor id={l.id} length={l.end - l.start} />
-      <div className="aligns" role="group" aria-label="Align to the canvas">
+      {!mute && <div className="aligns" role="group" aria-label="Align to the canvas">
         {ALIGN.map(([to, name]) => <button type="button" key={to} title={name} aria-label={name} onClick={() => updateLayers(selected, (x) => alignLayer(project, x, to))}><Icon name={`a${to}`} /></button>)}
         <span className="grow" />
         <button type="button" title="Keep this look and motion for other projects (Workspace)" onClick={saveStyle}>Save style</button>
-      </div>
+      </div>}
       <div className="groups" role="group" aria-label="Show settings">{GROUPS.map(([id, name, note]) => <button type="button" key={id} title={note} aria-pressed={group === id} onClick={() => setGroup(id)}>{name}</button>)}</div>
       <GroupContext.Provider value={group}>
       {l.type === 'text' && <TextProps l={l} put={put} only={only} project={project} />}
@@ -212,7 +215,8 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
         </Section>
       )}
       {l.type === 'text' && <MarkProps l={l} put={put} />}
-      {l.type === 'image' && <Section title="Image"><Num label="Width" value={l.w} min={1} onChange={(w) => put({ w, h: (l.h / l.w) * w })} /><Num label="Height" value={l.h} min={1} onChange={(h) => put({ h, w: (l.w / l.h) * h })} /></Section>}
+      {isPicture(l) && <ClipProps l={l} put={put} />}
+      {!mute && <>
       <Section title="Transform">
         {prop('x', 'X', 1)}{prop('y', 'Y', 1)}{prop('rotation', 'Rotation (°)', 1)}{prop('scale', 'Scale', 0.01, 0, 100)}{prop('opacity', 'Opacity', 0.01, 0, 1)}{prop('blur', 'Blur', 0.5, 0, 500)}{prop('z', 'Depth', 10)}{prop('skew', 'Slant (°)', 1, -80, 80)}{prop('sx', 'Stretch X', 0.01, -20, 20)}{prop('sy', 'Stretch Y', 0.01, -20, 20)}
         {l.type === 'text' && prop('tracking', 'Letter spacing', 0.5)}
@@ -223,7 +227,8 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
       <Motion phase="out" title="Out" l={l} put={put} />
       <MoreMotion l={l} put={put} />
       <CodeSection layer={l} />
-      {l.type !== 'image' && (
+      {isPicture(l) && <PictureProps l={l} put={put} mix={l.type === 'video' && prop('mix', 'Color blend', 0.01, 0, 1)} />}
+      {hasInk(l) && (
         <Section title="Fill and outline">
           {!(l.type === 'shape' && l.shape === 'line') && <PaintProps value={l.fill} onChange={(fill) => put({ fill })} />}
           <Num k="strokeWidth" label="Outline width" value={l.strokeWidth} step={0.5} min={0} onChange={(strokeWidth) => put({ strokeWidth })} />
@@ -252,9 +257,10 @@ function LayerProps({ layer: l, count, project }: { layer: Layer; count: number;
         <Pick label="Show only inside" wide value={l.mask?.row ?? ''} options={[['', 'No mask'], ...rowsOf(project).filter((r) => r !== l.row).reverse().map((r): [string, string] => [r, project.layers.find((x) => x.row === r)!.name])]} onChange={(row) => put({ mask: row ? { row, invert: l.mask?.invert ?? false } : null })} />
         {l.mask && <><Check label="Outside instead" value={l.mask.invert} onChange={(invert) => put({ mask: { ...l.mask!, invert } })} /><p className="note wide">The mask layer is not drawn itself. It can move and change like any other.</p></>}
       </Section>
+      </>}
       <Section title="Timing">
-        <Num label="Start (s)" value={l.start} step={0.05} min={0} max={l.end - 0.05} onChange={(start) => only({ start })} />
-        <Num label="End (s)" value={l.end} step={0.05} min={l.start + 0.05} onChange={(end) => only({ end })} />
+        <Num label="Start (s)" value={l.start} step={0.05} min={0} max={l.end - 0.05} onChange={(start) => updateLayers([l.id], (x) => (x.type === 'video' ? cutLeft(x, start) : { ...x, start }), 'start')} />
+        <Num label="End (s)" value={l.end} step={0.05} min={l.start + 0.05} onChange={(end) => updateLayers([l.id], (x) => cutRight(x, end), 'end')} />
         {project.tempo && <div className="row wide"><button type="button" title="Moves start and end of the selected layers to the nearest beats (Q)" onClick={snapToBeat}>Move to the beat</button></div>}
       </Section>
       </GroupContext.Provider>
@@ -392,7 +398,7 @@ function EffectProps({ l, put, strength }: { l: Layer; put: (o: object, t?: stri
         <Num k="copies.x" label="Copy shift X" value={c.x} onChange={(x) => setC({ x })} /><Num k="copies.y" label="Copy shift Y" value={c.y} onChange={(y) => setC({ y })} />
         <Num k="copies.rotation" label="Copy turn (°)" value={c.rotation} onChange={(rotation) => setC({ rotation })} /><Num k="copies.radius" label="Distance to center" value={c.radius} onChange={(radius) => setC({ radius })} />
         <Num k="copies.scale" label="Copy scale" value={c.scale} step={0.01} min={0.05} max={5} onChange={(scale) => setC({ scale })} /><Num k="copies.fade" label="Copy fade" value={c.fade} step={0.01} min={0} max={1} onChange={(fade) => setC({ fade })} />
-        {l.type !== 'image' && <><Check label="Only outlines" value={c.outline} onChange={(outline) => setC({ outline })} /><Check label="Change color" value={c.color !== null} onChange={(v) => setC({ color: v ? '#e8432e' : null })} />{c.color !== null && <Color k="copies.color" label="Last color" value={c.color} onChange={(color) => setC({ color })} />}</>}
+        {hasInk(l) && <><Check label="Only outlines" value={c.outline} onChange={(outline) => setC({ outline })} /><Check label="Change color" value={c.color !== null} onChange={(v) => setC({ color: v ? '#e8432e' : null })} />{c.color !== null && <Color k="copies.color" label="Last color" value={c.color} onChange={(color) => setC({ color })} />}</>}
       </>}
       {(d || s || c) && strength}
       <Num label="Stop motion (steps/s)" value={l.choppy} min={0} max={60} onChange={(choppy) => put({ choppy })} />
