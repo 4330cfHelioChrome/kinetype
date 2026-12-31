@@ -11,3 +11,6 @@ const tx = async <T,>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
 }
 export const dbGet = <T,>(key: string) => tx<T | undefined>('readonly', (s) => s.get(key))
 export const dbPut = (key: string, value: unknown) => tx('readwrite', (s) => s.put(value, key))
+export const dbDrop = (key: string) => tx('readwrite', (s) => s.delete(key))
+export const dbKeys = () => tx('readonly', (s) => s.getAllKeys())
+export const dbHas = async (key: string) => (await tx('readonly', (s) => s.getKey(key))) !== undefined
