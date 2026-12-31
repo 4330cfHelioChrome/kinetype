@@ -82,7 +82,7 @@ export function keyTarget(cam: Camera, t: number, to: Target, ease: string): Cam
 }
 
 export type FlightLayout = 'keep' | 'row' | 'stairs' | 'tumble' | 'spiral' | 'depth'
-export interface Flight { layout: FlightLayout; travel: number; fill: number; ease: string; overview: boolean; stay: boolean }
+export interface Flight { layout: FlightLayout; travel: number; fill: number; ease: string; overview: boolean; stay: boolean; /** Seconds of the project. Before and after, the camera is as it was. */ from?: number; to?: number; /** Visits layers that begin together in the order of the ids. */ asGiven?: boolean }
 
 /** Spreads layers over the scene so that the camera has somewhere to go. */
 export function arrange(layers: Layer[], layout: FlightLayout): Layer[] {
@@ -123,16 +123,22 @@ export function arrange(layers: Layer[], layout: FlightLayout): Layer[] {
 export function buildFlight(p: Project, ids: string[], o: Flight): Project {
   let stops = p.layers.filter((l) => ids.includes(l.id) && !l.pinned).reverse().sort((a, b) => a.start - b.start)
   if (!stops.length) return p
-  const n = stops.length, span = p.duration - (o.overview ? Math.min(p.duration * 0.25, 2) : 0)
   // Layers that all begin together get an equal share of the time each.
-  const together = n > 1 && stops[n - 1].start - stops[0].start < 0.05
-  const at = stops.map((l, i) => (together ? (i / n) * span : l.start))
-  stops = arrange(stops, o.layout).map((l, i) => ({ ...l, start: together && !o.stay ? at[i] : l.start, end: o.stay ? p.duration : together ? (at[i + 1] ?? p.duration) : l.end }))
+  const n = stops.length, together = n > 1 && stops[n - 1].start - stops[0].start < 0.05
+  if (o.asGiven && together) stops.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))
+  const begin = o.from ?? stops[0].start, until = Math.max(begin + 0.2, Math.min(o.to ?? p.duration, p.duration)), span = until - begin, last0 = begin + span - (o.overview ? Math.min(span * 0.25, 2) : 0)
+  const at = stops.map((l, i) => (together || o.from !== undefined && l.start < begin ? begin + (i / n) * (last0 - begin) : l.start))
+  stops = arrange(stops, o.layout).map((l, i) => ({ ...l, start: together && !o.stay ? at[i] : l.start, end: o.stay ? until : together ? (at[i + 1] ?? until) : l.end }))
   const layers = p.layers.map((l) => stops.find((s) => s.id === l.id) ?? l)
   let camera: Camera = { ...p.camera, tracks: { ...p.camera.tracks } }
-  for (const k of TARGET) delete camera.tracks[k]
+  for (const k of TARGET) {
+    // The flight begins and ends with a cut. Outside of it the camera keeps its old way.
+    const old = camera.tracks[k] ?? [], rest = p.camera.props[k], value = (t: number) => (old.length ? propAt(p.camera, k, t) : rest)
+    camera.tracks[k] = [...(begin > 0.05 ? [...(old.length ? old.filter((q) => q.t < begin - 0.02) : [{ t: 0, v: rest, ease: 'hold' }]), { t: begin - 0.01, v: value(begin - 0.01), ease: 'hold' }] : []), ...(until < p.duration - 0.05 ? [{ t: until, v: value(until), ease: 'hold' }, ...old.filter((q) => q.t > until + 0.02)] : [])]
+    if (!camera.tracks[k]!.length) delete camera.tracks[k]
+  }
   const moves = stops.map((l, i) => ({ t: at[i], to: frameLayer(p, l, o.fill, Math.max(l.start, at[i])) }))
-  if (o.overview) moves.push({ t: span, to: frameAll(p, stops) })
+  if (o.overview) moves.push({ t: last0, to: frameAll(p, stops) })
   for (let i = 1; i < moves.length; i++) {
     // Shortest way round for the rotation.
     const prev = moves[i - 1].to.rotation, cur = moves[i].to
@@ -143,11 +149,12 @@ export function buildFlight(p: Project, ids: string[], o: Flight): Project {
   for (let i = 1; i < moves.length; i++) {
     const free = moves[i].t - last, travel = Math.min(o.travel, Math.max(0.05, free * 0.95))
     // The trip straddles the start of the next layer, so the layer appears as the camera arrives.
-    const leave = Math.max(last + 0.01, moves[i].t - travel * 0.35), arrive = Math.min(p.duration, leave + travel)
+    const leave = Math.max(last + 0.01, moves[i].t - travel * 0.35), arrive = Math.min(until < p.duration - 0.05 ? until - 0.02 : p.duration, leave + travel)
     camera = keyTarget(camera, leave, moves[i - 1].to, o.ease)
     camera = keyTarget(camera, arrive, moves[i].to, o.ease)
     last = arrive
   }
+  if (until < p.duration - 0.05) camera = keyTarget(camera, until - 0.01, moves[moves.length - 1].to, 'hold')
   return { ...p, layers, camera }
 }
 
