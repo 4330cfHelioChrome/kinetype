@@ -130,12 +130,4 @@ function move(root, rel, into) {
   fs.renameSync(from, to)
   return { from, to }
 }
-/** Writes next to the file first, so a crash or a full disk never leaves half a project. */
-async function write(file, text) {
-  const part = path.join(path.dirname(file), `.${path.basename(file)}.part`)
-  try {
-    await fs.promises.writeFile(part, text)
-    await fs.promises.rename(part, file)
-  } catch (e) { await fs.promises.rm(part, { force: true }).catch(() => {}); throw e }
-}
-module.exports = { EXT, inside, item, relOf, plainName, freePath, stem, cleanLook, setLook, list, search, folders, projects, mkdir, rename, copy, move, write }
+module.exports = { EXT, inside, item, relOf, plainName, freePath, stem, cleanLook, setLook, list, search, folders, projects, mkdir, rename, copy, move }
