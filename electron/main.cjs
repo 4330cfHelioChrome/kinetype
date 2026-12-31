@@ -8,6 +8,7 @@ const { checkUpdates } = require('./updates.cjs')
 const { inside } = require('./folder.cjs')
 const library = require('./library.cjs')
 const ai = require('./mcp.cjs')
+const videos = require('./videos.cjs')
 const listen = require('./listen.cjs')
 
 const DIST = path.join(__dirname, '..', 'dist')
@@ -47,6 +48,7 @@ const handle = (name, fn) => ipcMain.handle(name, async (e, ...args) => {
 })
 
 library.init(handle, () => win)
+videos.init(handle)
 listen.init(handle, () => win)
 ai.init(handle, () => win, (file, folder) => { if (file) files.add(file); if (folder) folders.add(folder) })
 
@@ -153,7 +155,9 @@ function createWindow() {
 
 app.whenReady().then(() => {
   protocol.handle('app', (req) => {
-    const file = path.normalize(path.join(DIST, decodeURIComponent(new URL(req.url).pathname)))
+    const at = decodeURIComponent(new URL(req.url).pathname)
+    if (at.startsWith('/videos/')) return videos.serve(req, at.slice(8))
+    const file = path.normalize(path.join(DIST, at))
     if (!file.startsWith(DIST + path.sep)) return new Response('Not found', { status: 404 })
     return net.fetch(pathToFileURL(file).toString())
   })
