@@ -15,7 +15,7 @@ import { emptyProject, makeText, parseProject, TEMPLATES } from '../src/engine/p
 const require = createRequire(import.meta.url), T = require('../electron/mcp/tools.cjs'), { answer, NEW, VERSION } = require('../electron/mcp/protocol.cjs'), { serve } = require('../electron/mcp/server.cjs')
 const schema = (n) => T.TOOLS.find((t) => t.name === n).inputSchema
 /** Whether a point lies inside a drawing. */
-const inShape = (l, x, y) => { const p = sample(scaleNodes(l.nodes, l.w, l.h), true); let odd = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > y !== p[j][1] > y && x < ((p[j][0] - p[i][0]) * (y - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) odd = !odd; return odd }
+const inShape = (p, x, y) => { let odd = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > y !== p[j][1] > y && x < ((p[j][0] - p[i][0]) * (y - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) odd = !odd; return odd }
 /** As a call from outside: the arguments are checked first. */
 const set = (p, ...layers) => { const e = T.check(schema('set_layers'), { layers }); if (e) throw new Error(e); return changeLayers(p, layers) }
 
@@ -227,11 +227,13 @@ describe('scenes', () => {
     for (const [width, height] of [[1920, 1080], [1080, 1920]]) for (const kind of T.COVERS) for (const angle of [0, 30, 90, 180, -120]) for (const shape of ['ellipse', 'star', 'heart', 'cross', 'triangle']) for (const colors of [['#ff0000'], ['#ff0000', '#00ff00', '#0000ff']]) {
       if (kind !== 'iris' && shape !== 'ellipse') continue
       const layers = makeCover(emptyProject({ width, height }), { kind, time: 2, duration: 1, colors, angle, shape }), at = (l, k) => propAt(l, k, 2 - l.start)
+      // Worked out once for each layer: there are many points to look at.
+      const seen = layers.map((l) => { const a = (-at(l, 'rotation') * Math.PI) / 180, d = l.shape === 'rect' ? null : toDrawing(l); return { l, s: at(l, 'scale'), cx: at(l, 'x'), cy: at(l, 'y'), cos: Math.cos(a), sin: Math.sin(a), way: d && sample(scaleNodes(d.nodes, d.w, d.h), true) } })
       for (let i = 0; i < 400; i++) {
         const X = ((i % 20) / 19 - 0.5) * width, Y = (Math.floor(i / 20) / 19 - 0.5) * height
-        const covered = layers.some((l) => {
-          const s = at(l, 'scale'), a = (-at(l, 'rotation') * Math.PI) / 180, dx = (X - at(l, 'x')) / s, dy = (Y - at(l, 'y')) / s, x = dx * Math.cos(a) - dy * Math.sin(a), y = dx * Math.sin(a) + dy * Math.cos(a)
-          return l.shape === 'rect' ? Math.abs(x) <= l.w / 2 && Math.abs(y) <= l.h / 2 : inShape(toDrawing(l), x, y)
+        const covered = seen.some(({ l, s, cx, cy, cos, sin, way }) => {
+          const dx = (X - cx) / s, dy = (Y - cy) / s, x = dx * cos - dy * sin, y = dx * sin + dy * cos
+          return way ? inShape(way, x, y) : Math.abs(x) <= l.w / 2 && Math.abs(y) <= l.h / 2
         })
         if (!covered) throw new Error(`${kind} ${angle} ${shape} ${width}: ${X}, ${Y} is free`)
       }
