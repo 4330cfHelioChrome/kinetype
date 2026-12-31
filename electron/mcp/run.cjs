@@ -31,7 +31,8 @@ exports.run = (homes) => {
   let known = null
   const local = () => {
     if (!known) for (const d of [...homes.map((h) => path.join(h, 'mcp')), __dirname]) try {
-      for (const f of FILES) delete require.cache[path.join(d, f)]
+      // resolve() follows links, as the cache does.
+      for (const f of FILES) delete require.cache[require.resolve(path.join(d, f))]
       known = require(path.join(d, 'protocol.cjs'))
       break
     } catch { /* not here, or being written */ }
