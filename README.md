@@ -91,7 +91,7 @@ The desktop edition can be used by AI programs over the [Model Context Protocol]
 
 1. In Kinetype choose **File > Connect an AI** and switch it on.
 2. Connect your program:
-   - **Claude Desktop:** click **Save extension**, or download [kinetype.mcpb](https://github.com/4330cfHelioChrome/kinetype/releases/latest/download/kinetype.mcpb). In Claude Desktop open Settings > Desktop app > Extensions > Manage > Advanced settings (older versions: Settings > Extensions > Advanced settings), click **Install Extension…** and choose the file. Node.js is not needed.
+   - **Claude Desktop:** click **Save extension**, or download [kinetype.mcpb](https://github.com/4330cfHelioChrome/kinetype/releases/latest/download/kinetype.mcpb). In Claude Desktop open Settings > Desktop app > Extensions > Manage > Advanced settings (older versions: Settings > Extensions > Advanced settings), click **Install Extension…** and choose the file. Node.js is not needed. Later updates of Kinetype update the extension too (extensions from before 0.17.1 have to be installed again once).
    - **Claude Code:** copy the command that the window shows and run it in a terminal.
    - **Other programs:** the window shows the address and the key.
 3. Keep Kinetype open and ask, for example: "Make a 5 second title in Kinetype that says HELLO, with the letters bouncing in."
@@ -152,6 +152,10 @@ MIT, see [LICENSE](LICENSE).
 The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separate program, and [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0). To read lyrics it fetches, after a question, the models SenseVoice (FunASR model license), Whisper (MIT) and MDX-Net 9482 of [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) (MIT). Bundled fonts use the SIL Open Font License. Mediabunny is MPL-2.0.
 
 ## Changes
+
+### 0.17.1
+
+- The extension for Claude Desktop updates itself with the program. It uses the tools of the Kinetype that is installed, also when that one is newer. **Install the extension from this version once; after that it is never needed again.** Extensions from before 0.17.1 show new tools but refuse to run them.
 
 ### 0.17.0
 
