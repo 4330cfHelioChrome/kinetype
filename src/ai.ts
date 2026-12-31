@@ -10,6 +10,7 @@ import { TEMPLATES, uid } from './engine/project'
 import { layerBox } from './engine/render'
 import { estimateTempo, stepsIn } from './engine/tempo'
 import { halve, loudness, placeLines, type Phrase, type Placed } from './engine/listen'
+import { retime } from './engine/retime'
 import type { Asset, Layer, Project } from './engine/types'
 import { frameSource, outputSize, prepare } from './export/frames'
 import { encodeNative, EXT } from './export/native'
@@ -189,6 +190,24 @@ async function setLyrics(a: Args) {
     !!unsure && `Note: ${unsure} ${unsure === 1 ? 'line is' : 'lines are'} unsure. Check the words, or give these lines a start.`, !!late && `Note: ${late} texts come after the end of the project and were left out.`, !!wide.size && `Note: ${wide.size} lines are wider than the canvas, for example "${[...wide][0]}". Use a smaller size or shorter lines.`, ...notes.filter((n) => !/beyond/.test(n)).map((n) => `Note: ${n}`), ...[...new Set(o.notes)].map((n) => `Note: ${n}`)))
 }
 
+async function syncLyrics(a: Args) {
+  const track = project().audio
+  if (!track) throw new Error('The project has no music. Add it with add_files.')
+  const phrases = wordsOf(track.asset)
+  if (!phrases) throw new Error('Call listen_to_music first and wait until it is finished.')
+  // Texts are measured, to see which ones are next to each other.
+  await loadFonts(project())
+  const split = a.split as 'line' | 'word' | undefined, p = project(), o = retime(p, { ids: a.layers as string[] | undefined, phrases, move: track.start - track.trim, split, place: (a.place as 'layer' | 'block') ?? (split === 'word' ? 'block' : 'layer'), lead: (a.lead as number) ?? 0.05, hold: (a.hold as number) ?? 0.4 })
+  if (!o.done.length) throw new Error('These texts are sung before the project begins. Change the start of the music with set_project.')
+  change(o.project)
+  select(get().selected.filter((i) => o.project.layers.some((l) => l.id === i)))
+  say(`AI: ${o.done.length} ${o.done.length === 1 ? 'text' : 'texts'} moved into time`)
+  const unsure = o.done.filter((d) => d.sure < 0.5).length, late = o.done.filter((d) => d.end > p.duration + 0.01).length
+  return text(lines(`${o.done.length} ${o.done.length === 1 ? 'layer' : 'layers'} in time. Seconds of the project:`, ...o.done.map((d) => `${d.id} ${r2(d.start)}-${r2(d.end)} ${d.text.replace(/\n/g, ' / ')}${d.sure < 0.25 ? ' (NOT HEARD, time is a guess)' : d.sure < 0.5 ? ' (unsure)' : ''}`),
+    !!o.left.length && `Not heard in the music, left as they are: ${o.left.map((l) => `${l.id} "${l.text.replace(/\n/g, ' / ').slice(0, 60)}"`).join(', ')}`,
+    !!unsure && `Note: ${unsure} unsure. Compare the words with what was heard, or set start and end with set_layers.`, !!late && `Note: ${late} end after the end of the project (${r2(p.duration)} s). Make it longer with set_project.`))
+}
+
 async function addFiles(a: Args) {
   const out: string[] = [], pictures: Record<string, Asset> = {}
   // All are read first, so that a wrong path changes nothing.
@@ -259,6 +278,7 @@ const TOOLS: Record<string, (a: Args) => unknown> = {
   get_beats: getBeats,
   listen_to_music: listenToMusic,
   set_lyrics: setLyrics,
+  sync_lyrics: syncLyrics,
   set_layers: setLayers,
   delete_layers: (a) => {
     const ids = a.ids as string[]
