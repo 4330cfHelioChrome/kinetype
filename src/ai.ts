@@ -1,10 +1,16 @@
 import { useSyncExternalStore } from 'react'
 import { fail, importAudio, importFont, say } from './actions'
 import { desktop, systemFonts, type AiState, type FfFormat } from './desktop'
-import { changeCamera, changeLayers, changeProject, describeLayer, describeProject, dropLayers, listLayers, type LayerChange, type Outcome } from './engine/ai'
+import { changeCamera, changeLayers, changeProject, describeLayer, editClips, type ClipStep, describeProject, dropLayers, listLayers, type LayerChange, type Outcome } from './engine/ai'
 import { AI_GUIDE } from './engine/aiGuide'
 import { detectBeats } from './engine/beats'
-import { propAt } from './engine/keyframes'
+import { easing } from './engine/easing'
+import { evalTrack, propAt, type Animated } from './engine/keyframes'
+import { scalePath } from './engine/curve'
+import { isColorPath } from './engine/paths'
+import { restTime, review } from './engine/review'
+import { addCover, type CoverKind } from './engine/scenes'
+import { drawGraphs, faint, type Graph } from './look'
 import { closeCircle } from './engine/layers'
 import { TEMPLATES, uid } from './engine/project'
 import { layerBox } from './engine/render'
@@ -40,20 +46,10 @@ const text = (v: unknown) => ({ content: [{ type: 'text', text: typeof v === 'st
 const r2 = (v: number) => Math.round(v * 100) / 100
 const lines = (...s: (string | false | undefined)[]) => s.filter(Boolean).join('\n')
 
-const sizeOf = (l: Layer) => { const b = layerBox(l, 0), s = Math.abs(l.props.scale); return { w: b.w * s, h: b.h * s } }
+const sizeOf = (l: Layer) => { const t = restTime(l) - l.start, b = layerBox(l, t), s = Math.abs(propAt(l, 'scale', t)); return { w: b.w * s, h: b.h * s } }
 /** What the eye would notice at once: text beyond the canvas, and fonts that are not there. */
 async function remarks(p: Project, ids: string[]): Promise<string[]> {
-  const out: string[] = [], cam = p.camera, resting = !Object.values(cam.tracks).some((k) => k?.length) && cam.props.zoom === 1 && !cam.props.x && !cam.props.y && !cam.props.rotation
-  const mine = p.layers.filter((l) => ids.includes(l.id))
-  if (resting) for (const l of mine) {
-    if (l.type !== 'text' || l.tracks.x?.length || l.tracks.y?.length || l.tracks.scale?.length || l.props.z) continue
-    const b = layerBox(l, 0), s = l.props.scale, a = (propAt(l, 'rotation', 0) * Math.PI) / 180
-    const xs: number[] = [], ys: number[] = []
-    for (const x of [b.x, b.x + b.w]) for (const y of [b.y, b.y + b.h]) { xs.push(l.props.x + (x * Math.cos(a) - y * Math.sin(a)) * s); ys.push(l.props.y + (x * Math.sin(a) + y * Math.cos(a)) * s) }
-    // The box of a line is higher than its letters, so only the width counts closely.
-    const over = [['left', -p.width / 2 - Math.min(...xs)], ['right', Math.max(...xs) - p.width / 2], ['top', -p.height / 2 - Math.min(...ys) - l.size * 0.25], ['bottom', Math.max(...ys) - p.height / 2 - l.size * 0.25]].filter(([, v]) => (v as number) > 1)
-    if (over.length) out.push(`"${l.name}" reaches beyond the canvas: ${over.map(([side, v]) => `${Math.round(v as number)} px ${side}`).join(', ')}.`)
-  }
+  const out = review(p, ids), mine = p.layers.filter((l) => ids.includes(l.id))
   const known = new Set([...LATIN_FONTS, ...KOREAN_FONTS, ...library().fonts.map((f) => f.name), ...Object.values(p.assets).filter((a) => a.kind === 'font').map((a) => a.name)])
   const odd = [...new Set(mine.flatMap((l) => (l.type === 'text' && !known.has(l.font) ? [l.font] : [])))]
   if (odd.length) { const sys = new Set(await systemFonts()), gone = odd.filter((f) => !sys.has(f)); if (gone.length) out.push(`Font not found: ${gone.join(', ')}. A plain font is shown instead. See get_reference "fonts".`) }
@@ -66,9 +62,14 @@ async function setLayers(a: Args) {
   const list = a.layers as LayerChange[]
   const dims = (id: string) => { const i = images.get(id) as HTMLImageElement | undefined; return i ? { w: i.naturalWidth || 400, h: i.naturalHeight || 400 } : null }
   // Fonts have to be there before a text can be measured. The change itself is made without a pause, on the project as it is then.
-  if (list.some((c) => (c.path as { fit?: boolean } | undefined)?.fit)) await loadFonts(changeLayers(project(), list, dims).project)
+  if (list.some((c) => (c.path as { fit?: boolean } | undefined)?.fit || c.fitWidth)) await loadFonts(changeLayers(project(), list, dims).project)
   const o: Outcome = changeLayers(project(), list, dims)
   change({ ...o.project, layers: o.project.layers.map((l) => {
+    if (o.widths[l.id] && l.type === 'text') {
+      if (l.tracks.size?.length) { o.notes.push(`"${l.name}": "fitWidth" does nothing, because "size" has keyframes.`); return l }
+      const k = (o.project.width * o.widths[l.id]) / Math.max(1, sizeOf(l).w)
+      return { ...l, size: Math.max(1, Math.round(l.size * k * 10) / 10), path: l.path && scalePath(l.path, k) }
+    }
     if (!o.fit.includes(l.id) || l.type !== 'text') return l
     const round = closeCircle(l)
     o.notes.push(`"${l.name}": a full turn is ${r2(Math.PI * 2 * round.path!.radius)} px of "along".`)
@@ -83,28 +84,35 @@ async function setLayers(a: Args) {
   return text(lines(...o.ids.map((id) => { const l = p.layers.find((x) => x.id === id)!, b = sizeOf(l); return `${id} "${l.name}" ${r2(l.start)}-${r2(l.end)} s, ${Math.round(b.w)} x ${Math.round(b.h)} px at ${r2(l.props.x)}, ${r2(l.props.y)}` }), ...notes.map((n) => `Note: ${n}`)))
 }
 
+/** The arrangement in which the pictures of a sheet get as large as possible. Larger sheets would be made smaller by the AI program anyway. */
+const SHEET = 1560, HEAD = 20, GAP = 6
+function sheetOf(n: number, ratio: number, wish?: number) {
+  let best = { cols: 1, w: 0 }
+  for (let cols = 1; cols <= n; cols++) { const rows = Math.ceil(n / cols), w = Math.min((SHEET - GAP * (cols - 1)) / cols, ((SHEET - GAP * (rows - 1)) / rows - HEAD) * ratio); if (w > best.w + 1) best = { cols, w } }
+  return { cols: best.cols, w: Math.floor(Math.min(best.w, wish ?? (n === 1 ? 960 : 640))) }
+}
+const picture = (c: HTMLCanvasElement) => { const data = c.toDataURL('image/jpeg', 0.86); return { type: 'image', data: data.slice(data.indexOf(',') + 1), mimeType: 'image/jpeg' } }
+
 async function showFrames(a: Args) {
-  const p = project(), times = (a.times as number[]).map((t) => Math.min(t, Math.max(0, p.duration - 0.001))), n = times.length
-  const width = (a.width as number) ?? (n === 1 ? 960 : 480), cols = n === 1 ? 1 : n <= 4 ? 2 : p.width > p.height ? 3 : 4, rows = Math.ceil(n / cols)
+  const p = project(), last = Math.max(0, p.duration - 0.001), from = (a.from as number) ?? 0, to = (a.to as number) ?? p.duration, count = (a.count as number) ?? 9
+  if (!a.times && a.from === undefined && a.to === undefined && a.count === undefined) throw new Error('Give "times", or "from" and "to".')
+  if (!a.times && to <= from) throw new Error('"to" must be after "from".')
+  const times = ((a.times as number[]) ?? Array.from({ length: count }, (_, i) => from + ((to - from) * i) / (count - 1))).map((t) => Math.min(t, last)), n = times.length
+  const { cols, w } = sheetOf(n, p.width / p.height, a.width as number), rows = Math.ceil(n / cols)
   await prepare(p)
-  const src = frameSource(p, { height: (Math.min(p.width, p.height) * Math.min(width, 4000 / cols)) / p.width, fps: 1, motionBlur: 1 }, false), head = n === 1 ? 0 : 20, gap = n === 1 ? 0 : 6
-  // A tall sheet is made smaller as a whole.
-  const W = cols * src.width + (cols - 1) * gap, H = rows * (src.height + head) + (rows - 1) * gap, k = Math.min(1, 4000 / H)
-  const sheet = document.createElement('canvas')
-  sheet.width = Math.round(W * k); sheet.height = Math.round(H * k)
+  const src = frameSource(p, { height: (Math.min(p.width, p.height) * w) / p.width, fps: 1, motionBlur: 1 }, false), wide = Math.min(src.width, Math.floor((p.width * src.height) / p.height)), head = n === 1 ? 0 : HEAD, gap = n === 1 ? 0 : GAP, sheet = document.createElement('canvas')
+  sheet.width = cols * wide + (cols - 1) * gap; sheet.height = rows * (src.height + head) + (rows - 1) * gap
   const c = sheet.getContext('2d')!
-  c.scale(k, k)
-  c.fillStyle = '#000'; c.fillRect(0, 0, W, H)
+  c.fillStyle = '#000'; c.fillRect(0, 0, sheet.width, sheet.height)
   try { for (const [i, t] of times.entries()) {
-    const x = (i % cols) * (src.width + gap), y = Math.floor(i / cols) * (src.height + head + gap)
+    const x = (i % cols) * (wide + gap), y = Math.floor(i / cols) * (src.height + head + gap)
     await src.draw(t)
     if (head) { c.fillStyle = '#fff'; c.font = '14px "IBM Plex Sans", sans-serif'; c.fillText(`${r2(t)} s`, x + 4, y + 15) }
     // Gray stands for transparent.
-    c.fillStyle = '#7f7f7f'; c.fillRect(x, y + head, src.width, src.height)
-    c.drawImage(src.canvas, x, y + head)
+    c.fillStyle = '#7f7f7f'; c.fillRect(x, y + head, wide, src.height)
+    c.drawImage(src.canvas, 0, 0, wide, src.height, x, y + head, wide, src.height)
   } } finally { src.close() }
-  const data = sheet.toDataURL('image/jpeg', 0.86)
-  return { content: [{ type: 'image', data: data.slice(data.indexOf(',') + 1), mimeType: 'image/jpeg' }, ...(p.background.type === 'transparent' ? [{ type: 'text', text: 'The background is transparent, shown in gray.' }] : [])] }
+  return { content: [picture(sheet), ...(p.background.type === 'transparent' ? [{ type: 'text', text: 'The background is transparent, shown in gray.' }] : [])] }
 }
 
 async function getBeats(a: Args) {
@@ -262,7 +270,46 @@ function exportStatus(a: Args) {
   return text(`${Math.round(job.done * 100)}% of ${job.name}`)
 }
 
+async function checkProject() {
+  const p = project()
+  if (!p.layers.length) throw new Error('The project is empty.')
+  await prepare(p)
+  const found = [...review(p), ...(await faint(p)), ...(await remarks(p, p.layers.map((l) => l.id))).filter((x) => x.startsWith('Font'))]
+  return text(found.length ? lines(`${found.length} ${found.length === 1 ? 'thing' : 'things'} to look at. Some may be on purpose:`, ...found.slice(0, 40).map((f) => `- ${f}`), found.length > 40 && `and ${found.length - 40} more`) : 'Nothing found. Look at the motion with show_frames too: taste cannot be measured.')
+}
+function editTheClips(a: Args) {
+  const { project: p, lines: done, rows } = editClips(project(), a.steps as ClipStep[], uid)
+  change(p)
+  select(get().selected.filter((i) => p.layers.some((l) => l.id === i)))
+  say(`AI: ${done.length} ${done.length === 1 ? 'cut' : 'cuts'} made`)
+  return text(lines(...done, 'The rows now:', ...p.layers.filter((l) => rows.includes(l.row)).sort((x, y) => x.start - y.start).map((l) => `${l.id} "${l.name}" ${r2(l.start)}-${r2(l.end)} s${l.type === 'video' ? `, file from ${r2(l.trim)} s at speed ${r2(l.speed)}` : ''}`), `The project is ${r2(p.duration)} s long.`))
+}
+function addTransition(a: Args) {
+  const p = project(), kind = a.kind as CoverKind, time = a.time as number
+  if (time > p.duration) throw new Error(`The project is only ${r2(p.duration)} s long.`)
+  const colors = (a.colors as string[]) ?? (kind === 'flash' ? ['#ffffff'] : ['#ffffff', p.background.color === '#ffffff' ? '#111111' : p.background.color]), { project: next, layers } = addCover(p, { kind, time, duration: (a.duration as number) ?? (kind === 'flash' ? 0.5 : 1), colors, angle: (a.angle as number) ?? 0, shape: (a.shape as 'ellipse') ?? 'ellipse' })
+  change(next)
+  say('AI: transition added')
+  const over = p.layers.filter((l) => l.visible && l.start < time - 0.05 && l.end > time + 0.05)
+  return text(lines(`The canvas is covered at ${r2(time)} s (from ${r2(layers[0].start)} to ${r2(Math.max(...layers.map((l) => l.end)))} s). Layers: ${layers.map((l) => l.id).join(' ')}`, !!over.length && `Note: these layers go on behind it: ${over.slice(0, 20).map((l) => `${l.id} "${l.name}"`).join(', ')}. End them at ${r2(time)} s if they belong to the old scene.`))
+}
+function showGraph(a: Args) {
+  if (a.eases) return { content: [picture(drawGraphs((a.eases as string[]).map((e) => { const f = easing(e); return { name: e, from: 0, to: 1, at: f, keys: [] } })))] }
+  if (!a.layer) throw new Error('Give "layer" (an id or "camera") or "eases".')
+  const p = project(), l = a.layer === 'camera' ? null : p.layers.find((x) => x.id === a.layer), it = (l ?? p.camera) as Animated<string>
+  if (a.layer !== 'camera' && !l) throw new Error(`There is no layer with the id "${a.layer}".`)
+  const long = l ? l.end - l.start : p.duration, names = (a.properties as string[]) ?? Object.keys(it.tracks).filter((k) => it.tracks[k]?.length && !isColorPath(k)).slice(0, 8)
+  const graphs = names.map((k): Graph => { const keys = it.tracks[k] ?? []; if (isColorPath(k)) throw new Error(`"${k}" is a color, which has no graph.`); if (!keys.length && !(k in it.props)) throw new Error(`"${k}" has no keyframes.`); return { name: k, from: 0, to: long, at: (t) => (keys.length ? evalTrack(keys, t) : it.props[k]), keys } })
+  if (l) for (const k of ['in', 'out'] as const) { const s = l[k]; if (s && !a.properties) graphs.push({ name: `${k}: ${s.preset}, ${s.ease} (0 hidden, 1 at rest)`, from: 0, to: s.duration, at: (t) => { const q = t / s.duration; return easing(s.ease)(k === 'in' ? q : 1 - q) }, keys: [] }) }
+  if (!graphs.length) throw new Error('Nothing here has keyframes. Name "properties" or look at "eases".')
+  return { content: [picture(drawGraphs(graphs)), { type: 'text', text: l ? 'Times count from the start of the layer.' : 'Times of the project.' }] }
+}
+
 const TOOLS: Record<string, (a: Args) => unknown> = {
+  check_project: checkProject,
+  show_graph: showGraph,
+  edit_clips: editTheClips,
+  add_transition: addTransition,
   get_reference: async (a) => text(AI_GUIDE[a.topic as string]({ own: [...new Set([...library().fonts.map((f) => f.name), ...Object.values(project().assets).filter((x) => x.kind === 'font').map((x) => x.name)])], builtin: [...LATIN_FONTS, ...KOREAN_FONTS], system: a.topic === 'fonts' ? await systemFonts() : [] })),
   get_project: async (a) => {
     const p = project(), ids = a.layers as string[] | undefined
