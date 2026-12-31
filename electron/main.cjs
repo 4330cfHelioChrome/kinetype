@@ -8,6 +8,7 @@ const { checkUpdates } = require('./updates.cjs')
 const { inside } = require('./folder.cjs')
 const library = require('./library.cjs')
 const ai = require('./mcp.cjs')
+const listen = require('./listen.cjs')
 
 const DIST = path.join(__dirname, '..', 'dist')
 const ORIGIN = 'app://kinetype'
@@ -46,6 +47,7 @@ const handle = (name, fn) => ipcMain.handle(name, async (e, ...args) => {
 })
 
 library.init(handle, () => win)
+listen.init(handle, () => win)
 ai.init(handle, () => win, (file, folder) => { if (file) files.add(file); if (folder) folders.add(folder) })
 
 handle('pickFile', async (name, ext) => {
