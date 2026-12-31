@@ -9,7 +9,7 @@ contextBridge.exposeInMainWorld('kinetypeDesktop', {
   finish: call('finish'), cancel: call('cancel'), reveal: call('reveal'), update: call('update'),
   ...Object.fromEntries(['library', 'librarySearch', 'libraryFolders', 'libraryProjects', 'libraryChoose', 'libraryMkdir', 'libraryRename', 'libraryCopy', 'libraryMove', 'libraryTrash', 'libraryReveal', 'libraryLook',
     'libraryRead', 'libraryPicture', 'libraryKeepPicture', 'openProject', 'fileExists', 'saveProject', 'saveNew', 'saveProjectAs', 'askSave'].map((n) => [n, call(n)])),
-  ...Object.fromEntries(['aiState', 'aiSwitch', 'aiNewKey', 'aiBundle', 'aiFile', 'aiTarget'].map((n) => [n, call(n)])),
+  ...Object.fromEntries(['aiState', 'aiSwitch', 'aiNewKey', 'aiBundle', 'aiFile', 'aiTarget', 'listen', 'listenState', 'listenGet', 'listenStop', 'listenRemove'].map((n) => [n, call(n)])),
   onAi: (fn) => {
     ipcRenderer.on('ai', async (_e, { id, name, args }) => {
       try { ipcRenderer.send('aiDone', id, await fn(name, args), null) } catch (e) { ipcRenderer.send('aiDone', id, null, e.message || 'This did not work.') }
