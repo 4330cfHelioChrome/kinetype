@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { editParts, getTool, setTool, addCounter, addMarker, beatFromMusic, changeBeatHere, openBeat, seekBeat, snapToBeat, addShape, keepCode, openTab, pickWorkspace, saveStyle, saveWorkspace, setLeft, setPanel, startLibrary, seekKey, sequenceSelected, setScene, addText, beats, cutToMarkers, fail, importFiles, openDialog, pickAudio, pickFont, pickImage, pickProject, say, useUi } from '../actions'
+import { closeGaps, detachSound, editClips, endWithLast, fitClips, freezeHere, joinNext, pickSound, pickVideo, removeClosing, splitHere, trimHere, turnClips } from '../clips'
+import { TRANSITIONS } from '../engine/clip'
 import { desktop } from '../desktop'
 import { emptyProject, TEMPLATES } from '../engine/project'
 import type { ShapeKind } from '../engine/types'
 import { propAt, withProp } from '../engine/keyframes'
 import { isPlaying, now, pause, seek, setRange, step, subscribe as onPlayer, toggle } from '../player'
-import { CAMERA, copy, copyStyle, duplicate, get, PROJECT, paste, pasteKey, pasteStyle, project, redo, removeSelected, reorder, select, splitAt, splitSelected, subscribe, undo, update, updateLayers, useStore } from '../store'
+import { CAMERA, copy, copyStyle, duplicate, get, PROJECT, paste, pasteKey, pasteStyle, project, redo, removeSelected, reorder, select, splitSelected, subscribe, undo, update, updateLayers, useStore } from '../store'
 import { frameSelection, keyAll } from './CameraPane'
 import { ExportDialog } from './ExportDialog'
 import { FindDialog, type Hit } from './FindDialog'
@@ -40,8 +42,10 @@ const split = (unit: 'char' | 'word' | 'line') => { const n = splitSelected(unit
 const camera = () => select([CAMERA])
 const MENUS: [string, Item[]][] = [
   ['File', [['New', newProject], ['Open', () => void pickProject(), 'Ctrl+O'], ['Save', () => void save(), 'Ctrl+S'], ...(desktop ? [['Save as', () => void saveAs(), 'Ctrl+Shift+S'], ['Library', () => openDialog('library'), 'Ctrl+L'], ['Connect an AI', () => openDialog('ai')]] satisfies Item[] : []), null, ['Save workspace', saveWorkspace], ['Open workspace', () => void pickWorkspace()], null, ['Export', () => openDialog('export'), 'Ctrl+E']]],
-  ['Edit', [['Undo', undo, 'Ctrl+Z'], ['Redo', redo, 'Ctrl+Shift+Z'], null, ['Copy', copy, 'Ctrl+C'], ['Paste', pasteAny, 'Ctrl+V'], ['Duplicate', duplicate, 'Ctrl+D'], ['Split at playhead', () => splitAt(now()), 'S'], null, ['Copy style', takeStyle, 'Ctrl+Alt+C'], ['Paste style', giveStyle, 'Ctrl+Alt+V'], ['Save style', saveStyle], null, ['Edit letters or points', editParts, 'E'], ['Edit code', () => openTab('code')], ['Add code to workspace', () => void keepCode()], null, ['Split into words', () => split('word')], ['Split into lines', () => split('line')], ['Split into letters', () => split('char')], ['Play one after another', () => sequenceSelected(null)], ['Start 0.1 s apart', () => sequenceSelected(0.1)], null, ['Move up', () => reorder(1), 'Ctrl+]'], ['Move down', () => reorder(-1), 'Ctrl+['], ['Delete', removeSelected, 'Del'], null, ['Select all', () => select(project().layers.map((l) => l.id)), 'Ctrl+A']]],
-  ['Add', [['Text', () => addText(), 'T', 'text'], ['Counting number', () => addCounter(), '', 'number'], ...SHAPES.map(([k, n]): Item => [n, () => addShape(k), '', k]), ['Pen', () => setTool('pen'), 'P', 'pen'], ['Freehand', () => setTool('draw'), 'D', 'draw'], ['Image', () => void pickImage(), '', 'image'], ['Font files', () => void pickFont(), '', 'font']]],
+  ['Edit', [['Undo', undo, 'Ctrl+Z'], ['Redo', redo, 'Ctrl+Shift+Z'], null, ['Copy', copy, 'Ctrl+C'], ['Paste', pasteAny, 'Ctrl+V'], ['Duplicate', duplicate, 'Ctrl+D'], ['Split at playhead', splitHere, 'S'], null, ['Copy style', takeStyle, 'Ctrl+Alt+C'], ['Paste style', giveStyle, 'Ctrl+Alt+V'], ['Save style', saveStyle], null, ['Edit letters or points', editParts, 'E'], ['Edit code', () => openTab('code')], ['Add code to workspace', () => void keepCode()], null, ['Split into words', () => split('word')], ['Split into lines', () => split('line')], ['Split into letters', () => split('char')], ['Play one after another', () => sequenceSelected(null)], ['Start 0.1 s apart', () => sequenceSelected(0.1)], null, ['Move up', () => reorder(1), 'Ctrl+]'], ['Move down', () => reorder(-1), 'Ctrl+['], ['Delete', removeSelected, 'Del'], null, ['Select all', () => select(project().layers.map((l) => l.id)), 'Ctrl+A']]],
+  ['Add', [['Text', () => addText(), 'T', 'text'], ['Counting number', () => addCounter(), '', 'number'], ...SHAPES.map(([k, n]): Item => [n, () => addShape(k), '', k]), ['Pen', () => setTool('pen'), 'P', 'pen'], ['Freehand', () => setTool('draw'), 'D', 'draw'], ['Image', () => void pickImage(), '', 'image'], ['Video', () => void pickVideo(), '', 'video'], ['Sound clip', () => void pickSound(), '', 'sound'], ['Font files', () => void pickFont(), '', 'font']]],
+  ['Video', [['Add video', () => void pickVideo()], ['Add sound', () => void pickSound()], null, ['Split at the playhead', splitHere, 'S'], ['Cut off the start', () => trimHere('start'), '['], ['Cut off the end', () => trimHere('end'), ']'], ['Delete and close the gap', removeClosing, 'Shift+Del'], ['Close all gaps', closeGaps], ['End the project with the last layer', endWithLast], null,
+    ['Freeze the picture', () => freezeHere()], ['Play backwards', turnClips], ...TRANSITIONS.slice(0, 1).map(([id, n]): Item => [`${n} into the next clip`, () => joinNext(id)]), null, ['Fill the canvas', () => fitClips('fill')], ['Fit into the canvas', () => fitClips('fit')], null, ['Mute', () => editClips((l) => ({ ...l, muted: !l.muted }))], ['Detach the sound', detachSound]]],
   ['Camera', [['Select the camera', camera, 'C'], ['Show the selection here', frameSelection, 'F'], ['Keyframe the position', keyAll, 'K'], null, ['Camera view', () => setScene(false)], ['Whole scene', () => setScene(true)]]],
   ['Audio', [['Add music', () => void pickAudio()], ['Lyrics', () => openDialog('lyrics')], null, ['Set the beat', () => openBeat(), 'B'], ['Change the beat here', changeBeatHere, 'Shift+B'], ['Beat from the music', beatFromMusic], ['Move selection to the beat', snapToBeat, 'Q'], ['Place selection on beats', cutToMarkers], null, ['Detect beats', beats], ['Set marker', addMarker, 'M'], ['Clear markers', () => update((p) => ({ ...p, markers: [] }))]]],
   ['Help', [['Find', () => openDialog('find'), 'Ctrl+F'], ['First steps', () => { showSteps(); setLeft('presets') }], ['Quick help', () => openDialog('help'), '?'], ['Guide ↗', guide], desktop ? ['Check for updates', () => void desktop!.update()] : ['Install the program ↗', () => void open('./download.html', '_blank', 'noopener')], ['GitHub repository ↗', () => void open(REPO, '_blank', 'noopener')]]],
@@ -109,12 +113,15 @@ function useShortcuts() {
       if (e.code === 'ArrowRight') return hit(() => step(e.shiftKey ? 10 : 1))
       if (e.code === 'Home') return hit(() => seek(0))
       if (e.code === 'End') return hit(() => seek(project().duration))
+      if (e.code === 'Delete' && e.shiftKey) return hit(removeClosing)
+      if (e.code === 'BracketLeft') return hit(() => trimHere('start'))
+      if (e.code === 'BracketRight') return hit(() => trimHere('end'))
       if (e.code === 'Delete' || e.code === 'Backspace') return hit(removeSelected)
       if (e.code === 'KeyT') return hit(() => addText())
       if (e.code === 'KeyP') return hit(() => setTool('pen'))
       if (e.code === 'KeyD') return hit(() => setTool('draw'))
       if (e.code === 'KeyE') return hit(editParts)
-      if (e.code === 'KeyS') return hit(() => splitAt(now()))
+      if (e.code === 'KeyS') return hit(splitHere)
       if (e.code === 'KeyC') return hit(camera)
       if (e.code === 'KeyF') return hit(frameSelection)
       if (e.code === 'KeyK') return hit(keyAll)
@@ -213,6 +220,7 @@ export function App() {
             <Tool icon="pen" title="Pen: click for corners, drag for curves (P)" pressed={ui.tool === 'pen'} onClick={() => setTool(ui.tool === 'pen' ? '' : 'pen')} />
             <Tool icon="draw" title="Freehand (D)" pressed={ui.tool === 'draw'} onClick={() => setTool(ui.tool === 'draw' ? '' : 'draw')} />
             <Tool icon="image" label="Image" title="Add an image" onClick={() => void pickImage()} />
+            <Tool icon="video" label="Video" title="Add a video" onClick={() => void pickVideo()} />
             <Tool icon="music" label="Music" title="Add music" onClick={() => void pickAudio()} />
             <Tool icon="lyrics" label="Lyrics" title="Add timed lyrics" onClick={() => openDialog('lyrics')} />
             <Tool icon="camera" label="Camera" title="Camera (C)" pressed={camOn} onClick={() => select(camOn ? [] : [CAMERA])} />
@@ -220,7 +228,7 @@ export function App() {
             <Tool icon="undo" title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={undo} />
             <Tool icon="redo" title="Redo (Ctrl+Shift+Z)" disabled={!canRedo} onClick={redo} />
             <Tool icon="copy" title="Duplicate (Ctrl+D)" disabled={!n} onClick={duplicate} />
-            <Tool icon="split" title="Split at the playhead (S)" disabled={!n} onClick={() => splitAt(now())} />
+            <Tool icon="split" title="Split at the playhead (S)" disabled={!layers} onClick={splitHere} />
             <Tool icon="trash" title="Delete (Del)" disabled={!n && !keyed} onClick={removeSelected} />
           </div>
           <Stage />
