@@ -115,6 +115,38 @@ describe('the protocol', () => {
   })
 })
 
+describe('the extension for Claude Desktop', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), zlib = require('node:zlib'), { spawn } = require('node:child_process'), { bundle } = require('../electron/mcp/bundle.cjs')
+  const unzip = (b) => { const out = {}; for (let at = 0; b.readUInt32LE(at) === 0x04034b50;) { const size = b.readUInt32LE(at + 18), n = b.readUInt16LE(at + 26), name = b.toString('utf8', at + 30, at + 30 + n), data = zlib.inflateRawSync(b.subarray(at + 30 + n, at + 30 + n + size)); expect(zlib.crc32(data)).toBe(b.readUInt32LE(at + 14)); out[name] = data; at += 30 + n + size } return out }
+  it('holds all it needs, and is always the same', () => {
+    const files = unzip(bundle('1.2.3')), m = JSON.parse(files['manifest.json'])
+    expect(Object.keys(files)).toEqual(['manifest.json', 'icon.png', 'server/bridge.cjs', 'server/protocol.cjs', 'server/tools.cjs'])
+    expect(m).toMatchObject({ version: '1.2.3', server: { entry_point: 'server/bridge.cjs' } })
+    expect(m.tools.map((t) => t.name)).toEqual(T.TOOLS.map((t) => t.name))
+    expect(bundle('1.2.3').equals(bundle('1.2.3'))).toBe(true)
+  })
+  it('runs alone, finds the settings and uses the tools of the open program', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetype-')), files = unzip(bundle('1.2.3')), env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: '', XDG_CONFIG_HOME: '' }
+    for (const [n, d] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(home, 'ext', n)), { recursive: true }); fs.writeFileSync(path.join(home, 'ext', n), d) }
+    const set = path.join(home, process.platform === 'win32' ? 'AppData/Roaming' : process.platform === 'darwin' ? 'Library/Application Support' : '.config', 'Kinetype', 'mcp.json')
+    const p = spawn(process.execPath, [path.join(home, 'ext/server/bridge.cjs'), '--find'], { env }), waiting = []
+    require('node:readline').createInterface({ input: p.stdout }).on('line', (l) => waiting.shift()(JSON.parse(l)))
+    const ask = (method, params) => new Promise((ok) => { waiting.push(ok); p.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })}\n`) }), play = () => ask('tools/call', { name: 'play', arguments: {} })
+    let s
+    try {
+      expect((await ask('tools/list')).result.tools).toHaveLength(T.TOOLS.length)
+      expect((await play()).result.content[0].text).toMatch(/not found on this computer/)
+      s = await serve({ port: 0, key: () => 'k'.repeat(40), call: async (name) => ({ content: [{ type: 'text', text: `did ${name}` }] }) })
+      fs.mkdirSync(path.dirname(set), { recursive: true }); fs.writeFileSync(set, JSON.stringify({ on: true, port: s.port, key: 'k'.repeat(40) }))
+      expect((await play()).result.content[0].text).toBe('did play')
+      expect((await ask('tools/list')).result.tools).toHaveLength(T.TOOLS.length)
+      await s.close(); s = null
+      expect((await play()).result.content[0].text).toMatch(/not open/)
+      expect((await ask('tools/list')).result.tools).toHaveLength(T.TOOLS.length)
+    } finally { p.kill(); await s?.close(); fs.rmSync(home, { recursive: true, force: true }) }
+  })
+})
+
 describe('the server', () => {
   let s
   afterEach(() => s?.close())
