@@ -1,3 +1,4 @@
+import { hasInk, isPicture, LOOKS, MAX_SPEED, MIN_SPEED, NO_ADJUST, NO_CROP, withSpeed } from './clip'
 import { makeBit } from './bits'
 import { buildFlight, cameraMove, type CameraMove, type Flight } from './camera'
 import { makePath } from './curve'
@@ -7,7 +8,7 @@ import { PATTERN } from './look'
 import { fromHex, isColorPath, pathName, readPath, toHex } from './paths'
 import { node, refit, scaleNodes } from './pen'
 import { inOutPreset, loopPreset, makeAnim, makeLoop } from './presets'
-import { emptyProject, makeCamera, makeImage, makeShape, makeText } from './project'
+import { emptyProject, makeCamera, makeImage, makeShape, makeText, makeVideo } from './project'
 import { codeOf, compile, ScriptError } from './script'
 import { PART } from './tempo'
 import { COUNTER } from './text'
@@ -24,8 +25,9 @@ type KeySpec = Record<string, { t: number; v: number | string; ease?: string }[]
 export interface Outcome { project: Project; ids: string[]; notes: string[]; /** Text layers whose circle should close. */ fit: string[] }
 
 const TEXT = ['text', 'font', 'size', 'weight', 'italic', 'align', 'lineHeight', 'letters', 'accent', 'path', 'mark', 'counter', 'bits', 'bend', 'along', 'tracking']
-const SHAPE = ['shape', 'radius', 'points', 'nodes', 'closed', 'dash', 'gap', 'march', 'round', 'trimStart', 'trimEnd', 'trimShift']
-const DIRECT = ['name', 'visible', 'pinned', 'blend', 'choppy', 'tint', 'text', 'font', 'size', 'weight', 'italic', 'align', 'lineHeight', 'letters', 'accent', 'shape', 'w', 'h', 'radius', 'points', 'closed', 'stroke', 'strokeWidth', 'dash', 'gap', 'march', 'round']
+const VIDEO = ['trim', 'speed', 'reverse', 'volume', 'muted', 'fadeIn', 'fadeOut', 'keepPitch', 'soundOnly'], PICTURE = ['crop', 'adjust', 'asset']
+const SHAPE = ['shape', 'points', 'nodes', 'closed', 'dash', 'gap', 'march', 'round', 'trimStart', 'trimEnd', 'trimShift']
+const DIRECT = ['trim', 'reverse', 'volume', 'muted', 'fadeIn', 'fadeOut', 'keepPitch', 'soundOnly', 'name', 'visible', 'pinned', 'blend', 'choppy', 'tint', 'text', 'font', 'size', 'weight', 'italic', 'align', 'lineHeight', 'letters', 'accent', 'shape', 'w', 'h', 'radius', 'points', 'closed', 'stroke', 'strokeWidth', 'dash', 'gap', 'march', 'round']
 const round = (v: number) => Math.round(v * 1000) / 1000
 const isObj = (v: unknown): v is Any => typeof v === 'object' && v !== null && !Array.isArray(v)
 /** A group that can be off: null switches it off, values change it, and `base` fills the rest when it was off. */
@@ -85,10 +87,10 @@ export function changeLayers(p: Project, changes: LayerChange[], dims: (asset: s
     const old = c.id === undefined ? undefined : layers.find((l) => l.id === c.id), short = Math.min(p.width, p.height)
     if (c.id !== undefined && !old) throw new Error(`There is no layer with the id "${c.id}". Call get_project for the ids.`)
     if (old?.locked) throw new Error(`The layer "${old.name}" is locked by the user. Leave it, or ask the user to unlock it.`)
-    const type = old?.type ?? c.type ?? (typeof c.text === 'string' ? 'text' : c.shape ? 'shape' : c.asset ? 'image' : undefined), who = old ? `Layer "${old.name}"` : `New layer ${n + 1}`
-    if (!type) throw new Error(`${who}: give a type (text, shape or image).`)
+    const type = old?.type ?? c.type ?? (typeof c.text === 'string' ? 'text' : c.shape ? 'shape' : c.asset ? (p.assets[String(c.asset)]?.kind === 'video' ? 'video' : 'image') : undefined), who = old ? `Layer "${old.name}"` : `New layer ${n + 1}`
+    if (!type) throw new Error(`${who}: give a type (text, shape, image or video).`)
     if (old && c.type && c.type !== old.type) throw new Error(`${who} is of type ${old.type}. Delete it and add another one instead.`)
-    const wrong = Object.keys(c).filter((k) => (type !== 'text' && TEXT.includes(k)) || (type !== 'shape' && SHAPE.includes(k)) || (type === 'text' && (k === 'w' || k === 'h')) || (type === 'image' && ['fill', 'stroke', 'strokeWidth'].includes(k)) || (type !== 'image' && k === 'asset'))
+    const wrong = Object.keys(c).filter((k) => (type !== 'text' && TEXT.includes(k)) || (type !== 'shape' && SHAPE.includes(k)) || (type === 'text' && ['w', 'h', 'radius'].includes(k)) || ((type === 'image' || type === 'video') && ['fill', 'stroke', 'strokeWidth'].includes(k)) || (type !== 'image' && type !== 'video' && PICTURE.includes(k)) || (type !== 'video' && VIDEO.includes(k)))
     if (wrong.length) throw new Error(`${who} is of type ${type}, which has no ${wrong.map((k) => `"${k}"`).join(', ')}.${type === 'text' && (wrong.includes('w') || wrong.includes('h')) ? ' The size of a text follows from "size".' : ''}`)
 
     let l: Layer
@@ -97,7 +99,14 @@ export function changeLayers(p: Project, changes: LayerChange[], dims: (asset: s
       if (typeof c.text !== 'string') throw new Error(`${who}: "text" is missing.`)
       l = makeText(c.text, { name: c.text.split('\n')[0].slice(0, 40) || 'Text', size: Math.round(short * 0.16) })
     } else if (type === 'shape') l = makeShape((c.shape as ShapeKind) ?? (c.nodes ? 'path' : 'rect'), c.closed === false ? { fill: null, strokeWidth: Math.max(2, Math.round(short * 0.012)) } : {})
-    else {
+    else if (type === 'video') {
+      const asset = p.assets[String(c.asset)]
+      if (asset?.kind !== 'video') throw new Error(`${who}: "asset" must be the id of a video or of a sound that was added as a clip. Add one with add_files.`)
+      const w = asset.w || 100, h = asset.h || 100, k = Math.min(p.width / w, p.height / h)
+      l = makeVideo(String(c.asset), asset.w ? Math.round(w * k) : 100, asset.h ? Math.round(h * k) : 100, asset.length ?? 0, { name: asset.name.replace(/\.[^.]+$/, ''), soundOnly: !asset.w })
+      if (typeof c.w === 'number' && c.h === undefined) l = { ...l, h: Math.round((c.w * h) / w) }
+      if (typeof c.h === 'number' && c.w === undefined) l = { ...l, w: Math.round((c.h * w) / h) }
+    } else {
       const asset = p.assets[String(c.asset)], d = dims(String(c.asset))
       if (asset?.kind !== 'image') throw new Error(`${who}: "asset" must be the id of a picture. Add one with add_files.`)
       const w = d?.w ?? 400, h = d?.h ?? 400, k = Math.min(1, (p.width * 0.7) / w, (p.height * 0.7) / h)
@@ -106,9 +115,13 @@ export function changeLayers(p: Project, changes: LayerChange[], dims: (asset: s
       if (typeof c.w === 'number' && c.h === undefined) l = { ...l, h: Math.round((c.w * h) / w) }
       if (typeof c.h === 'number' && c.w === undefined) l = { ...l, w: Math.round((c.h * w) / h) }
     }
-    if (old && c.asset !== undefined) { if (p.assets[String(c.asset)]?.kind !== 'image') throw new Error(`${who}: "asset" must be the id of a picture.`); l = { ...l, asset: String(c.asset) } as Layer }
+    if (old && c.asset !== undefined) { const a = p.assets[String(c.asset)]; if (a?.kind !== type) throw new Error(`${who}: "asset" must be the id of a ${type === 'video' ? 'video' : 'picture'}.`); l = { ...l, asset: String(c.asset), ...(l.type === 'video' && { length: a.length ?? 0 }) } as Layer }
+    if (l.type === 'video' && c.speed !== undefined) { const speed = Number(c.speed); l = speed === 0 ? { ...l, speed: 0 } : old && l.speed && c.end === undefined ? withSpeed(l, speed) : { ...l, speed: Math.min(MAX_SPEED, Math.max(MIN_SPEED, speed)) } }
 
-    const start = (c.start as number) ?? (old ? l.start : 0), end = (c.end as number) ?? (old ? l.end : start < p.duration - 0.05 ? p.duration : start + 4)
+    const start = (c.start as number) ?? (old ? l.start : 0), trim = l.type === 'video' ? (c.trim as number) ?? l.trim : 0, last0 = l.type === 'video' && l.speed ? start + Math.max(0, l.length - trim) / l.speed : Infinity
+    if (l.type === 'video' && trim >= l.length) throw new Error(`${who}: the file is only ${round(l.length)} s long, so it cannot begin at ${trim}.`)
+    let end = (c.end as number) ?? (type === 'video' && Number.isFinite(last0) && !old ? last0 : old ? l.end : start < p.duration - 0.05 ? p.duration : start + 4)
+    if (end > last0 + 0.01) { if (c.end !== undefined) notes.push(`${who}: the file ends at ${round(last0)} s of the project, so the clip ends there too.`); end = last0 }
     if (end - start < 0.02) throw new Error(`${who}: the end (${end}) must be after the start (${start}).`)
     l = { ...l, start, end, ...Object.fromEntries(DIRECT.filter((k) => c[k] !== undefined).map((k) => [k, c[k]])) } as Layer
     if (typeof c.row === 'string') l = { ...l, row: layers.find((x) => x.id === c.row || x.name === c.row)?.row ?? c.row }
@@ -121,7 +134,7 @@ export function changeLayers(p: Project, changes: LayerChange[], dims: (asset: s
 
     const props = Object.fromEntries(ANIM_PROPS.filter((k) => c[k] !== undefined).map((k) => [k, c[k] as number])) as Partial<Record<AnimProp, number>>
     l = { ...l, props: { ...l.props, ...props } }
-    if (l.type !== 'image' && c.fill !== undefined) l = { ...l, fill: paint(c.fill, l.fill) }
+    if (hasInk(l) && c.fill !== undefined) l = { ...l, fill: paint(c.fill, l.fill) }
     if (c.in !== undefined) l = { ...l, in: motion(c.in, l.in) }
     if (c.out !== undefined) l = { ...l, out: motion(c.out, l.out) }
     if (c.loop !== undefined) l = { ...l, loop: looped(c.loop, l.loop) }
@@ -129,10 +142,12 @@ export function changeLayers(p: Project, changes: LayerChange[], dims: (asset: s
 
     for (const [key, on] of [['effectsOff', false], ['effects', true]] as const) for (const id of (c[key] as string[] | undefined) ?? []) {
       const e = EFFECTS.find((x) => x.id === id)!
-      if (on && !canHave(e, l)) throw new Error(`${who}: the effect "${id}" does not work on ${type === 'image' ? 'an image' : `a ${type}`}.`)
+      if (on && !canHave(e, l)) throw new Error(`${who}: the effect "${id}" does not work on ${isPicture(l) ? `a ${type === 'image' ? 'picture' : type}` : `a ${type}`}.`)
       if (e.on(l) !== on) l = { ...l, ...(on ? e.set(l, unitOf(l)) : e.off) } as Layer
     }
     const u = unitOf(l)
+    if (isPicture(l) && c.crop !== undefined) l = { ...l, crop: part(c.crop, l.crop, () => NO_CROP) }
+    if (isPicture(l) && c.adjust !== undefined) l = { ...l, adjust: typeof c.adjust === 'string' ? LOOKS.find((x) => x.id === c.adjust)!.adjust : part(c.adjust, l.adjust, () => NO_ADJUST) }
     if (c.shadow !== undefined) l = { ...l, shadow: part(c.shadow, l.shadow, () => ({ color: '#000000', blur: Math.round(u * 0.15), x: 0, y: 0 })) }
     if (c.depth !== undefined) l = { ...l, depth: part(c.depth, l.depth, () => makeDepth(u)) }
     if (c.split !== undefined) l = { ...l, split: part(c.split, l.split, () => makeSplit(u)) }
@@ -260,7 +275,7 @@ const plain = (s: object) => Object.fromEntries(Object.entries(s).filter(([k, v]
 /** Every setting that is not as in a new layer, with the names that changeLayers takes. */
 export function describeLayer(p: Project, l: Layer): Any {
   const { id, type, props, tracks, mask, more, nodes, assets: _a, ...rest } = l as Layer & Any
-  const fresh = (l.type === 'text' ? makeText('') : l.type === 'shape' ? makeShape(l.shape) : makeImage('', 0, 0)) as Layer & Any
+  const fresh = (l.type === 'text' ? makeText('') : l.type === 'shape' ? makeShape(l.shape) : l.type === 'video' ? makeVideo('', 0, 0, -1) : makeImage('', 0, 0)) as Layer & Any
   const out: Any = { id, type, name: l.name, start: round(l.start), end: round(l.end), ...(l.type === 'shape' && { shape: l.shape }) }
   for (const [k, v] of Object.entries(rest)) if (!(k in out) && !(k === 'row' && v === id) && !same(v, fresh[k])) out[k] = v
   for (const k of ['in', 'out'] as const) if (l[k]) out[k] = plain(l[k])
@@ -276,7 +291,7 @@ export function listLayers(p: Project, box: (l: Layer) => { w: number; h: number
   return p.layers.map((l) => {
     const b = box(l), keyed = Object.keys(l.tracks).filter((k) => l.tracks[k]?.length)
     return {
-      id: l.id, type: l.type, name: l.name, ...(l.type === 'text' ? { text: l.text, font: l.font, size: l.size } : l.type === 'shape' ? { shape: l.shape } : {}), start: round(l.start), end: round(l.end), x: round(l.props.x), y: round(l.props.y),
+      id: l.id, type: l.type, name: l.name, ...(l.type === 'text' ? { text: l.text, font: l.font, size: l.size } : l.type === 'shape' ? { shape: l.shape } : l.type === 'video' ? { asset: l.asset, trim: round(l.trim), speed: l.speed, ...(l.reverse && { reverse: true }), volume: l.muted ? 0 : l.volume, ...(l.soundOnly && { soundOnly: true }) } : {}), start: round(l.start), end: round(l.end), x: round(l.props.x), y: round(l.props.y),
       w: Math.round(b.w), h: Math.round(b.h), ...(l.in && { in: l.in.preset }), ...(l.loop && { loop: l.loop.preset }), ...(l.out && { out: l.out.preset }), ...(l.code && { code: l.code.name }), ...(keyed.length && { keyframes: keyed }), ...(l.row !== l.id && { row: l.row }),
       ...(!l.visible && { visible: false }), ...(l.locked && { locked: true }), ...(l.pinned && { pinned: true }),
     }
@@ -288,6 +303,6 @@ export function describeProject(p: Project): Any {
     name: p.name, width: p.width, height: p.height, fps: p.fps, duration: round(p.duration), background: p.background, ...(!same(p.look, empty.look) && { look: p.look }), ...keysOut(p.tracks),
     camera: { ...cam, ...keysOut(p.camera.tracks as Animated<string>['tracks']) }, ...(p.tempo && { beat: p.tempo }), ...(p.markers.length && { markers: p.markers.length > 60 ? `${p.markers.length} markers, see get_beats` : p.markers.map(round) }),
     ...(p.audio && { audio: { name: p.assets[p.audio.asset]?.name, start: p.audio.start, trim: p.audio.trim, volume: p.audio.volume, fadeOut: p.audio.fadeOut } }),
-    files: Object.entries(p.assets).map(([id, a]) => ({ id, name: a.name, kind: a.kind })),
+    files: Object.entries(p.assets).map(([id, a]) => ({ id, name: a.name, kind: a.kind, ...(a.kind === 'video' && { length: round(a.length ?? 0), ...(a.w && { w: a.w, h: a.h }), sound: !!a.sound }) })),
   }
 }
