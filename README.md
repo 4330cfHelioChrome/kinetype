@@ -153,6 +153,10 @@ The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separat
 
 ## Changes
 
+### 0.17.2
+
+- The list of tools is also renewed while Claude Desktop runs when the settings folder is a link.
+
 ### 0.17.1
 
 - The extension for Claude Desktop updates itself with the program. It uses the tools of the Kinetype that is installed, also when that one is newer. **Install the extension from this version once; after that it is never needed again.** Extensions from before 0.17.1 show new tools but refuse to run them.
