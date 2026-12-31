@@ -2,6 +2,7 @@ import { drawOrder, poseOf, viewAt, type View } from './camera'
 import { curveOf, lifted, type Curve, type Spot } from './curve'
 import { easing } from './easing'
 import { propAt, still } from './keyframes'
+import { filterOf, hasInk, isPicture, isSound } from './clip'
 import { animState, loopPreset, progress, rand, specLength, state, type Ctx, type UnitState } from './presets'
 import { codeState } from './script'
 import { mixColor, mixPaint } from './color'
@@ -9,7 +10,7 @@ import { drawLook, drawPattern } from './look'
 import { closed, perimeter, shapePath, trimDash } from './shapes'
 import { beatsOf } from './tempo'
 import { shown } from './text'
-import type { AnimSpec, Layer, Paint, Project, TextLayer, Unit } from './types'
+import type { AnimSpec, ImageLayer, Layer, Paint, Project, TextLayer, Unit, VideoLayer } from './types'
 
 type C2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 export type Images = Map<string, CanvasImageSource>
@@ -302,6 +303,24 @@ function drawMarks(ctx: C2D, l: TextLayer, t: number, { runs, groups }: Layout, 
   })
 }
 
+const sharpen = (old: string, more: string) => (old && old !== 'none' ? `${old} ${more}` : more)
+/** Draws the part that is not cut off, with round corners if there are any. */
+function drawPicture(ctx: C2D, img: CanvasImageSource, l: ImageLayer | VideoLayer, b: Box) {
+  const any = img as { naturalWidth?: number; naturalHeight?: number; videoWidth?: number; videoHeight?: number; width: number; height: number }
+  const w = any.naturalWidth || any.videoWidth || any.width, h = any.naturalHeight || any.videoHeight || any.height, c = l.crop
+  if ((!c && !(l.radius > 0)) || !w || !h) { ctx.drawImage(img, b.x, b.y, b.w, b.h); return }
+  const x = (c?.l ?? 0) * w, y = (c?.t ?? 0) * h, sw = w - x - (c?.r ?? 0) * w, sh = h - y - (c?.b ?? 0) * h
+  if (!(l.radius > 0)) { ctx.drawImage(img, x, y, sw, sh, b.x, b.y, b.w, b.h); return }
+  // As a pattern and not with a clip, which would cut off the shadow.
+  const fill = ctx.createPattern(img, 'no-repeat')
+  if (!fill) return
+  fill.setTransform(new DOMMatrix([b.w / sw, 0, 0, b.h / sh, b.x - (x * b.w) / sw, b.y - (y * b.h) / sh]))
+  ctx.fillStyle = fill
+  ctx.beginPath()
+  ctx.roundRect(b.x, b.y, b.w, b.h, Math.min(l.radius, b.w / 2, b.h / 2))
+  ctx.fill()
+}
+
 function drawPass(ctx: C2D, l: Layer, time: number, project: Project, screen: number, images: Images, view: View, pass: Pass, copy: number) {
   const t = time - l.start
   const pose = poseOf(project, l, time, view), opacity = propAt(l, 'opacity', t) * (pose?.alpha ?? 0)
@@ -396,9 +415,12 @@ function drawPass(ctx: C2D, l: Layer, time: number, project: Project, screen: nu
     const box = contentBox(l, t)
     const groups = { char: [box], word: [box], line: [box], layer: [box] }
     const s = applyMods(ctx, modsOf(l, t, groups, beatsOf(project)), { char: 0, word: 0, line: 0, layer: 0 }, groups, px, blur)
-    if (s && l.type === 'image') {
-      const img = images.get(l.asset)
-      if (img) ctx.drawImage(img, box.x, box.y, box.w, box.h)
+    if (s && isPicture(l)) {
+      // Every clip has its own picture, because two pieces of a video show different moments of the same file.
+      const img = images.get(l.type === 'video' ? l.id : l.asset), filter = filterOf(l.adjust)
+      if (filter) ctx.filter = sharpen(ctx.filter, filter)
+      if (img) drawPicture(ctx, img, l, box)
+      if (img && l.type === 'video' && mix > 0) { ctx.filter = 'none'; ctx.shadowColor = 'transparent'; ctx.globalAlpha *= mix; ctx.fillStyle = l.tint; ctx.beginPath(); ctx.roundRect(box.x, box.y, box.w, box.h, l.radius); ctx.fill() }
     } else if (s && l.type === 'shape') {
       const length = perimeter(l)
       shapePath(ctx, l)
@@ -416,10 +438,10 @@ function drawPass(ctx: C2D, l: Layer, time: number, project: Project, screen: nu
 
 /** Draws a layer with its effects, back to front: far copies first, and for each one mark, sides, colored doubles, letters. */
 function drawLayer(ctx: C2D, l: Layer, time: number, project: Project, screen: number, images: Images, view: View) {
-  if (!l.visible) return
+  if (!l.visible || isSound(l)) return
   const base = l
   l = still(base, time - base.start)
-  const n = l.copies ? Math.min(100, Math.max(1, Math.round(l.copies.count))) : 1, delay = Math.max(0, l.copies?.delay ?? 0), inkable = l.type !== 'image'
+  const n = l.copies ? Math.min(100, Math.max(1, Math.round(l.copies.count))) : 1, delay = Math.max(0, l.copies?.delay ?? 0), inkable = hasInk(l)
   for (let k = n - 1; k >= 0; k--) {
     let at = time - k * delay
     if (at < l.start || at >= l.end) continue
