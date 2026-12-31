@@ -12,6 +12,8 @@ import { changeKeys } from './engine/keyframes'
 import { pathName } from './engine/paths'
 import { refit, toDrawing } from './engine/pen'
 import { groupOf, type Group, type Setting } from './find'
+import { importClips, VIDEO } from './clips'
+import { hasInk, isPicture } from './engine/clip'
 import { didStep } from './steps'
 import type { Layer, PathNode, ShapeKind, Unit } from './engine/types'
 import { download, fileName } from './export/web'
@@ -46,12 +48,12 @@ export const setGroup = (group: Group) => set({ group })
 export function reveal(setting: Setting) {
   // A new object each time, so that the same setting can be asked for twice in a row.
   const s = { ...setting }
-  const p = project(), t = now(), has = (l: Layer) => s.owner === 'layer' ? !(s.section === 'Fill and outline' && l.type === 'image') : l.type === s.owner
+  const p = project(), t = now(), has = (l: Layer) => s.owner === 'layer' ? !(s.section === 'Fill and outline' && !hasInk(l)) && !(l.type === 'video' && l.soundOnly) : s.owner === 'picture' ? isPicture(l) : l.type === s.owner
   if (s.owner === 'project') select([])
   else if (s.owner === 'camera') select([CAMERA])
   else {
     const l = p.layers.find((x) => get().selected.includes(x.id) && has(x)) ?? p.layers.find((x) => has(x) && x.start <= t && x.end > t) ?? p.layers.find(has)
-    if (!l) { say(`${s.label} belongs to ${s.owner === 'text' || s.owner === 'layer' ? 'a text. Press T to add one' : s.owner === 'shape' ? 'a shape. Add one with Shape above the preview' : 'an image. Add one with Image above the preview'}, then search again.`, true); return }
+    if (!l) { say(`${s.label} belongs to ${s.owner === 'text' || s.owner === 'layer' ? 'a text. Press T to add one' : s.owner === 'shape' ? 'a shape. Add one with Shape above the preview' : s.owner === 'video' ? 'a video. Add one with Video above the preview' : 'an image or a video. Add one with the buttons above the preview'}, then search again.`, true); return }
     if (get().selected[0] !== l.id) select([l.id])
     if (t < l.start || t >= l.end) seek(l.start + Math.min(1.2, (l.end - l.start) / 2))
   }
@@ -69,7 +71,7 @@ export const pickLetters = (picked: number[]) => set({ picked, tool: 'letters' }
 export function editParts() {
   if (ui.tool === 'letters' || ui.tool === 'points') { setTool(''); return }
   const l = project().layers.find((x) => x.id === get().selected[0])
-  if (!l || l.type === 'image') { say('Select a text or a shape first.', true); return }
+  if (!l || !hasInk(l)) { say('Select a text or a shape first.', true); return }
   if (l.locked) { say('This layer is locked.', true); return }
   if (now() < l.start || now() >= l.end) seek(l.start + Math.min(1, (l.end - l.start) / 2))
   select([l.id])
@@ -142,7 +144,7 @@ export function applyEffect(e: Effect) {
 }
 export const noEffects = () => updateLayers(get().selected, clearEffects)
 
-const openPicker = (accept: string, multiple = false) => new Promise<File[]>((ok) => {
+export const openPicker = (accept: string, multiple = false) => new Promise<File[]>((ok) => {
   const el = document.createElement('input')
   el.type = 'file'
   el.accept = accept
@@ -177,6 +179,7 @@ export async function importFiles(files: File[]) {
       if (/\.kinetype$/i.test(f.name)) await openFile(f)
       else if (/\.json$/i.test(f.name)) await openWorkspace(await f.text())
       else if (AUDIO.test(f.name) || f.type.startsWith('audio/')) await importAudio(f)
+      else if (VIDEO.test(f.name) || f.type.startsWith('video/')) await importClips([f])
       else if (FONT.test(f.name)) await importFont(f)
       else if (IMAGE.test(f.name) || f.type.startsWith('image/')) await importImage(f)
       else say(`${f.name}: this file type is not supported.`, true)
