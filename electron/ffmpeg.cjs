@@ -45,4 +45,4 @@ function startEncoder(o, wav, out) {
 
 const safeName = (s) => String(s).replace(/[\\/:*?"<>|%\u0000-\u001f]+/g, ' ').trim().replace(/^\.+|\.+$/g, '').slice(0, 80) || 'Untitled'
 const removeQuietly = (f) => fs.promises.rm(f, { force: true }).catch(() => {})
-module.exports = { buildArgs, startEncoder, safeName, removeQuietly }
+module.exports = { binary, buildArgs, startEncoder, safeName, removeQuietly }
