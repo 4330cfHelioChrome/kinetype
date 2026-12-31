@@ -4,10 +4,12 @@ import { fail, say } from './actions'
 import { dbGet, dbPut } from './db'
 import { desktop, type Moved, type ProjectFile } from './desktop'
 import { peekTime } from './engine/peek'
-import { parseProject } from './engine/project'
+import { parseProject, pruneAssets } from './engine/project'
 import type { Project } from './engine/types'
 import { download, encodePng, fileName } from './export/web'
+import { END, ending, readEnding, videosOf } from './engine/pack'
 import { forgetAssets, readDataUrl } from './media'
+import { blobsOf, cleanVideos, holdVideos, takeVideos } from './video'
 import { pause, seek } from './player'
 import { load, project, select, serialize, subscribe, update } from './store'
 
@@ -43,12 +45,13 @@ export async function drawPicture(p: Project): Promise<string | null> {
   try { return await readDataUrl(await encodePng(silent, peekTime(p), 240)) } catch { return null }
 }
 
+const keysIn = (p: Project) => videosOf(pruneAssets(p)).map((v) => v.key)
 let saving: Promise<boolean> | null = null
 /** Resolves to true when the project is in its file. */
-function store(as: string, put: (text: string, picture: string | null) => Promise<ProjectFile | null>): Promise<boolean> {
+function store(as: string, put: (text: string, picture: string | null, videos: string[]) => Promise<ProjectFile | null>): Promise<boolean> {
   // A second Ctrl+S while the first is still writing would make a second file.
   return saving ??= (async () => {
-    const p = project(), text = mark(serialize(), as), to = await put(text, await drawPicture(p))
+    const p = project(), text = mark(serialize(), as), to = await put(text, await drawPicture(p), keysIn(p))
     if (!to) return false
     file = to
     saved = p
@@ -63,16 +66,19 @@ function store(as: string, put: (text: string, picture: string | null) => Promis
 /** To the file of the project. A new project becomes a file in the library. */
 export async function save(): Promise<boolean> {
   if (!desktop) {
-    download(new Blob([serialize()], { type: 'application/json' }), `${fileName(project().name)}.kinetype`)
-    say('Project saved. The file contains its images, music and fonts.')
+    try {
+      const text = new Blob([serialize()]), videos = blobsOf(pruneAssets(project()))
+      download(new Blob(videos.length ? [text, ...videos, ending(text.size)] : [text], { type: videos.length ? 'application/octet-stream' : 'application/json' }), `${fileName(project().name)}.kinetype`)
+    } catch (e) { fail(e); return false }
+    say('Project saved. The file contains its images, videos, music and fonts.')
     return true
   }
   const to = file?.file
-  return to ? store(file!.name, (text, pic) => desktop!.saveProject(to, text, pic)) : saveHere(folder)
+  return to ? store(file!.name, (text, pic, videos) => desktop!.saveProject(to, text, pic, videos)) : saveHere(folder)
 }
-export const saveAs = () => store('', (text, pic) => desktop!.saveProjectAs(folder, fileName(project().name), text, pic))
+export const saveAs = () => store('', (text, pic, videos) => desktop!.saveProjectAs(folder, fileName(project().name), text, pic, videos))
 /** Puts the open project into a folder of the library as a new file, and goes on with that file. */
-export const saveHere = (rel: string) => store(fileName(project().name), (text, pic) => desktop!.saveNew(rel, fileName(project().name), text, pic))
+export const saveHere = (rel: string) => store(fileName(project().name), (text, pic, videos) => desktop!.saveNew(rel, fileName(project().name), text, pic, videos))
 
 /** Asks before the open project is replaced. Resolves to false when it has to stay. */
 async function leave(): Promise<boolean> {
@@ -97,7 +103,12 @@ async function openStored(f: ProjectFile & { text: string }): Promise<boolean> {
 export const openGiven = (f: ProjectFile & { text: string }) => void openStored(f).catch(fail)
 export const openFromLibrary = async (rel: string) => openStored(await desktop!.libraryRead(rel))
 export async function openFromDisk() { try { const f = await desktop!.openProject(); if (f) await openStored(f) } catch (e) { fail(e) } }
-export async function openFile(f: File) { if (desktop) await openStored(await desktop.openDropped(f)); else show(parseProject(await f.text()), null) }
+export async function openFile(f: File) { if (desktop) await openStored(await desktop.openDropped(f)); else {
+  const at = f.size > END ? readEnding(new Uint8Array(await f.slice(-END).arrayBuffer())) : null
+  const p = parseProject(await (at === null ? f : f.slice(0, at)).text())
+  if (at !== null) await takeVideos(p, f, at)
+  show(p, null)
+} }
 
 /** Starts a new project or a template. Resolves to false when the open project stays. In a browser, Undo brings the old project back; the program asks and starts a new file. */
 export async function replaceProject(make: () => Project, at: number, text: string): Promise<boolean> {
@@ -143,7 +154,7 @@ export function libraryPicture(rel: string, size: number, wanted: () => boolean)
 
 // The last project is kept in the browser together with its file, so a reload loses nothing.
 interface Last { text: string; file: string | null; dirty: boolean }
-export const autosave = () => dbPut('last', { text: serialize(), file: file?.file ?? null, dirty: isDirty() } satisfies Last)
+export const autosave = async () => { await holdVideos(project()); await dbPut('last', { text: serialize(), file: file?.file ?? null, dirty: isDirty() } satisfies Last) }
 export async function restore(): Promise<boolean> {
   try {
     const last = await dbGet<Last | string>('last')
@@ -151,6 +162,7 @@ export async function restore(): Promise<boolean> {
     // Up to version 0.8 only the text was kept.
     const { text, file: from, dirty } = typeof last === 'string' ? { text: last, file: null, dirty: true } : last
     const p = parseProject(text)
+    await cleanVideos(p).catch(() => { /* only room on the disk */ })
     if (!p.layers.length && !p.audio) return false
     load(p)
     const there = desktop && from ? await desktop.fileExists(from) : null
