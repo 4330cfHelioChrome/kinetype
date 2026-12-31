@@ -148,6 +148,9 @@ input[type=color]::-webkit-color-swatch-wrapper { padding: 0; } input[type=color
 .lane { position: relative; flex: 1; }
 .bar { position: absolute; top: 3px; bottom: 3px; background: #2c3b52; border: 1px solid #47597a; overflow: hidden; cursor: grab; touch-action: none; }
 .bar.shape { background: #3a3350; border-color: #5e5480; } .bar.image { background: #4a3c2c; border-color: #75603f; }
+.bar.video { background: #24404a; border-color: #4a7a8a; } .bar.sound { background: #1f3b33; border-color: #45806c; }
+.bar .strip { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; } .bar .strip + span { position: relative; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.quick button { padding-inline: 0; text-align: center; justify-content: center; flex: 1; min-width: 34px; }
 .bar.on { border-color: #fff; filter: brightness(1.3); } .bar.hid { opacity: .4; }
 .bar span { display: block; padding: 0 9px; font-size: 11.5px; line-height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .bar u { position: absolute; top: 0; bottom: 0; width: 7px; cursor: ew-resize; z-index: 1; } .bar u.l { left: 0; } .bar u.r { right: 0; } .bar u:hover { background: rgba(255, 255, 255, .4); }
