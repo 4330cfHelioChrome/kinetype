@@ -1,6 +1,7 @@
 import { clearLayouts, fontOf, type Images } from './engine/render'
 import { mixDown } from './engine/beats'
 import type { Project } from './engine/types'
+import { findVideo } from './video'
 
 /** Decoded versions of the files embedded in a project. */
 export const images: Images = new Map()
@@ -11,9 +12,11 @@ const subs = new Set<() => void>()
 let version = 0
 export const mediaVersion = () => version
 export const onMedia = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
-const changed = () => { version++; subs.forEach((f) => f()) }
+export const mediaChanged = () => { version++; subs.forEach((f) => f()) }
 
 export const audioBuffer = (id: string) => buffers.get(id)
+/** Keeps a sound that was mixed, or removes it. */
+export function putAudio(id: string, b: AudioBuffer | null) { mono.delete(id); if (b) buffers.set(id, b); else buffers.delete(id) }
 export function audioMono(id: string) {
   const b = buffers.get(id)
   if (b && !mono.has(id)) mono.set(id, mixDown(Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i))))
@@ -50,14 +53,14 @@ export async function loadAssets(p: Project) {
       job = (async () => {
         if (a.kind === 'image') images.set(id, await decodeImage(a.data))
         else if (a.kind === 'audio') buffers.set(id, await decodeAudio(a.data))
-        else {
+        else if (a.kind === 'video') { if (!(await findVideo(a.data))) { pending.delete(id); throw new Error('The file of this clip is missing on this device.') } } else {
           // The full range of weights lets variable fonts vary, and keeps the browser from thickening the others.
           const face = new FontFace(a.name, bytes(a.data), { weight: '100 900' })
           await face.load()
           document.fonts.add(face)
           clearLayouts()
         }
-        changed()
+        mediaChanged()
       })().catch((e) => console.error(a.name, e))
       pending.set(id, job)
     }
@@ -67,7 +70,7 @@ export async function loadAssets(p: Project) {
 
 /** Frees the decoded images and sounds of a project that was only looked at. `keep` is the project that stays open. */
 export function forgetAssets(p: Project, keep: Project) {
-  for (const [id, a] of Object.entries(p.assets)) if (a.kind !== 'font' && !(id in keep.assets)) { images.delete(id); buffers.delete(id); mono.delete(id); pending.delete(id) }
+  for (const [id, a] of Object.entries(p.assets)) if (a.kind !== 'font' && a.kind !== 'video' && !(id in keep.assets)) { images.delete(id); buffers.delete(id); mono.delete(id); pending.delete(id) }
 }
 
 const loaded = new Set<string>()
@@ -89,5 +92,5 @@ export async function loadFonts(p: Project) {
     loaded.add(k)
   }))
   clearLayouts()
-  changed()
+  mediaChanged()
 }
