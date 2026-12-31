@@ -174,11 +174,35 @@ export interface ShapeLayer extends LayerBase {
   march: number
   round: boolean
 }
-export interface ImageLayer extends LayerBase { type: 'image'; asset: string; w: number; h: number }
-export type Layer = TextLayer | ShapeLayer | ImageLayer
+/** Shares of the picture that are cut off at its edges, 0..1. */
+export interface Crop { l: number; t: number; r: number; b: number }
+/** Color correction. 1 is normal for the first three, 0 for the others. */
+export interface Adjust { brightness: number; contrast: number; saturation: number; hue: number; sepia: number }
+interface Picture extends LayerBase { asset: string; w: number; h: number; radius: number; crop: Crop | null; adjust: Adjust | null }
+export interface ImageLayer extends Picture { type: 'image' }
+/** A piece of a video, or of a sound. */
+export interface VideoLayer extends Picture {
+  type: 'video'
+  /** Length of the whole file in seconds. */
+  length: number
+  /** Second of the file where the used part begins, also when it plays backwards. */
+  trim: number
+  /** 0 holds the picture at `trim`. */
+  speed: number
+  reverse: boolean
+  volume: number
+  muted: boolean
+  fadeIn: number
+  fadeOut: number
+  /** Voices and music keep their pitch at another speed. */
+  keepPitch: boolean
+  /** Only heard, not seen. */
+  soundOnly: boolean
+}
+export type Layer = TextLayer | ShapeLayer | ImageLayer | VideoLayer
 
-/** `data` is a data URL, so a project file is self-contained. */
-export interface Asset { name: string; kind: 'image' | 'audio' | 'font'; data: string }
+/** `data` is a data URL, so a project file is self-contained. Videos are too large for that: there it is the key under which the file is kept (see video.ts and pack.ts). */
+export interface Asset { name: string; kind: 'image' | 'audio' | 'font' | 'video'; data: string; /** Only for videos: bytes, type, and what is in it. */ size?: number; type?: string; length?: number; w?: number; h?: number; sound?: boolean }
 
 export interface AudioTrack { asset: string; start: number; trim: number; volume: number; fadeOut: number }
 
