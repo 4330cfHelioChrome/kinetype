@@ -193,7 +193,7 @@ export function App() {
         {desktop && <button type="button" className="dbtn ghost" title="Your projects on this computer (Ctrl+L)" onClick={() => openDialog('library')}>Library</button>}
         {ai?.on && <button type="button" className="dbtn ghost" title="AI programs can work in this project. Click for the settings." onClick={() => openDialog('ai')}>AI<i className="aion" /></button>}
         <span className="grow" />
-        {!desktop && <a className="installbtn" href="./download.html" target="_blank" rel="noopener" title="Desktop program: 4K, ProRes, motion blur, system fonts, batch export">↓ Install the program</a>}
+        {!desktop && <a className="installbtn" href="./download.html" target="_blank" rel="noopener" aria-label="Install the program" title="Get Kinetype as a program for Windows, macOS and Linux: 4K, ProRes, motion blur, your own fonts, library, AI connection"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 2v8M4.5 7 8 10.5 11.5 7M3 13.5h10" /></svg><span>Install the program</span></a>}
       </header>
       <main className="studio" data-panel={ui.panel} style={{ '--l': `${dim.l}px`, '--r': `${dim.r}px`, '--b': `${dim.b}px` } as CSSProperties}>
         <section className="pane left" aria-label="Library">
@@ -236,7 +236,7 @@ export function App() {
         </nav>
       </main>
       <div className="status"><span className={ui.bad ? 'bad' : ''} role="status">{ui.status}</span><span>{n ? `${n} selected · ` : ''}{layers} layer{layers === 1 ? '' : 's'}</span></div>
-      <footer><span>Made by <a href="https://github.com/4330cfHelioChrome" target="_blank" rel="noopener">4330cfHelioChrome</a></span><a className="gh" href={REPO} target="_blank" rel="noopener" aria-label="GitHub repository" title="GitHub repository"><GitHubMark /></a></footer>
+      <footer><span>Made by <a href="https://github.com/4330cfHelioChrome" target="_blank" rel="noopener">4330cfHelioChrome</a>{!desktop && <> · <a href="./download.html" target="_blank" rel="noopener">Program for Windows, macOS and Linux</a></>}</span><a className="gh" href={REPO} target="_blank" rel="noopener" aria-label="GitHub repository" title="GitHub repository"><GitHubMark /></a></footer>
       <ContextMenu />
       <Tips />
       {ui.dialog === 'find' && <FindDialog commands={COMMANDS} onClose={() => openDialog(null)} />}
