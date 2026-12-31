@@ -159,9 +159,11 @@ describe('the extension for Claude Desktop', () => {
 describe('an extension that is older than the program', () => {
   const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { spawn } = require('node:child_process'), { PARTS } = require('../electron/mcp/bundle.cjs')
   it('has the new tools, passes them on, and tells about an update while it runs', async () => {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetype-')), from = path.join(import.meta.dirname, '../electron/mcp'), kt = path.join(home, process.platform === 'win32' ? 'AppData/Roaming' : process.platform === 'darwin' ? 'Library/Application Support' : '.config', 'Kinetype')
+    const real = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetype-')), home = path.join(real, 'link'), from = path.join(import.meta.dirname, '../electron/mcp'), kt = path.join(home, process.platform === 'win32' ? 'AppData/Roaming' : process.platform === 'darwin' ? 'Library/Application Support' : '.config', 'Kinetype')
     /** A version of the files that knows only some tools. */
     const put = (dir, without) => { fs.mkdirSync(dir, { recursive: true }); for (const f of PARTS) fs.writeFileSync(path.join(dir, f), fs.readFileSync(path.join(from, f), 'utf8').replace(/^module\.exports = \{ TOOLS,/m, `TOOLS.splice(0, TOOLS.length, ...TOOLS.filter((t) => !${JSON.stringify(without)}.includes(t.name)))\nmodule.exports = { TOOLS,`)) }
+    // Reached through a link, as the folders of some computers are.
+    fs.mkdirSync(path.join(real, 'home')); fs.symlinkSync(path.join(real, 'home'), home, 'junction')
     put(path.join(home, 'ext'), ['play', 'edit_clips'])
     // The program is not installed in this version yet: its copy has no run.cjs, as before 0.17.1.
     put(path.join(kt, 'mcp'), ['edit_clips']); fs.rmSync(path.join(kt, 'mcp/run.cjs')); fs.writeFileSync(path.join(kt, 'mcp/bridge.cjs'), 'throw 1')
@@ -185,7 +187,7 @@ describe('an extension that is older than the program', () => {
       await vi.waitFor(() => expect(told).toEqual(['notifications/tools/list_changed']), { timeout: 8000, interval: 100 })
       expect(await names()).toContain('edit_clips')
       expect((await cut()).result.content[0].text).toMatch(/not open/)
-    } finally { p.kill(); await s?.close(); fs.rmSync(home, { recursive: true, force: true }) }
+    } finally { p.kill(); await s?.close(); fs.rmSync(real, { recursive: true, force: true }) }
   }, 15000)
 })
 
