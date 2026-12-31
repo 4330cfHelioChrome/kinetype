@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, vi, it } from 'vitest'
 import { viewAt } from '../src/engine/camera'
 import { TRANSITIONS } from '../src/engine/clip'
 import { propAt } from '../src/engine/keyframes'
@@ -129,7 +129,7 @@ describe('the extension for Claude Desktop', () => {
   const unzip = (b) => { const out = {}; for (let at = 0; b.readUInt32LE(at) === 0x04034b50;) { const size = b.readUInt32LE(at + 18), n = b.readUInt16LE(at + 26), name = b.toString('utf8', at + 30, at + 30 + n), data = zlib.inflateRawSync(b.subarray(at + 30 + n, at + 30 + n + size)); expect(zlib.crc32(data)).toBe(b.readUInt32LE(at + 14)); out[name] = data; at += 30 + n + size } return out }
   it('holds all it needs, and is always the same', () => {
     const files = unzip(bundle('1.2.3')), m = JSON.parse(files['manifest.json'])
-    expect(Object.keys(files)).toEqual(['manifest.json', 'icon.png', 'server/bridge.cjs', 'server/protocol.cjs', 'server/tools.cjs'])
+    expect(Object.keys(files)).toEqual(['manifest.json', 'icon.png', 'server/bridge.cjs', 'server/run.cjs', 'server/protocol.cjs', 'server/tools.cjs'])
     expect(m).toMatchObject({ version: '1.2.3', server: { entry_point: 'server/bridge.cjs' } })
     expect(m.tools.map((t) => t.name)).toEqual(T.TOOLS.map((t) => t.name))
     expect(bundle('1.2.3').equals(bundle('1.2.3'))).toBe(true)
@@ -154,6 +154,39 @@ describe('the extension for Claude Desktop', () => {
       expect((await ask('tools/list')).result.tools).toHaveLength(T.TOOLS.length)
     } finally { p.kill(); await s?.close(); fs.rmSync(home, { recursive: true, force: true }) }
   })
+})
+
+describe('an extension that is older than the program', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { spawn } = require('node:child_process'), { PARTS } = require('../electron/mcp/bundle.cjs')
+  it('has the new tools, passes them on, and tells about an update while it runs', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetype-')), from = path.join(import.meta.dirname, '../electron/mcp'), kt = path.join(home, process.platform === 'win32' ? 'AppData/Roaming' : process.platform === 'darwin' ? 'Library/Application Support' : '.config', 'Kinetype')
+    /** A version of the files that knows only some tools. */
+    const put = (dir, without) => { fs.mkdirSync(dir, { recursive: true }); for (const f of PARTS) fs.writeFileSync(path.join(dir, f), fs.readFileSync(path.join(from, f), 'utf8').replace(/^module\.exports = \{ TOOLS,/m, `TOOLS.splice(0, TOOLS.length, ...TOOLS.filter((t) => !${JSON.stringify(without)}.includes(t.name)))\nmodule.exports = { TOOLS,`)) }
+    put(path.join(home, 'ext'), ['play', 'edit_clips'])
+    // The program is not installed in this version yet: its copy has no run.cjs, as before 0.17.1.
+    put(path.join(kt, 'mcp'), ['edit_clips']); fs.rmSync(path.join(kt, 'mcp/run.cjs')); fs.writeFileSync(path.join(kt, 'mcp/bridge.cjs'), 'throw 1')
+    const p = spawn(process.execPath, [path.join(home, 'ext/bridge.cjs'), '--find'], { env: { ...process.env, HOME: home, USERPROFILE: home, APPDATA: '', XDG_CONFIG_HOME: '' } }), waiting = [], told = []
+    require('node:readline').createInterface({ input: p.stdout }).on('line', (l) => { const m = JSON.parse(l); if (m.id === undefined) told.push(m.method); else waiting.shift()(m) })
+    const ask = (method, params) => new Promise((ok) => { waiting.push(ok); p.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })}\n`) }), names = async () => (await ask('tools/list')).result.tools.map((t) => t.name)
+    const cut = () => ask('tools/call', { name: 'edit_clips', arguments: { steps: [{ do: 'remove', id: 'a' }] } })
+    let s
+    try {
+      expect((await ask('initialize', { protocolVersion: '2025-06-18' })).result.capabilities.tools.listChanged).toBe(true)
+      expect(await names()).toContain('play'); expect(await names()).not.toContain('edit_clips')
+      s = await serve({ port: 0, key: () => 'k'.repeat(40), call: async (name) => ({ content: [{ type: 'text', text: `did ${name}` }] }) })
+      const set = (key) => fs.writeFileSync(path.join(kt, 'mcp.json'), JSON.stringify({ on: true, port: s.port, key }))
+      set('k'.repeat(40))
+      expect((await cut()).result.content[0].text).toBe('did edit_clips')
+      set('x'.repeat(40))
+      expect((await ask('tools/call', { name: 'undo', arguments: {} })).result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('key') }] })
+      await s.close(); s = null
+      expect(told).toEqual([])
+      put(path.join(kt, 'mcp'), [])
+      await vi.waitFor(() => expect(told).toEqual(['notifications/tools/list_changed']), { timeout: 8000, interval: 100 })
+      expect(await names()).toContain('edit_clips')
+      expect((await cut()).result.content[0].text).toMatch(/not open/)
+    } finally { p.kill(); await s?.close(); fs.rmSync(home, { recursive: true, force: true }) }
+  }, 15000)
 })
 
 describe('the server', () => {
