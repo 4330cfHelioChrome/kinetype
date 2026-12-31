@@ -1,8 +1,9 @@
-const { app, ipcMain } = require('electron')
+const { app, ipcMain, shell } = require('electron')
 const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
 const { serve } = require('./mcp/server.cjs')
+const { bundle, PARTS } = require('./mcp/bundle.cjs')
 const { freePath } = require('./folder.cjs')
 const { safeName } = require('./ffmpeg.cjs')
 
@@ -42,7 +43,7 @@ function call(name, args) {
 /** Programs such as Claude Desktop start the bridge. It runs from a copy, because the place of the program changes with an AppImage. */
 function putBridge() {
   fs.mkdirSync(COPY(), { recursive: true })
-  for (const f of ['tools.cjs', 'protocol.cjs', 'bridge.cjs']) fs.writeFileSync(path.join(COPY(), f), fs.readFileSync(path.join(__dirname, 'mcp', f)))
+  for (const f of PARTS) fs.writeFileSync(path.join(COPY(), f), fs.readFileSync(path.join(__dirname, 'mcp', f)))
 }
 async function start() {
   error = null
@@ -82,6 +83,16 @@ exports.init = (handle, win, allow) => {
   handle('aiState', state)
   handle('aiSwitch', (on) => inTurn(async () => { if (on && !server) await start(); else if (!on) { await stop(); keep({ on: false }) } return state() }))
   handle('aiNewKey', () => { keep({ key: newKey() }); return state() })
+  /** Saves the file for Claude Desktop and shows it. A file of another version stays and gets a neighbour. */
+  handle('aiBundle', async () => {
+    const data = bundle(app.getVersion()), dir = app.getPath('downloads')
+    await fs.promises.mkdir(dir, { recursive: true })
+    let to = null
+    for (const n of await fs.promises.readdir(dir)) if (/^kinetype( \d+)?\.mcpb$/.test(n) && (await fs.promises.readFile(path.join(dir, n)).catch(() => null))?.equals(data)) to = path.join(dir, n)
+    if (!to) { to = freePath(dir, 'kinetype', '.mcpb'); await fs.promises.writeFile(to, data) }
+    shell.showItemInFolder(to)
+    return to
+  })
   /** Only for a tool that is running, and only pictures, sounds and fonts. */
   handle('aiFile', async (file) => {
     if (!waiting.size) throw new Error('Not allowed.')
