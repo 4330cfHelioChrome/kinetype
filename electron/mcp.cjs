@@ -41,10 +41,16 @@ function call(name, args) {
   })
 }
 
-/** Programs such as Claude Desktop start the bridge. It runs from a copy, because the place of the program changes with an AppImage. */
+/** Programs such as Claude Desktop start the bridge. It runs from a copy, because the place of the program changes with an AppImage. The extension for Claude Desktop uses this copy too, so it is always as new as the program. */
 function putBridge() {
   fs.mkdirSync(COPY(), { recursive: true })
-  for (const f of PARTS) fs.writeFileSync(path.join(COPY(), f), fs.readFileSync(path.join(__dirname, 'mcp', f)))
+  // Written in one go and only when it is new: a bridge that is running watches these files. The list of the tools comes last.
+  for (const f of PARTS) {
+    const to = path.join(COPY(), f), data = fs.readFileSync(path.join(__dirname, 'mcp', f))
+    try { if (fs.readFileSync(to).equals(data)) continue } catch { /* first time */ }
+    fs.writeFileSync(`${to}.new`, data)
+    fs.renameSync(`${to}.new`, to)
+  }
 }
 async function start() {
   error = null
