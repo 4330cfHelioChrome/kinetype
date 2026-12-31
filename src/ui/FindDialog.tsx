@@ -11,7 +11,7 @@ import { project, select } from '../store'
 import { Dialog } from './fields'
 
 export interface Hit { name: string; /** Where it is found by hand. */ where: string; note?: string; words?: string; key?: string; run: () => void; also?: () => void; low?: boolean }
-const KIND = { text: 'Text layer', shape: 'Shape', image: 'Image', layer: 'Layer', project: 'Project', camera: 'Camera' }
+const KIND = { text: 'Text layer', shape: 'Shape', image: 'Image', video: 'Video', picture: 'Image and video', layer: 'Layer', project: 'Project', camera: 'Camera' }
 const ORDER = ['Commands', 'Settings', 'Motions and effects', 'Layers', 'Templates', 'Guide']
 /** What an empty search shows: the things people need first. */
 const FIRST = ['Text', 'Export', 'Quick help', 'Add music', 'Counting number', 'Pen']
