@@ -98,9 +98,12 @@ The desktop edition can be used by AI programs over the [Model Context Protocol]
 
 | Tools | What they do |
 |---|---|
-| `get_reference`, `get_project`, `get_beats`, `show_frames` | Read the manual, the project and the beat; look at pictures of the video |
+| `get_reference`, `get_project`, `get_beats` | Read the manual, the project and the beat |
+| `show_frames`, `show_graph`, `check_project` | Look at pictures of the video and at curves of motions; find texts that are cut off, overlap, are hard to see or too short to read, and empty times |
 | `listen_to_music`, `set_lyrics`, `sync_lyrics` | Find what is sung and when; add lyrics in time; move lyrics that are already there into time |
 | `new_project`, `set_project`, `set_layers`, `delete_layers`, `set_camera`, `add_files`, `undo`, `play` | Change the open project |
+| `edit_clips` | Cut videos and sound: split, take parts out, change the speed, freeze, join, let clips go over into each other |
+| `add_transition` | Cover the canvas with moving shapes while the scene changes |
 | `list_projects`, `open_project`, `save_project` | Use the library |
 | `export_video`, `export_status` | Export into `Videos/Kinetype`, without overwriting anything |
 
@@ -149,6 +152,15 @@ MIT, see [LICENSE](LICENSE).
 The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separate program, and [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0). To read lyrics it fetches, after a question, the models SenseVoice (FunASR model license), Whisper (MIT) and MDX-Net 9482 of [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) (MIT). Bundled fonts use the SIL Open Font License. Mediabunny is MPL-2.0.
 
 ## Changes
+
+### 0.17.0
+
+- Scene transitions: color wipe, stripes, growing circle and flash cover the canvas at the playhead while the scene changes behind them. They are in the menu Add and in the right-click menu of the canvas.
+- An AI can cut videos in steps (`edit_clips`), add scene transitions (`add_transition`), move a layer along a drawn line (`follow`), fit a text to the width (`fitWidth`), look at the curves of a motion (`show_graph`) and have the project measured for mistakes (`check_project`).
+- `show_frames` takes a time range and up to 24 pictures, and makes them as large as the AI can see.
+- A camera flight that an AI adds begins with its first layer, visits the layers in the given order and leaves the camera of other scenes alone. In the program, too, a flight now starts when its first layer appears.
+- The manual for the AI has recipes for scenes, weight, own easing curves, charts, paths and captions.
+- Sizes that are reported to the AI are those at rest, not those of the first frame.
 
 ### 0.16.0
 
