@@ -86,7 +86,10 @@ Projects stay on your computer. Nothing is uploaded. A saved `.kinetype` file co
 The desktop edition can be used by AI programs over the [Model Context Protocol](https://modelcontextprotocol.io). The AI edits the open project, looks at frames to check its work, and exports. Every step appears at once and can be undone with Ctrl+Z. It is off until you switch it on.
 
 1. In Kinetype choose **File > Connect an AI** and switch it on.
-2. Choose Claude Desktop, Claude Code or Other. The window shows what to copy and where to put it.
+2. Connect your program:
+   - **Claude Desktop:** click **Save extension**, or download [kinetype.mcpb](https://github.com/4330cfHelioChrome/kinetype/releases/latest/download/kinetype.mcpb). In Claude Desktop open Settings > Desktop app > Extensions > Manage > Advanced settings (older versions: Settings > Extensions > Advanced settings), click **Install Extension…** and choose the file. Node.js is not needed.
+   - **Claude Code:** copy the command that the window shows and run it in a terminal.
+   - **Other programs:** the window shows the address and the key.
 3. Keep Kinetype open and ask, for example: "Make a 5 second title in Kinetype that says HELLO, with the letters bouncing in."
 
 | Tools | What they do |
@@ -137,6 +140,10 @@ MIT, see [LICENSE](LICENSE).
 The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separate program. Bundled fonts use the SIL Open Font License. Mediabunny is MPL-2.0.
 
 ## Changes
+
+### 0.13.0
+
+- Claude Desktop is connected with one file, `kinetype.mcpb`, instead of editing its settings. File > Connect an AI saves it, and it is also with every release.
 
 ### 0.12.0
 
