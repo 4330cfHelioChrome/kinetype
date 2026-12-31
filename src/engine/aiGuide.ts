@@ -21,15 +21,15 @@ export const AI_GUIDE: Record<string, (fonts: { own: string[]; builtin: string[]
 1. new_project (only if the user wants a new one), or get_project for the open one.
 2. Decide on few fonts (one or two), few colors (background, text, one accent) and strong differences in size.
 3. set_layers with all layers at once. Give each a clear name.
-4. show_frames at moments when things rest AND when they move. Correct overlaps, text beyond the canvas and weak contrast.
-5. Vary the timing: let elements start 0.1 to 0.4 s after each other, let text rest long enough to be read (about 0.3 s per word, at least 1 s), and end entrances softly (expoOut, backOut).
-6. For music, use get_beats and start layers on beats.
+4. show_frames at moments when things rest AND when they move; for a motion or transition use from, to and count over that second. Then check_project, which measures overlaps, edges, contrast and reading time. Correct what they show.
+5. Text of unknown width: "fitWidth": 0.9 instead of guessing "size". Vary the timing: let elements start 0.1 to 0.4 s after each other, let text rest long enough to be read (about 0.3 s per word, at least 1 s), and end entrances softly (expoOut, backOut).
+6. For scenes, shapes that move well, charts, paths and own easing graphs read get_reference "recipes". For music, use get_beats and start layers on beats.
 7. For lyrics, call listen_to_music until it is finished, correct the words, then set_lyrics with all lines. If the lyrics are already text layers in the project, use sync_lyrics instead: it keeps their look and moves them into time. For kinetic typography use split "word", or take the times from the result and place the most important words yourself with set_layers. Use the loudness to make loud parts larger, faster and brighter than quiet ones.
 
 # Cutting video
-- add_files stores a video. Each clip is a layer of type "video" with "asset", "start" and "end" in the project and "trim", the second of the file where it begins. To split a video, make several layers with the same asset. Give clips of one sequence the same "row" and put them behind the texts ("to": "back").
-- "speed" 0.5 is slow motion, 2 double speed; 0 holds the picture at "trim". A clip shows (end - start) x speed seconds of its file.
-- Transition: let the next clip start 0.5 s before the one before ends, in front of it, with "in": {"preset":"fade","unit":"layer","duration":0.5,"stagger":0} and matching fadeIn and fadeOut.
+- add_files stores a video. Each clip is a layer of type "video" with "asset", "start" and "end" in the project and "trim", the second of the file where it begins. Look at the material first: put it in with set_layers, then show_frames with from, to and count.
+- Cut with edit_clips: split, cut (takes a part out), remove, speed, freeze, join and transition. What follows in the row moves along, so nothing has to be calculated. Give clips of one sequence the same "row", or use join. Texts lie in rows of their own and do not move; add them after cutting.
+- With set_layers, "speed" 0.5 is slow motion, 2 double speed; 0 holds the picture at "trim". A clip shows (end - start) x speed seconds of its file. Put videos behind the texts with "to": "back".
 - "adjust" corrects colors, "crop" cuts edges off, "volume" can have keyframes, for example to lower the sound while a voice speaks.
 - show_frames shows what is in the video. listen_to_music hears the clips when the project has no music, so set_lyrics can make subtitles.
 
@@ -41,6 +41,40 @@ Example for set_layers:
  {"type":"text","name":"Title","text":"MAKE IT *MOVE*","font":"Anton","weight":400,"size":260,"accent":"#e8432e","in":{"preset":"rise","stagger":0.04},"out":"fall"},
  {"type":"text","name":"Subtitle","text":"a short film about type","size":54,"weight":400,"y":210,"start":0.6,"in":"up","out":"fade"}
 ]}`,
+  recipes: () => `# Scenes
+Divide the project into scenes and end the layers of a scene where the next one begins. A hard cut on a beat works well. For more, call add_transition at that time, with colors of the design. Do not use the same transition more than two or three times, and keep one direction.
+
+# What makes motion look good
+- Entrances end softly (expoOut, power(out,4)), exits begin softly and are faster (power(in,3), about 0.3 s). Constant speed (linear) is only for things that run on, such as a turning circle.
+- One thing leads, the others follow 0.05 to 0.15 s later. Not everything at the same moment, and not every layer with another preset: one or two kinds of entrance per project.
+- Anticipation and overshoot: a shape first goes a little the other way, then beyond its goal, then rests: bezier(0.7,-0.4,0.2,1.4).
+- Weight: stretch while something falls (sy 1.2, sx 0.85), squash at the impact (sy 0.7, sx 1.3), then elastic(out) back to 1.
+- At rest let something small go on: a slow camera push (set_camera move), loop float with amount 0.3, a drifting background.
+
+# Own graphs
+A keyframe list is a graph: "ease" shapes each part of it. Look at the result with show_graph; compare candidates with show_graph {"eases":[...]}. bezier(x1,y1,x2,y2) is as in CSS; y below 0 or above 1 goes beyond the ends.
+- Snap and settle: bezier(0.1,1.6,0.3,1). Slow, fast, slow: power(inOut,4). Whip: expo(inOut). Mechanical: steps(6).
+- Speed ramp of a value: keys at 0, 0.2, 0.8 and 1 s, with small changes in the outer parts and a large one in the middle.
+- In presets the same easings are "ease" of "in" and "out". The preset "custom" takes your own hidden state: {"preset":"custom","unit":"char","duration":0.6,"stagger":0.04,"order":"center","ease":"bezier(0.1,1.6,0.3,1)","from":{"y":200,"scale":0.4,"rotation":25,"opacity":0,"blur":12}}
+- For motion that depends on the letter or on time in a formula, use "code".
+
+# A ball that falls and squashes
+[{"type":"shape","shape":"ellipse","name":"Ball","w":220,"h":220,"fill":"#e4572e","end":3,"keyframes":{"y":[{"t":0,"v":-700,"ease":"power(in,2)"},{"t":0.4,"v":0},{"t":3,"v":0}],"sy":[{"t":0,"v":1.2},{"t":0.39,"v":1.2,"ease":"easeOut"},{"t":0.46,"v":0.65,"ease":"elastic(out)"},{"t":1.3,"v":1}],"sx":[{"t":0,"v":0.88},{"t":0.39,"v":0.88,"ease":"easeOut"},{"t":0.46,"v":1.35,"ease":"elastic(out)"},{"t":1.3,"v":1}]}}]
+
+# A line that draws itself, with something at its tip
+Same ease and duration for trimEnd and for "follow":
+[{"type":"shape","shape":"path","name":"Route","closed":false,"nodes":[{"x":-600,"y":200,"ox":300,"oy":0},{"x":600,"y":-200,"ix":-300,"iy":0}],"stroke":"#e4572e","strokeWidth":14,"round":true,"end":5,"keyframes":{"trimEnd":[{"t":0,"v":0,"ease":"power(inOut,3)"},{"t":1.5,"v":1}]}},{"type":"shape","shape":"triangle","name":"Tip","w":60,"h":60,"fill":"#ffffff","end":5,"follow":{"path":"Route","duration":1.5,"ease":"power(inOut,3)"}}]
+"turn" points a layer into its direction; its right side is the front, so an arrow fits.
+
+# Charts
+A bar grows from its foot when h goes from 1 to H and y from FOOT to FOOT - H / 2 with the same ease. A ring is an ellipse without fill, with a thick stroke and trimEnd from 0 to the share. A number counts with "text": "{n}%" and "counter": {"to": 72, "duration": 1.4}. FOOT 300, H 400:
+[{"type":"shape","shape":"rect","name":"Bar","w":140,"h":400,"radius":10,"x":-300,"fill":"#5b8def","end":5,"keyframes":{"h":[{"t":0,"v":1,"ease":"back(out,1.4)"},{"t":0.8,"v":400}],"y":[{"t":0,"v":300,"ease":"back(out,1.4)"},{"t":0.8,"v":100}]}},{"type":"shape","shape":"ellipse","name":"Ring","w":380,"h":380,"x":400,"fill":null,"stroke":"#ffb703","strokeWidth":50,"round":true,"end":5,"keyframes":{"trimEnd":[{"t":0,"v":0,"ease":"power(inOut,4)"},{"t":1.4,"v":0.72}]}},{"type":"text","name":"Share","text":"{n}%","counter":{"to":72,"duration":1.4,"ease":"power(inOut,4)"},"font":"Archivo Black","weight":400,"size":100,"x":400,"end":5,"in":"fade"}]
+
+# Name of a person over a video
+[{"type":"shape","shape":"rect","name":"Plate","w":560,"h":120,"x":-600,"y":380,"fill":"#e4572e","start":0.3,"end":4,"in":{"preset":"wipe","duration":0.5},"out":{"preset":"wipe","duration":0.35}},{"type":"text","name":"Person","text":"Mina Park","align":"left","size":56,"weight":800,"x":-850,"y":380,"start":0.5,"end":3.8,"in":{"preset":"up","unit":"layer"},"out":{"preset":"fade","unit":"layer","duration":0.2}}]
+
+# Picture or video inside letters
+Add the text, then the video with "mask": {"layer": "name of the text"}, both with the same start and end. Heavy fonts (Anton, Archivo Black) with "fitWidth": 0.9 show the most.`,
   motions: () => `# Entrances and exits ("in", "out")
 name | what | defaults: unit, duration, stagger, ease
 ${table(IN_OUT.map((p) => [p.id, p.name, p.defaults.unit, p.defaults.duration, p.defaults.stagger, p.defaults.ease]))}
@@ -67,10 +101,11 @@ t is in seconds from the start of the layer (project time for the camera and the
 Layer: x, y, z, scale, sx, sy (stretch), rotation, skew, opacity, blur, tracking (letter spacing), bend, along (shift on a curve), mix (0..1 blend to "tint"), fx (strength of the effects), trimStart, trimEnd, trimShift (part of the outline that is drawn, 0..1)
 Also: size, lineHeight, strokeWidth, stroke, tint, accent, w, h, radius, points, dash, gap, fill.color, fill.color2, fill.angle, shadow.color, shadow.blur, shadow.x, shadow.y, depth.size, depth.angle, depth.color, split.size, split.angle, copies.count, copies.x, copies.y, copies.rotation, copies.radius, copies.scale, copies.fade, copies.delay, mark.color, mark.size, mark.pad, mark.radius, path.radius, path.lift, path.height, path.length, and bits.<n>.x/y/rotation/scale/opacity/color for single letters
 Project: background.color, background.color2, background.angle, background.pattern.color/opacity/size/angle, look.grain, look.vignette, look.scanlines
+"follow" writes keyframes for x and y along a shape, see recipes.
 Colors are written "#rrggbb". A group such as shadow has to be switched on before it can have keyframes; both may be in the same call.
 A line that draws itself: a shape with stroke and strokeWidth, and keyframes trimEnd 0 to 1.`,
   code: () => `# Motion code ("code": {"source": ..., "unit": "char"})
-A small language that calculates how each letter (word, line) is moved. One assignment per line, # starts a comment, "param name = default, min, max" makes a slider for the user. if (…) { } else { } and and/or/not exist. There are no loops and no other access.
+A small language that calculates how each letter (word, line) is moved. One assignment per line, # starts a comment, "param name = default, min, max" makes a slider for the user. if (…) { } else { } and and/or/not exist. There are no loops and no other access. The names under Read, Set and Functions are taken, so call a param "jump", not "height".
 
 Read:
 ${table(INPUTS)}
@@ -87,7 +122,7 @@ ${EXAMPLES[1].source}`,
   camera: () => `# Camera
 Rest: x 0, y 0, zoom 1. x and y are the point of the scene in the middle of the frame. zoom 2 shows half of the canvas. Properties: ${CAM_PROPS.join(', ')}. Layers farther away (z > 0) move less.
 "move": push (slow zoom in), pull, drift, orbit, beats (a punch on every beat), hit (shake at "time").
-"flight": the camera visits layers one after the other. Make one text layer per word or phrase, all lasting to the end, then {"flight":{"layers":[ids],"layout":"tumble","travel":0.6,"fill":0.7,"overview":true}}. The layout places the layers; "keep" uses their own positions, which then should lie apart from each other, also outside of the canvas.
+"flight": the camera visits layers one after the other. Make one text layer per word or phrase, all lasting to the end, then {"flight":{"layers":[ids],"layout":"tumble","travel":0.6,"fill":0.7,"overview":true}}. It visits them in the order of the ids. It begins when the first of them appears, and before that the camera stays as it was; "from" and "to" set other times, so a flight can be one scene of several. Copies of a layer are not counted for its frame, and "radial" leaves the middle of it empty, so do not visit such a word. The layout places the layers; "keep" uses their own positions, which then should lie apart from each other, also outside of the canvas.
 "pinned" layers stay on the screen. {"reset":true} brings the camera back.`,
   fonts: ({ own, builtin, system }) => `# Fonts
 Always there: ${builtin.join(', ')}
