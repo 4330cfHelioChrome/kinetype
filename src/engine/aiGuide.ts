@@ -24,7 +24,7 @@ export const AI_GUIDE: Record<string, (fonts: { own: string[]; builtin: string[]
 4. show_frames at moments when things rest AND when they move. Correct overlaps, text beyond the canvas and weak contrast.
 5. Vary the timing: let elements start 0.1 to 0.4 s after each other, let text rest long enough to be read (about 0.3 s per word, at least 1 s), and end entrances softly (expoOut, backOut).
 6. For music, use get_beats and start layers on beats.
-7. For lyrics, call listen_to_music until it is finished, correct the words, then set_lyrics with all lines. For kinetic typography use split "word", or take the times from the result and place the most important words yourself with set_layers. Use the loudness to make loud parts larger, faster and brighter than quiet ones.
+7. For lyrics, call listen_to_music until it is finished, correct the words, then set_lyrics with all lines. If the lyrics are already text layers in the project, use sync_lyrics instead: it keeps their look and moves them into time. For kinetic typography use split "word", or take the times from the result and place the most important words yourself with set_layers. Use the loudness to make loud parts larger, faster and brighter than quiet ones.
 
 Templates for new_project: ${TEMPLATES.map((t) => `${t.id} (${t.note})`).join(', ')}
 
