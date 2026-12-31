@@ -60,7 +60,7 @@ export function AiDialog({ onClose }: { onClose: () => void }) {
             <ol>
               <li>Save the extension. It is one file, <b>kinetype.mcpb</b>, and goes into your downloads.
                 <div className="get"><button type="button" className="dbtn" onClick={() => void desktop!.aiBundle().then(setSaved, fail)}>Save extension</button>{saved && <span role="status">Saved: {saved}</span>}</div></li>
-              <li>In Claude Desktop, open Settings &gt; Desktop app &gt; Extensions &gt; Manage &gt; Advanced settings. In older versions it is Settings &gt; Extensions &gt; Advanced settings. Click <b>Install Extension…</b> and choose that file. Confirm the installation.</li>
+              <li>In Claude Desktop, open Settings &gt; Desktop app &gt; Extensions &gt; Manage &gt; Advanced settings. In older versions it is Settings &gt; Extensions &gt; Advanced settings. Click <b>Install Extension…</b> and choose that file. Confirm the installation. Do this once: later it updates itself with Kinetype. Only an extension from before version 0.17.1 has to be installed again.</li>
               <li>Keep Kinetype open and ask, for example: "Make a 5 second title in Kinetype that says HELLO."</li>
             </ol>
             <details>
