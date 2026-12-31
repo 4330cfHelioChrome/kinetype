@@ -6,7 +6,7 @@ const OLD = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'], NEW = '202
 const VERSION = 'io.modelcontextprotocol/protocolVersion'
 const INFO = { name: 'kinetype', title: 'Kinetype', version: '1.0.0' }
 const INSTRUCTIONS = 'Kinetype is an editor for typography and motion graphics. It is open on the computer of the user, who sees every change at once and can undo it. '
-  + 'Read get_reference "basics" first, then get_project. Build with set_layers in few large steps, look at the result with show_frames at several times, and correct it. Keep text inside the canvas. Do not start a new project when the user wants a change to the open one.'
+  + 'Read get_reference "basics" first, then get_project. Build with set_layers in few large steps, look at the result with show_frames at several times, and correct it. For lyrics use listen_to_music, then set_lyrics. Keep text inside the canvas. Do not start a new project when the user wants a change to the open one.'
 const CAPABILITIES = { tools: {} }
 
 const fail = (id, code, message, data) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message, ...(data && { data }) } })
