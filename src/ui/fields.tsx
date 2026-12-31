@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { hasInk } from '../engine/clip'
 import { fromHex, toHex } from '../engine/paths'
 import { say, useUi } from '../actions'
 import { groupOf, helpOf, type Group } from '../find'
@@ -105,7 +106,7 @@ function palette(): string[] {
   if (p.background.type === 'gradient') add(p.background.color2)
   add(p.background.pattern?.color)
   for (const l of p.layers) {
-    if (l.type !== 'image') { add(l.fill?.color); add(l.fill?.color2); l.fill?.mid?.forEach((s) => add(s.color)); if (l.strokeWidth > 0) add(l.stroke) }
+    if (hasInk(l)) { add(l.fill?.color); add(l.fill?.color2); l.fill?.mid?.forEach((s) => add(s.color)); if (l.strokeWidth > 0) add(l.stroke) }
     if (l.type === 'text') { add(l.accent); add(l.mark?.color); Object.values(l.bits).forEach((b) => add(b.color)) }
     add(l.depth?.color); add(l.copies?.color)
     if (l.tracks.mix || l.props.mix) add(l.tint)
