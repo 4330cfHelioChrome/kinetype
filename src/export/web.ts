@@ -18,7 +18,7 @@ export async function encodeVideo(p: Project, kind: 'mp4' | 'webm', o: RenderOpt
   const video = new CanvasSource(src.canvas, { codec, quality: QUALITY_VERY_HIGH, alpha: alpha ? 'keep' : 'discard' })
   output.addVideoTrack(video, { frameRate: o.fps })
   let note = kind === 'mp4' && codec !== 'avc' ? `This browser has no H.264 encoder, so the file uses ${codec.toUpperCase()}. Some players may not open it.` : ''
-  const sound = await mixAudio(p)
+  const sound = await mixAudio(p, job.signal)
   let audio: AudioBufferSource | null = null
   if (sound) {
     const ac = await getFirstEncodableAudioCodec(kind === 'mp4' ? ['aac', 'opus'] : ['opus', 'vorbis'], { numberOfChannels: 2, sampleRate: 48000 })
@@ -34,7 +34,7 @@ export async function encodeVideo(p: Project, kind: 'mp4' | 'webm', o: RenderOpt
     const n = frameCount(p, o.fps)
     for (let i = 0; i < n; i++) {
       abortCheck(job.signal)
-      src.draw(i)
+      await src.draw(i)
       await video.add(i / o.fps, 1 / o.fps)
       job.progress((i + 1) / n)
       if (i % 4 === 0) await breathe()
@@ -43,7 +43,7 @@ export async function encodeVideo(p: Project, kind: 'mp4' | 'webm', o: RenderOpt
   } catch (e) {
     if (output.state !== 'finalized') await output.cancel().catch(() => {})
     throw e
-  }
+  } finally { src.close() }
   return { blob: new Blob([target.buffer!], { type: `video/${kind}` }), note: note.trim() }
 }
 
@@ -52,16 +52,16 @@ export async function encodeGif(p: Project, o: RenderOptions, job: Job): Promise
   const src = frameSource(p, o, true), gif = GIFEncoder(), n = frameCount(p, o.fps)
   // GIF delays are whole hundredths of a second, so the rounding error is carried over.
   let shown = 0
-  for (let i = 0; i < n; i++) {
+  try { for (let i = 0; i < n; i++) {
     abortCheck(job.signal)
-    src.draw(i)
+    await src.draw(i)
     const { data } = src.ctx.getImageData(0, 0, src.width, src.height)
     const palette = quantize(data, 256), until = Math.round(((i + 1) / o.fps) * 100)
     gif.writeFrame(applyPalette(data, palette), src.width, src.height, { palette, delay: (until - shown) * 10, repeat: 0 })
     shown = until
     job.progress((i + 1) / n)
     await breathe()
-  }
+  } } finally { src.close() }
   gif.finish()
   return new Blob([gif.bytes()], { type: 'image/gif' })
 }
@@ -69,7 +69,7 @@ export async function encodeGif(p: Project, o: RenderOptions, job: Job): Promise
 export async function encodePng(p: Project, time: number, size: number): Promise<Blob> {
   await prepare(p)
   const src = frameSource(p, { height: size, fps: 1, motionBlur: 1 }, false)
-  src.draw(time)
+  try { await src.draw(time) } finally { src.close() }
   return new Promise((ok, no) => src.canvas.toBlob((b) => (b ? ok(b) : no(new Error('The image could not be made.'))), 'image/png'))
 }
 
