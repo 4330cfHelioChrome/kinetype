@@ -5,7 +5,7 @@ const path = require('node:path')
 const zlib = require('node:zlib')
 const { TOOLS } = require('./tools.cjs')
 
-const PARTS = ['bridge.cjs', 'protocol.cjs', 'tools.cjs'], HOME = 'https://github.com/4330cfHelioChrome/kinetype'
+const PARTS = ['bridge.cjs', 'run.cjs', 'protocol.cjs', 'tools.cjs'], HOME = 'https://github.com/4330cfHelioChrome/kinetype'
 const first = (s) => /^.*?[.!?](?=\s|$)/s.exec(s)?.[0] ?? s
 const manifest = (version) => ({
   manifest_version: '0.2', name: 'kinetype', display_name: 'Kinetype', version,
@@ -16,7 +16,7 @@ const manifest = (version) => ({
   icon: 'icon.png', license: 'MIT', keywords: ['typography', 'motion graphics', 'animation', 'video'],
   server: { type: 'node', entry_point: 'server/bridge.cjs', mcp_config: { command: 'node', args: ['${__dirname}/server/bridge.cjs', '--find'], env: {} } },
   tools: TOOLS.map((t) => ({ name: t.name, description: first(t.description) })),
-  // The open program tells its own tools, so an older file also gets new ones.
+  // The open program tells its own tools, so an older file also gets new ones. See bridge.cjs.
   tools_generated: true,
   compatibility: { platforms: ['win32', 'darwin', 'linux'], runtimes: { node: '>=18.0.0' } },
 })
