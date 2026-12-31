@@ -7,6 +7,7 @@ The desktop edition of Kinetype. It has everything the web edition has, plus 4K 
 | Windows (x64) | `.exe` |
 | macOS (Apple silicon) | `.dmg` |
 | Linux (x64) | `.AppImage` |
+| Extension for Claude Desktop, needs the program | `kinetype.mcpb` |
 
 The macOS file can arrive later than the others.
 
