@@ -1,4 +1,4 @@
-import { hasInk, isPicture, LOOKS, MAX_SPEED, MIN_SPEED, NO_ADJUST, NO_CROP, withSpeed } from './clip'
+import { changeAndFollow, detachSounds, fitCanvas, freezeAt, hasInk, isPicture, nextInRow, removeAndClose, splitLayers, transition, TRANSITIONS, LOOKS, MAX_SPEED, MIN_SPEED, NO_ADJUST, NO_CROP, withSpeed } from './clip'
 import { makeBit } from './bits'
 import { buildFlight, cameraMove, type CameraMove, type Flight } from './camera'
 import { makePath } from './curve'
@@ -9,6 +9,8 @@ import { fromHex, isColorPath, pathName, readPath, toHex } from './paths'
 import { node, refit, scaleNodes } from './pen'
 import { inOutPreset, loopPreset, makeAnim, makeLoop } from './presets'
 import { emptyProject, makeCamera, makeImage, makeShape, makeText, makeVideo } from './project'
+import { easing } from './easing'
+import { followShape, type Follow } from './scenes'
 import { codeOf, compile, ScriptError } from './script'
 import { PART } from './tempo'
 import { COUNTER } from './text'
@@ -22,9 +24,9 @@ import { ANIM_PROPS, CAM_PROPS, type AnimProp, type AnimSpec, type CamProp, type
 type Any = Record<string, unknown>
 export type LayerChange = Any & { id?: string; type?: Layer['type'] }
 type KeySpec = Record<string, { t: number; v: number | string; ease?: string }[]>
-export interface Outcome { project: Project; ids: string[]; notes: string[]; /** Text layers whose circle should close. */ fit: string[] }
+export interface Outcome { project: Project; ids: string[]; notes: string[]; /** Text layers whose circle should close. */ fit: string[]; /** Text layers that should take a share of the width of the canvas. */ widths: Record<string, number> }
 
-const TEXT = ['text', 'font', 'size', 'weight', 'italic', 'align', 'lineHeight', 'letters', 'accent', 'path', 'mark', 'counter', 'bits', 'bend', 'along', 'tracking']
+const TEXT = ['text', 'font', 'size', 'weight', 'italic', 'align', 'lineHeight', 'letters', 'accent', 'path', 'mark', 'counter', 'bits', 'bend', 'along', 'tracking', 'fitWidth']
 const VIDEO = ['trim', 'speed', 'reverse', 'volume', 'muted', 'fadeIn', 'fadeOut', 'keepPitch', 'soundOnly'], PICTURE = ['crop', 'adjust', 'asset']
 const SHAPE = ['shape', 'points', 'nodes', 'closed', 'dash', 'gap', 'march', 'round', 'trimStart', 'trimEnd', 'trimShift']
 const DIRECT = ['trim', 'reverse', 'volume', 'muted', 'fadeIn', 'fadeOut', 'keepPitch', 'soundOnly', 'name', 'visible', 'pinned', 'blend', 'choppy', 'tint', 'text', 'font', 'size', 'weight', 'italic', 'align', 'lineHeight', 'letters', 'accent', 'shape', 'w', 'h', 'radius', 'points', 'closed', 'stroke', 'strokeWidth', 'dash', 'gap', 'march', 'round']
@@ -81,7 +83,7 @@ const byRef = (p: Project, ref: string) => p.layers.find((l) => l.id === ref) ??
 
 /** `dims` gives the size of an embedded picture. */
 export function changeLayers(p: Project, changes: LayerChange[], dims: (asset: string) => { w: number; h: number } | null = () => null): Outcome {
-  const notes: string[] = [], ids: string[] = [], fit: string[] = [], masks: [string, unknown][] = []
+  const notes: string[] = [], ids: string[] = [], fit: string[] = [], masks: [string, unknown][] = [], follows: [string, Follow & { path: string }][] = [], widths: Record<string, number> = {}
   let layers = [...p.layers]
   for (const [n, c] of changes.entries()) {
     const old = c.id === undefined ? undefined : layers.find((l) => l.id === c.id), short = Math.min(p.width, p.height)
@@ -184,6 +186,8 @@ export function changeLayers(p: Project, changes: LayerChange[], dims: (asset: s
     const idle = Object.keys(c).filter((k) => (k in props || k === 'size') && l.tracks[k]?.length && !(isObj(c.keyframes) && k in c.keyframes))
     if (idle.length) notes.push(`${who}: ${idle.join(', ')} already has keyframes, which decide. Change these, or remove them with an empty list.`)
     if (c.mask !== undefined) masks.push([l.id, c.mask])
+    if (isObj(c.follow)) follows.push([l.id, c.follow as unknown as Follow & { path: string }])
+    if (typeof c.fitWidth === 'number') widths[l.id] = c.fitWidth
     layers = old ? layers.map((x) => (x === old ? l : x)) : [...layers, l]
     if (c.to) { const mine = layers.filter((x) => x.row === l.row), rest = layers.filter((x) => x.row !== l.row); layers = c.to === 'front' ? [...rest, ...mine] : [...mine, ...rest] }
     ids.push(l.id)
@@ -196,10 +200,81 @@ export function changeLayers(p: Project, changes: LayerChange[], dims: (asset: s
     if (window && window.row === me.row) throw new Error(`"${me.name}" cannot be its own mask.`)
     project = { ...project, layers: project.layers.map((l) => (l.id === id ? { ...l, mask: window ? { row: window.row, invert: q!.invert ?? false } : null } : l)) }
   }
+  for (const [id, f] of follows) {
+    const me = project.layers.find((l) => l.id === id)!, way = byRef(project, f.path)
+    if (way?.type !== 'shape') throw new Error(`"${me.name}": there is no shape "${f.path}" to follow. Use the id or the exact name of a shape layer.`)
+    if (way.id === id) throw new Error(`"${me.name}" cannot follow itself.`)
+    const next = followShape(me, way, f, easing(f.ease ?? 'easeInOut'))
+    if ((f.start ?? 0) + (f.duration ?? 0) > me.end - me.start + 0.001) notes.push(`"${me.name}" ends before it has gone the whole way.`)
+    project = { ...project, layers: project.layers.map((l) => (l.id === id ? next : l)) }
+  }
   const last = Math.max(p.duration, ...project.layers.filter((l) => ids.includes(l.id)).map((l) => l.end))
   if (last > p.duration) { project = { ...project, duration: last }; notes.push(`The project is now ${round(last)} s long.`) }
-  return { project, ids, notes, fit }
+  return { project, ids, notes, fit, widths }
 }
+
+export interface ClipStep { do: string; id?: string; ids?: string[]; time?: number; times?: number[]; from?: number; to?: number; speed?: number; seconds?: number; preset?: string }
+/** Editing steps, one after the other. Each one moves what follows in the same row, as in the program. */
+export function editClips(p: Project, steps: ClipStep[], newId: () => string): { project: Project; lines: string[]; rows: string[] } {
+  const lines: string[] = [], rows = new Set<string>()
+  for (const [n, s] of steps.entries()) {
+    const who = `Step ${n + 1} (${s.do})`, given = s.ids ?? (s.id ? [s.id] : [])
+    if (!given.length) throw new Error(`${who}: "id" is missing.`)
+    const list = given.map((id) => { const l = p.layers.find((x) => x.id === id); if (!l) throw new Error(`${who}: there is no layer with the id "${id}".`); if (l.locked) throw new Error(`${who}: "${l.name}" is locked by the user.`); return l }), l = list[0]
+    const need = (k: 'time' | 'from' | 'to' | 'speed') => { const v = s[k]; if (v === undefined) throw new Error(`${who}: "${k}" is missing.`); return v }
+    const inside = (t: number) => { if (t <= l.start + 0.02 || t >= l.end - 0.02) throw new Error(`${who}: "${l.name}" lasts from ${round(l.start)} to ${round(l.end)} s of the project, so it cannot be cut at ${t} s.`); return t }
+    list.forEach((x) => rows.add(x.row))
+    if (s.do === 'split') {
+      const made = [l.id]
+      for (const t of [...(s.times ?? [need('time')])].sort((a, b) => a - b)) { inside(t); const r = splitLayers(p, [made[made.length - 1]], t, newId); if (!r.made.length) throw new Error(`${who}: ${t} s is too close to another cut.`); p = r.project; made.push(...r.made) }
+      lines.push(`Split "${l.name}" into ${made.join(', ')}.`)
+    } else if (s.do === 'cut') {
+      const a = Math.max(l.start, need('from')), b = Math.min(l.end, need('to'))
+      if (b - a < 0.02 || (a <= l.start + 0.02 && b >= l.end - 0.02)) throw new Error(`${who}: "from" and "to" must lie inside of "${l.name}" (${round(l.start)}-${round(l.end)} s) and leave something of it.`)
+      let gone = l.id
+      if (a > l.start + 0.02) { const r = splitLayers(p, [l.id], a, newId); p = r.project; gone = r.made[0] }
+      if (b < l.end - 0.02) p = splitLayers(p, [gone], b, newId).project
+      p = removeAndClose(p, [gone])
+      lines.push(`Took ${round(b - a)} s out of "${l.name}".`)
+    } else if (s.do === 'remove') { p = removeAndClose(p, given); lines.push(`Removed ${list.map((x) => `"${x.name}"`).join(', ')}.`) }
+    else if (s.do === 'speed') {
+      const v = need('speed')
+      if (list.some((x) => x.type !== 'video' || !x.speed)) throw new Error(`${who}: only videos and sound clips that play have a speed.`)
+      p = changeAndFollow(p, given, (x) => (x.type === 'video' ? withSpeed(x, v) : x))
+      lines.push(`Speed ${v}.`)
+    } else if (s.do === 'freeze') {
+      const r = freezeAt(p, l.id, inside(need('time')), s.seconds ?? 1, newId)
+      if (!r) throw new Error(`${who}: only a playing video can be frozen.`)
+      p = r.project; lines.push(`Held picture: ${r.id}.`)
+    } else if (s.do === 'transition') {
+      const preset = s.preset ?? 'fade'
+      for (const x of [...list].sort((a, b) => a.start - b.start)) {
+        const next = nextInRow(p, p.layers.find((q) => q.id === x.id)!), q = transition(p, x.id, preset, s.seconds ?? 0.6)
+        if (!q || !next) throw new Error(`${who}: no unlocked layer follows "${x.name}" in the same row. Use "join" first.`)
+        p = q; const into = p.layers.find((y) => y.id === next.id)!
+        lines.push(`"${x.name}" goes over into "${next.name}" from ${round(into.start)} to ${round(into.start + into.in!.duration)} s.`)
+      }
+    } else if (s.do === 'join') {
+      if (list.length < 2) throw new Error(`${who}: give two or more "ids" in the order in which they should play.`)
+      let t = s.time ?? Math.min(...list.map((x) => x.start))
+      const row = newId(), placed = list.map((x) => { const y = { ...x, row, start: t, end: t + x.end - x.start }; t = y.end; return y }), first = Math.min(...given.map((id) => p.layers.findIndex((x) => x.id === id)))
+      const before = p.layers.slice(0, first), after = p.layers.slice(first).filter((x) => !given.includes(x.id))
+      p = { ...p, layers: [...before, ...placed, ...after], duration: Math.max(p.duration, t) }
+      rows.add(row)
+      lines.push(`${list.length} clips play one after the other, until ${round(t)} s.`)
+    } else if (s.do === 'detach_sound') {
+      const r = detachSounds(p, given, newId())
+      if (!r.made.length) throw new Error(`${who}: this video has no sound of its own.`)
+      p = r.project; lines.push(`Sound clips: ${r.made.join(', ')}. The videos are muted.`)
+    } else {
+      if (list.some((x) => !isPicture(x))) throw new Error(`${who}: only for videos and images.`)
+      p = { ...p, layers: p.layers.map((x) => (given.includes(x.id) ? fitCanvas(p, x, s.do as 'fill') : x)) }
+      lines.push(s.do === 'fill' ? 'Fills the canvas.' : 'Fits into the canvas.')
+    }
+  }
+  return { project: p, lines, rows: [...rows] }
+}
+export const CLIP_PRESETS = TRANSITIONS.map(([id]) => id)
 
 export function dropLayers(p: Project, ids: string[]): Project {
   for (const id of ids) {
@@ -234,7 +309,7 @@ export function changeCamera(p: Project, c: Any): { project: Project; notes: str
       if (l.pinned) throw new Error(`"${l.name}" is pinned to the screen, so the camera cannot fly to it.`)
       if (l.locked) throw new Error(`The layer "${l.name}" is locked by the user, and a flight can change its time or place.`)
     }
-    project = buildFlight(project, ids, { layout, travel: o.travel ?? 0.6, fill: o.fill ?? 0.8, ease: o.ease ?? 'power(inOut,4)', overview: o.overview ?? false, stay: o.stay ?? true })
+    project = buildFlight(project, ids, { layout, travel: o.travel ?? 0.6, fill: o.fill ?? 0.8, ease: o.ease ?? 'power(inOut,4)', overview: o.overview ?? false, stay: o.stay ?? true, from: o.from, to: o.to, asGiven: true })
   }
   const idle = Object.keys(props).filter((k) => project.camera.tracks[k as CamProp]?.length && !(isObj(c.keyframes) && k in c.keyframes))
   if (idle.length) notes.push(`The camera already has keyframes for ${idle.join(', ')}, which decide.`)
