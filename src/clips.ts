@@ -1,7 +1,8 @@
 import { say, fail, openPicker } from './actions'
 import { desktop } from './desktop'
-import { changeAndFollow, cutLeft, cutRight, fitCanvas, freezeAt, isPicture, isSound, removeAndClose, sizeFor, transition, TRANSITIONS, withSpeed } from './engine/clip'
+import { changeAndFollow, closeRows, cutLeft, cutRight, detachSounds, fitCanvas, freezeAt, isPicture, isSound, removeAndClose, sizeFor, transition, TRANSITIONS, withSpeed } from './engine/clip'
 import { makeVideo, uid } from './engine/project'
+import { addCover, type CoverKind } from './engine/scenes'
 import type { Asset, Layer, VideoLayer } from './engine/types'
 import { loadAssets } from './media'
 import { now, seek } from './player'
@@ -89,14 +90,7 @@ export function removeClosing() {
 export function closeGaps() {
   const rows = new Set(project().layers.filter((l) => meant().includes(l.id)).map((l) => l.row))
   if (!rows.size) { none('Select a layer of the row first.'); return }
-  update((p) => {
-    const at = new Map<string, number>()
-    for (const row of rows) {
-      let end = 0, by = 0
-      for (const l of p.layers.filter((x) => x.row === row).sort((a, b) => a.start - b.start)) { by += Math.max(0, l.start - by - end); at.set(l.id, by); end = Math.max(end, l.end - by) }
-    }
-    return { ...p, layers: p.layers.map((l) => (at.get(l.id) ? { ...l, start: l.start - at.get(l.id)!, end: l.end - at.get(l.id)! } : l)) }
-  })
+  update((p) => closeRows(p, [...rows]))
 }
 /** Ends the project where its last layer ends. */
 export function endWithLast() {
@@ -113,15 +107,11 @@ export function freezeHere(hold = 2) {
 }
 /** The sound becomes a clip of its own, which can be moved and cut without the picture. */
 export function detachSound() {
-  const ids = meant((l) => l.type === 'video' && !l.soundOnly && l.speed > 0 && !!project().assets[l.asset]?.sound), made: VideoLayer[] = [], row = uid()
+  const ids = meant((l) => l.type === 'video' && !l.soundOnly && l.speed > 0 && !!project().assets[l.asset]?.sound)
   if (!ids.length) { none('Select a video with sound first.'); return }
-  update((p) => ({ ...p, layers: [...p.layers.map((l) => {
-    if (l.type !== 'video' || !ids.includes(l.id)) return l
-    const { volume, ...tracks } = l.tracks
-    made.push(makeVideo(l.asset, 100, 100, l.length, { name: `${l.name} sound`, row, start: l.start, end: l.end, trim: l.trim, speed: l.speed, reverse: l.reverse, volume: l.volume, fadeIn: l.fadeIn, fadeOut: l.fadeOut, keepPitch: l.keepPitch, soundOnly: true, tracks: volume ? { volume } : {} }))
-    return { ...l, muted: true, tracks }
-  }), ...made] }))
-  select(made.map((l) => l.id))
+  const { project: next, made } = detachSounds(project(), ids, uid())
+  update(() => next)
+  select(made)
   say('The sound is a clip of its own now. The video is muted.')
 }
 export function fitClips(how: 'fill' | 'fit') {
@@ -140,6 +130,14 @@ export function joinNext(preset: string, seconds = 0.6) {
   const l = p.layers.find((x) => x.id === list[0].id)!
   seek(Math.max(0, l.end - seconds - 0.4))
   say(`${transitionName(preset)} added. Its time and easing are under In of the next clip.`)
+}
+/** Shapes that cover the canvas at the playhead for a moment, so that the scene can change behind them. */
+export function coverHere(kind: CoverKind) {
+  const t = now(), p = project(), used = [...new Set(p.layers.flatMap((l) => (l.type !== 'image' && l.type !== 'video' && l.fill ? [l.fill.color.toLowerCase()] : [])))].filter((c) => c !== p.background.color.toLowerCase())
+  const time = Math.min(Math.max(t, 0.5), Math.max(0.5, p.duration - 0.05)), { project: next, layers } = addCover(p, { kind, time, duration: 1, colors: kind === 'flash' ? ['#ffffff'] : [used[0] ?? '#e8432e', used[1] ?? '#ffffff'], angle: 0, shape: 'ellipse' })
+  update(() => next)
+  select(layers.map((l) => l.id))
+  say(`The canvas is covered at ${time.toFixed(2)} s. End the old scene there and start the new one.`)
 }
 /** Puts the selected layers into another row, or into a new one. */
 export function toRow(row: string | null) {
