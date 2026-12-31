@@ -45,7 +45,7 @@ figure { margin: 16px 0; } figure img { display: block; max-width: 100%; height:
 <li>Open <b>Presets</b> and click a motion. <b>In</b> is how the text appears, <b>Loop</b> what it does while it stays, <b>Out</b> how it leaves, <b>Code</b> a motion you can rewrite.</li>
 <li>Press <kbd>Space</kbd> to watch, then <b>Export</b> to get a video.</li>
 </ol>
-<p>The project is kept in this browser while you work, so a reload loses nothing. <b>Save</b> writes a <code>.kinetype</code> file with its images, music and fonts inside.</p>
+<p>The project is kept in this browser while you work, so a reload loses nothing. <b>Save</b> writes a <code>.kinetype</code> file with its images, videos, music and fonts inside.</p>
 
 <h2 id="find">Finding things</h2>
 <figure><img src="guide-img/find.jpg" width="1440" height="900" alt="The search window with the word glow and its results: a setting and an effect."><figcaption>Type what you want. Enter goes there.</figcaption></figure>
@@ -60,9 +60,9 @@ figure { margin: 16px 0; } figure img { display: block; max-width: 100%; height:
 
 <h2 id="screen">The screen</h2>
 <h3>Top row and tools</h3>
-<figure><img src="guide-img/tools.jpg" width="799" height="46" alt="Tools: Text, Shape, Pen, Freehand, Image, Music, Lyrics, Camera, then icons for undo, redo, duplicate, split and delete."><figcaption>Add things on the left; undo, redo, duplicate, split and delete on the right. Point at an icon to read its name and shortcut.</figcaption></figure>
+<figure><img src="guide-img/tools.jpg" width="799" height="46" alt="Tools: Text, Shape, Pen, Freehand, Image, Video, Music, Lyrics, Camera, then icons for undo, redo, duplicate, split and delete."><figcaption>Add things on the left; undo, redo, duplicate, split and delete on the right. Point at an icon to read its name and shortcut.</figcaption></figure>
 <table>
-<tr><td>File, Edit, Add, Camera, Audio, Help</td><td>The menus hold every command. Shortcuts are written next to them.</td></tr>
+<tr><td>File, Edit, Add, Video, Camera, Audio, Help</td><td>The menus hold every command. Shortcuts are written next to them.</td></tr>
 <tr><td>Library (left)</td><td><b>Presets</b>: ready motions. <b>Workspace</b>: your own code, styles and fonts. <b>Templates</b>: complete projects.</td></tr>
 <tr><td>Preview (middle)</td><td>Drag a layer to move it, a corner to scale it, a side to stretch it, the round handle to turn it. It snaps to the center; <kbd>Alt</kbd> switches that off, <kbd>Shift</kbd> keeps the move straight. <kbd>Ctrl</kbd>+wheel zooms the preview, a click on the percentage fits it again.</td></tr>
 <tr><td>Bar below the preview</td><td><b>Camera view</b> or <b>Whole scene</b>, the paths of moving layers, and the <b>Safe area</b> that phone and TV players do not cover.</td></tr>
@@ -395,6 +395,26 @@ anchory = 1</pre>
 </table>
 <p>Motion code with <code>beat</code> and <code>beats</code>, and the camera move that follows beats, use this beat too, together with any markers.</p>
 
+<h2 id="video">Video editing</h2>
+<figure><img src="guide-img/video.jpg" width="1440" height="900" alt="Three clips in one row, a sound clip above them, and the settings of a clip on the right."><figcaption>Clips of one video in a row. The waveform is at the bottom of each bar.</figcaption></figure>
+<ol>
+<li>Drop a video onto the window, or choose <b>Video &gt; Add video</b>. In an empty project it sets the size and frame rate of the canvas. The next video goes behind the first one in the same row.</li>
+<li>Move the playhead and press <kbd>S</kbd> to split. <kbd>[</kbd> and <kbd>]</kbd> cut off what is before or after the playhead. You can also drag the ends of a bar.</li>
+<li>Click a part you do not want and press <kbd>Shift+Delete</kbd>: it goes, and the rest moves up. Plain <kbd>Delete</kbd> leaves the gap.</li>
+<li>Put text, shapes and music on top as usual, then <b>Export</b>.</li>
+</ol>
+<table>
+<tr><td>Speed</td><td>0.1 to 10 times, under Cut and speed. The clip gets longer or shorter and what follows moves along. <b>Play backwards</b> and <b>Freeze</b> (holds one picture) are there too.</td></tr>
+<tr><td>Sound</td><td>Volume up to 4 times, mute, fade in and out. Press ◆ next to Volume to change it over time. <b>Keep the pitch</b> stops voices from getting higher or lower at another speed. <b>Detach the sound</b> makes it a clip of its own.</td></tr>
+<tr><td>More sounds</td><td><b>Video &gt; Add sound</b> puts a sound effect or a voice at the playhead. Any number is possible. <b>Audio &gt; Add music</b> is the one track that beats and lyrics follow.</td></tr>
+<tr><td>Transitions</td><td><b>Into the next clip</b> lets the next clip of the row fade, wipe, push, zoom, blur or spin in over the end of this one. Change its time and easing under In of that next clip.</td></tr>
+<tr><td>Color and shape</td><td>Under Picture: ready looks, brightness, contrast, saturation, hue, sepia, round corners, and edges to cut off. Images have them as well.</td></tr>
+<tr><td>Effects</td><td>Presets, keyframes, stretch, blur, shadow, masks and the camera work on a video like on every layer. For video inside letters, set <b>Show only inside</b> to a text.</td></tr>
+<tr><td>Rows</td><td>Right-click a clip and choose <b>Timeline row</b> to lay it over others in a row of its own, or to join another row.</td></tr>
+<tr><td>Formats</td><td>The website plays what the browser plays: MP4 (H.264) and WebM in all, others in some. The desktop program converts the rest by itself.</td></tr>
+<tr><td>Where videos are</td><td>Saved projects contain their videos, so the file is as large as they are. Your original files are never changed.</td></tr>
+</table>
+
 <h2 id="music">Music and lyrics</h2>
 <ol>
 <li><b>Audio &gt; Add music</b>. MP3, WAV, M4A, OGG and FLAC work in most browsers.</li>
@@ -442,6 +462,7 @@ anchory = 1</pre>
 </ol>
 <table>
 <tr><td>What to ask</td><td>"Make a 5 second title that says HELLO, letters bouncing in." "Turn these lyrics into a video at 120 BPM." "The subtitle is too close to the title. Fix it and show me second 2."</td></tr>
+<tr><td>Cutting video</td><td>"Add holiday.mp4, keep seconds 5 to 12, make the end half as fast and put a title on it." The AI can also put clips in order, set colors and sound, and write subtitles for what is spoken.</td></tr>
 <tr><td>Lyrics from music</td><td>Add music, or give the AI the path of the file, and ask: "Listen to the music and add the lyrics in time", or "one word at a time". The first time, Kinetype asks whether it may fetch files for this: <b>Standard</b> (193 MB) for Korean, English, Japanese and Chinese, or <b>Best</b> (757 MB) for better words and other languages. You can also do this, or remove the files, under File &gt; Connect an AI &gt; <b>Listening to music</b>. A song of three minutes takes about one minute, longer with Best. Singing is hard to understand, so words can be wrong: paste the right lyrics into your request, and only the times are taken from the music. Your music is not sent anywhere.</td></tr>
 <tr><td>Lyrics you already wrote</td><td>Ask: "Move the lyrics in the project into time with the music." Font, colors, place and motion stay, only the times change. Texts that are not sung, such as a title, and locked layers are left alone. If all lines are in one text, add "one line at a time" or "word by word".</td></tr>
 <tr><td>Undo</td><td>Every step of the AI is one step for <kbd>Ctrl+Z</kbd>.</td></tr>
@@ -472,7 +493,9 @@ anchory = 1</pre>
 <tr><td><kbd>P</kbd> <kbd>D</kbd></td><td>Pen, draw freehand</td></tr>
 <tr><td><kbd>E</kbd></td><td>Edit single letters or the points of a shape</td></tr>
 <tr><td><kbd>Shift</kbd>+click a preset</td><td>Add the motion on top</td></tr>
-<tr><td><kbd>S</kbd></td><td>Split the selected layers at the playhead</td></tr>
+<tr><td><kbd>S</kbd></td><td>Split the selected layers, or the video under the playhead</td></tr>
+<tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>Cut off the start or end up to the playhead</td></tr>
+<tr><td><kbd>Shift+Delete</kbd></td><td>Delete and close the gap</td></tr>
 <tr><td><kbd>B</kbd> <kbd>Shift+B</kbd></td><td>Set the beat, change it at the playhead</td></tr>
 <tr><td><kbd>Q</kbd></td><td>Move the selected layers or keyframes to the beat</td></tr>
 <tr><td><kbd>,</kbd> <kbd>.</kbd></td><td>Previous or next beat</td></tr>
@@ -497,6 +520,8 @@ anchory = 1</pre>
 
 <h2 id="problems">If something is wrong</h2>
 <table>
+<tr><td>A video cannot be added</td><td>The browser cannot play its format. Use an MP4 (H.264) or WebM file, or the desktop program, which converts it.</td></tr>
+<tr><td>"This browser has no room to keep it"</td><td>The video works until the page is closed. Save the project as a file before that.</td></tr>
 <tr><td>MP4 or WebM cannot be chosen</td><td>The browser has no video encoder for it. Use a current Chrome or Edge, or the desktop program.</td></tr>
 <tr><td>Playback is not smooth</td><td>Make the window smaller, or reduce blur, shadows, copies and long depth. Exports are always complete, however slow the preview is.</td></tr>
 <tr><td>A font shows "(missing)"</td><td>The project uses a font that is not in its file, for example one installed on another computer. Upload it or choose another.</td></tr>
