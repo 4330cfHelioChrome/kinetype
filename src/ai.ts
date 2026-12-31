@@ -9,6 +9,7 @@ import { closeCircle } from './engine/layers'
 import { TEMPLATES, uid } from './engine/project'
 import { layerBox } from './engine/render'
 import { estimateTempo, stepsIn } from './engine/tempo'
+import { halve, loudness, placeLines, type Phrase, type Placed } from './engine/listen'
 import type { Asset, Layer, Project } from './engine/types'
 import { frameSource, outputSize, prepare } from './export/frames'
 import { encodeNative, EXT } from './export/native'
@@ -16,6 +17,7 @@ import { fileName } from './export/web'
 import { openFromLibrary, replaceProject, save } from './files'
 import { KOREAN_FONTS, LATIN_FONTS } from './fonts'
 import { library } from './library'
+import { hear, isHearing, STEPS, wordsOf } from './listen'
 import { audioBuffer, audioMono, decodeImage, images, loadAssets, loadFonts, readDataUrl } from './media'
 import { isPlaying, now, pause, seek, toggle } from './player'
 import { get, project, redo, select, undo, update } from './store'
@@ -115,6 +117,78 @@ function getBeats(a: Args) {
   return text({ ...(p.tempo && { beats: steps.slice(0, 600).map((s) => (s.level === 0 ? `${r2(s.t)} bar ${s.bar}` : Math.round(s.t * 1000) / 1000)) }), ...(steps.length > 600 && { more: 'Ask again with from and to.' }), ...(markers.length && { markers: markers.slice(0, 600).map((t) => Math.round(t * 1000) / 1000) }) })
 }
 
+const LANGUAGES: Record<string, string> = { ko: 'Korean', en: 'English', ja: 'Japanese', zh: 'Chinese', yue: 'Cantonese' }
+async function listenToMusic(a: Args) {
+  if (a.cancel) { await desktop!.listenStop(); return text('Stopped.') }
+  const at = project().audio
+  if (!at) throw new Error('The project has no music. Add it with add_files.')
+  await loadAssets(project())
+  // The time of a program for one answer is short, so it asks again until all is done.
+  const work = hear(at.asset, String(a.language ?? 'auto').toLowerCase(), a.again === true && !isHearing()), wait = Symbol()
+  say('AI: listening to the music')
+  const r = await Promise.race([work, new Promise<typeof wait>((ok) => setTimeout(() => ok(wait), 25000))])
+  if (typeof r === 'symbol') { const { busy } = await desktop!.listenState(); return text(busy ? `Not finished. ${STEPS[busy.step]}${busy.step === 'ask' ? '' : `: ${Math.round(busy.done * 100)}%`}. Call listen_to_music again${busy.step === 'ask' ? ' after telling the user' : ''}.` : 'Almost finished. Call listen_to_music again.') }
+  const p = project(), track = p.audio
+  if (!track || track.asset !== at.asset) throw new Error('The music was changed meanwhile. Call listen_to_music again.')
+  const move = track.start - track.trim, mono = audioMono(track.asset)!, rate = audioBuffer(track.asset)!.sampleRate, seen = r.filter((x) => x.end + move > 0)
+  const line = (x: Phrase) => {
+    // A time in the middle, after a short pause, helps to find the lines.
+    const words = x.tokens.map(([s, t], i) => (i && t - x.tokens[i - 1][1] >= 0.8 ? ` [${r2(t + move)}]${s}` : s)).join('').trim()
+    return `${r2(x.start + move)}-${r2(x.end + move)} (${x.language}) ${words}${x.better ? `\n    second hearing: ${x.better}` : ''}`
+  }
+  say(`AI: ${seen.length} phrases heard`)
+  return text(lines(seen.length ? `Heard, in seconds of the project (${r2(p.duration)} s long):` : 'Nobody sings or speaks in this music, or it could not be understood.', ...seen.map(line),
+    `Loudness of every second from ${r2(move)} s, 0-9: ${loudness(mono, rate)}`,
+    !!seen.length && `Words can be misheard${seen.some((x) => x.better) ? '. The second hearing understands words better, the first one has the times' : ''}. Correct them, then call set_lyrics with all lines in order; it finds the times.`,
+    seen.some((x) => !LANGUAGES[x.language] && !x.better) && 'This language is understood only with the larger download: File > Connect an AI > Listening to music.'))
+}
+
+async function setLyrics(a: Args) {
+  const given = (a.lines as (string | { text: string; start?: number; end?: number })[]).map((l) => (typeof l === 'string' ? { text: l } : l)) as { text: string; start?: number; end?: number }[], p0 = project(), track = p0.audio
+  if (given.some((l) => !l.text.trim())) throw new Error('A line is empty.')
+  const phrases = track && wordsOf(track.asset), move = track ? track.start - track.trim : 0, free = given.some((l) => l.start === undefined)
+  if (free && !track) throw new Error('The project has no music, so every line needs a start.')
+  if (free && !phrases) throw new Error('Call listen_to_music first and wait until it is finished, or give every line a start.')
+  const heardAt = phrases ? placeLines(given.map((l) => l.text), phrases) : null
+  const spots: Placed[] = given.map((l, i) => {
+    const h = heardAt?.[i], start = l.start ?? h!.start + move, sung = h && h.end + move, end = l.end ?? (sung && sung > start + 0.1 ? sung : l.start !== undefined && given[i + 1]?.start !== undefined ? given[i + 1].start! : start + (h ? h.end - h.start : 3))
+    if (end <= start) throw new Error(`Line ${i + 1}: the end must be after the start.`)
+    const own = l.start !== undefined || l.end !== undefined, parts = l.text.split(/\s+/).filter(Boolean)
+    // A line with a time of its own takes the rhythm of its words along.
+    const from = h ? h.start : 0, k = h ? (end - start) / (h.end - h.start) : 0
+    return { start, end, sure: own ? 1 : h!.sure, words: h ? h.words.map((w) => ({ text: w.text, start: start + (w.start - from) * k, end: start + (w.end - from) * k })) : parts.map((w, q) => ({ text: w, start: start + ((end - start) * q) / parts.length, end: start + ((end - start) * (q + 1)) / parts.length })) }
+  })
+  const lead = (a.lead as number) ?? 0.05, hold = (a.hold as number) ?? 0.4, units = a.split === 'word' ? spots.flatMap((s, line) => s.words.map((w) => ({ ...w, line }))) : spots.map((s, line) => ({ text: given[line].text, start: s.start, end: s.end, line }))
+  if (units.length > 1500) throw new Error('These are more than 1500 layers. Use split "line".')
+  const old = a.replace === false ? [] : p0.layers.filter((l) => l.name === 'Lyrics' && !l.locked), style = (a.style ?? {}) as LayerChange, korean = /[\uac00-\ud7a3]/.test(given.map((l) => l.text).join('')), row = uid(), late = units.filter((u) => u.start - lead >= p0.duration).length
+  const shown = units.filter((u) => u.end > 0 && u.start - lead < p0.duration), size = Math.round(Math.min(p0.width, p0.height) * 0.1)
+  if (!shown.length) throw new Error(`All lines lie outside of the project, which is ${r2(p0.duration)} s long. Make it longer with set_project.`)
+  const make = (p: Project) => {
+    const base = { ...p, layers: p.layers.filter((l) => !old.some((o) => o.id === l.id)) }
+    return changeLayers(base, shown.map((u, i) => {
+      const start = Math.max(0, u.start - lead), next = shown[i + 1] ? Math.max(0, shown[i + 1].start - lead) : Infinity
+      return { type: 'text', name: 'Lyrics', row, font: korean ? 'Black Han Sans' : 'Archivo Black', weight: 400, size, in: a.split === 'word' ? 'pop' : 'up', ...style, text: u.text, start, end: Math.max(start + 0.05, Math.min(u.end + hold, next, p.duration)) } as LayerChange
+    }))
+  }
+  await loadFonts(make(project()).project)
+  const o = make(project())
+  // Lines wider than the picture are broken in two.
+  const wide = new Set<string>(), layers = o.project.layers.map((l) => {
+    if (l.type !== 'text' || l.row !== row || l.path || l.text.includes('\n')) return l
+    if (sizeOf(l).w <= o.project.width * 0.92) return l
+    const t = { ...l, text: halve(l.text) }
+    if (sizeOf(t).w > o.project.width * 0.98) wide.add(l.text)
+    return t
+  })
+  change({ ...o.project, layers })
+  select(get().selected.filter((i) => layers.some((l) => l.id === i)))
+  say(`AI: lyrics added, ${given.length} ${given.length === 1 ? 'line' : 'lines'}`)
+  const notes = await remarks({ ...project(), layers: project().layers.filter((l) => l.id === o.ids[0]) }, [o.ids[0]]), unsure = spots.filter((s) => s.sure < 0.5).length
+  return text(lines(`${o.ids.length} layers in one row${old.length ? `, instead of ${old.length} old ones` : ''}. Times in seconds:`, ...spots.map((s, i) => `${r2(s.start)}-${r2(s.end)} ${given[i].text}${s.sure < 0.25 ? ' (NOT HEARD, time is a guess)' : s.sure < 0.5 ? ' (unsure)' : ''}`),
+    a.split === 'word' ? 'Every word is a layer of its own.' : `Ids in order: ${o.ids.join(' ')}`,
+    !!unsure && `Note: ${unsure} ${unsure === 1 ? 'line is' : 'lines are'} unsure. Check the words, or give these lines a start.`, !!late && `Note: ${late} texts come after the end of the project and were left out.`, !!wide.size && `Note: ${wide.size} lines are wider than the canvas, for example "${[...wide][0]}". Use a smaller size or shorter lines.`, ...notes.filter((n) => !/beyond/.test(n)).map((n) => `Note: ${n}`), ...[...new Set(o.notes)].map((n) => `Note: ${n}`)))
+}
+
 async function addFiles(a: Args) {
   const out: string[] = [], pictures: Record<string, Asset> = {}
   // All are read first, so that a wrong path changes nothing.
@@ -183,6 +257,8 @@ const TOOLS: Record<string, (a: Args) => unknown> = {
     return text(lines(`Done. ${p.width} x ${p.height}, ${p.fps} frames per second, ${r2(p.duration)} s.`, ...notes.map((n) => `Note: ${n}`)))
   },
   get_beats: getBeats,
+  listen_to_music: listenToMusic,
+  set_lyrics: setLyrics,
   set_layers: setLayers,
   delete_layers: (a) => {
     const ids = a.ids as string[]
