@@ -1,4 +1,6 @@
 import { addCounter, addMarker, addMotion, editParts, setTool, addShape, addText, applyCode, applyEffect, applyPreset, beatFromMusic, beats, changeBeatHere, cutToMarkers, focusText, keepCode, noEffects, openBeat, openDialog, openTab, pickAudio, pickImage, propName, saveStyle, say, sequenceSelected, setScene, snapToBeat } from '../actions'
+import { closeGaps, detachSound, editClips, fitClips, freezeHere, joinNext, pickSound, pickVideo, removeClosing, replaceClip, setClipSpeed, splitHere, toRow, trimHere, turnClips } from '../clips'
+import { hasInk, isPicture, isSound, LOOKS, nextInRow, TRANSITIONS } from '../engine/clip'
 import { desktop } from '../desktop'
 import { save } from '../files'
 import { canHave, EFFECTS } from '../engine/effects'
@@ -9,7 +11,7 @@ import { REST_CAMERA, REST_PROPS } from '../engine/project'
 import { firstBars, removePart } from '../engine/tempo'
 import type { Layer, ShapeKind } from '../engine/types'
 import { now, seek, setRange } from '../player'
-import { animated, CAMERA, canPaste, copy, copyStyle, duplicate, get, keysOf, PROJECT, paste, pasteKey, pasteStyle, project, redo, removeSelected, reorder, reorderTo, rowsOf, select, selectKeys, splitAt, splitSelected, undo, update, updateAnimated, updateLayers } from '../store'
+import { animated, CAMERA, canPaste, copy, copyStyle, duplicate, get, keysOf, PROJECT, paste, pasteKey, pasteStyle, project, redo, removeSelected, reorder, reorderTo, rowsOf, select, selectKeys, splitSelected, undo, update, updateAnimated, updateLayers } from '../store'
 import { frameSelection, keyAll, resetCamera } from './CameraPane'
 import type { Entries, Entry } from './ContextMenu'
 
@@ -36,9 +38,28 @@ export function layerMenu(l: Layer, under: Layer[] = []): [string, Entries] {
   const title = many ? `${all.length} layers` : l.name
   if (l.locked) return [title, [lock, hide, others, { name: 'Copy', key: 'Ctrl+C', run: copy }]]
   const rows = rowsOf(p).filter((r) => !all.some((x) => x.row === r)).reverse(), inside = t > l.start && t < l.end
+  const clip = l.type === 'video' ? l : null, moves = !!clip && clip.speed > 0
+  const cuts: Entries = [
+    { name: 'Split at the playhead', key: 'S', off: !inside, run: splitHere }, { name: 'Cut off the start up to here', key: '[', off: !inside, run: () => trimHere('start') }, { name: 'Cut off the end from here', key: ']', off: !inside, run: () => trimHere('end') },
+    { name: 'Delete and close the gap', key: 'Shift+Del', run: removeClosing }, { name: 'Close all gaps of the row', run: closeGaps },
+  ]
+  const playing: Entries = clip ? [
+    moves && { name: 'Speed', more: [0.25, 0.5, 0.75, 1, 1.5, 2, 4, 8].map((v) => ({ name: `${v}×`, on: clip.speed === v, run: () => setClipSpeed(v) })) },
+    moves && { name: 'Play backwards', on: clip.reverse, run: turnClips },
+    moves && !clip.soundOnly && { name: 'Freeze this picture', off: !inside, run: () => freezeHere() },
+    moves && { name: 'Sound', more: [{ name: 'Muted', on: clip.muted, run: () => editClips((x) => ({ ...x, muted: !clip.muted })) }, ...[0.25, 0.5, 1, 1.5, 2].map((v) => ({ name: `${v * 100}%`, on: !clip.muted && clip.volume === v, run: () => editClips((x) => ({ ...x, volume: v, muted: false })) })), '' as const, { name: 'Fade in and out', on: clip.fadeIn > 0 && clip.fadeOut > 0, run: () => editClips((x) => ({ ...x, fadeIn: clip.fadeIn > 0 && clip.fadeOut > 0 ? 0 : 0.5, fadeOut: clip.fadeIn > 0 && clip.fadeOut > 0 ? 0 : 0.5 })) }, !clip.soundOnly && { name: 'Detach the sound', run: detachSound }] },
+    !many && { name: 'Replace the file', run: () => void replaceClip(l.id) },
+  ] : []
+  const others2 = [...new Set(p.layers.filter((x) => x.type === 'video' && !all.some((y) => y.row === x.row)).map((x) => x.row))]
+  const place: Entry = { name: 'Timeline row', more: [{ name: 'A new row', run: () => toRow(null) }, ...others2.map((r) => ({ name: p.layers.find((x) => x.row === r)!.name, run: () => toRow(r) }))] }
+  if (isSound(l)) return [title, [...playing, '', ...cuts, '', { name: 'Copy', key: 'Ctrl+C', run: copy }, pasteHere(), { name: 'Duplicate', key: 'Ctrl+D', run: duplicate }, { name: 'Delete', key: 'Del', run: removeSelected }, '', place, lock, hide]]
   return [title, [
+    ...playing,
+    isPicture(l) && { name: 'Size', more: [{ name: 'Fill the canvas', run: () => fitClips('fill') }, { name: 'Fit inside', run: () => fitClips('fit') }] },
+    isPicture(l) && { name: 'Color look', more: LOOKS.map((x) => ({ name: x.name, on: JSON.stringify(x.adjust) === JSON.stringify(l.adjust), run: each((y) => (isPicture(y) ? { ...y, adjust: x.adjust } : y)) })) },
+    nextInRow(p, l) && { name: 'Into the next clip', more: TRANSITIONS.map(([id, n]) => ({ name: n, run: () => joinNext(id) })) },
     text && !many && { name: 'Edit text', run: focusText },
-    l.type !== 'image' && !many && { name: text ? 'Edit letters' : 'Edit points', key: 'E', run: editParts },
+    hasInk(l) && !many && { name: text ? 'Edit letters' : 'Edit points', key: 'E', run: editParts },
     l.type === 'shape' && { name: 'Change shape', more: SHAPES.map(([k, n]) => ({ name: n, on: l.shape === k, run: each((x) => (x.type === 'shape' ? { ...x, shape: k } : x)) })) },
     others,
     '',
@@ -55,11 +76,11 @@ export function layerMenu(l: Layer, under: Layer[] = []): [string, Entries] {
       { name: 'Flip horizontally', run: each((x) => flip(x, 'sx')) }, { name: 'Flip vertically', run: each((x) => flip(x, 'sy')) }, { name: 'Reset size and rotation', run: each((x) => dropKeysOf(x, ['scale', 'sx', 'sy', 'rotation', 'skew'])) }] },
     { name: 'Order', more: [{ name: 'To the front', run: () => reorderTo(1) }, { name: 'Forward', key: 'Ctrl+]', run: () => reorder(1) }, { name: 'Backward', key: 'Ctrl+[', run: () => reorder(-1) }, { name: 'To the back', run: () => reorderTo(-1) }] },
     { name: 'Time', more: [
-      { name: 'Split at the playhead', key: 'S', off: !inside, run: () => splitAt(now()) },
+      ...cuts, '',
       { name: 'Start at the playhead', off: t >= p.duration, run: each((x) => ({ ...x, start: t, end: t + x.end - x.start })) },
       { name: 'End at the playhead', off: t <= l.start + 0.05, run: each((x) => (t > x.start + 0.05 ? { ...x, end: t } : x)) },
       { name: 'Last to the end', run: each((x) => ({ ...x, end: Math.max(x.start + 0.05, project().duration) })) },
-      '', { name: 'Move to the beat', key: 'Q', run: snapToBeat }, many && { name: 'One per beat', run: cutToMarkers }, many && { name: 'One after another', run: () => sequenceSelected(null) }, many && { name: '0.1 s apart', run: () => sequenceSelected(0.1) }] },
+      place, '', { name: 'Move to the beat', key: 'Q', run: snapToBeat }, many && { name: 'One per beat', run: cutToMarkers }, many && { name: 'One after another', run: () => sequenceSelected(null) }, many && { name: '0.1 s apart', run: () => sequenceSelected(0.1) }] },
     text && { name: 'Split into', more: ([['word', 'Words'], ['line', 'Lines'], ['char', 'Letters']] as const).map(([u, n]) => ({ name: n, run: () => { const c = splitSelected(u); say(`Split into ${c} layers.`) } })) },
     { name: 'Show only inside', more: rows.length ? [{ name: 'No mask', on: !l.mask, run: each((x) => ({ ...x, mask: null })) }, ...rows.map((r) => ({ name: p.layers.find((x) => x.row === r)!.name, on: l.mask?.row === r, run: each((x) => ({ ...x, mask: { row: r, invert: x.mask?.invert ?? false } })) })), '', l.mask && { name: 'Outside instead', on: l.mask.invert, run: each((x) => (x.mask ? { ...x, mask: { ...x.mask, invert: !l.mask!.invert } } : x)) }] : [] },
     { name: 'Blend', more: BLENDS.map(([b, n]) => ({ name: n, on: l.blend === b, run: each((x) => ({ ...x, blend: b })) })) },
@@ -77,7 +98,7 @@ const dropKeysOf = (l: Layer, names: (keyof Layer['props'])[]): Layer => {
   return { ...l, tracks, props }
 }
 
-const addMore = (o?: Point): Entries => [{ name: 'Text', icon: 'text', key: 'T', run: () => addText(o) }, { name: 'Counting number', icon: 'number', run: () => addCounter(o) }, { name: 'Shape', icon: 'shape', more: SHAPES.map(([k, n]) => ({ name: n, icon: k, run: () => addShape(k, o) })) }, { name: 'Pen', icon: 'pen', key: 'P', run: () => setTool('pen') }, { name: 'Freehand', icon: 'draw', key: 'D', run: () => setTool('draw') }, { name: 'Image', icon: 'image', run: () => void pickImage() }]
+const addMore = (o?: Point): Entries => [{ name: 'Text', icon: 'text', key: 'T', run: () => addText(o) }, { name: 'Counting number', icon: 'number', run: () => addCounter(o) }, { name: 'Shape', icon: 'shape', more: SHAPES.map(([k, n]) => ({ name: n, icon: k, run: () => addShape(k, o) })) }, { name: 'Pen', icon: 'pen', key: 'P', run: () => setTool('pen') }, { name: 'Freehand', icon: 'draw', key: 'D', run: () => setTool('draw') }, { name: 'Image', icon: 'image', run: () => void pickImage() }, { name: 'Video', icon: 'video', run: () => void pickVideo() }, { name: 'Sound clip', icon: 'sound', run: () => void pickSound() }]
 export const stageMenu = (o: Point, scene: boolean): [string, Entries] => ['Canvas', [
   ...addMore(o), '', pasteHere(), { name: 'Select all', key: 'Ctrl+A', off: !project().layers.length, run: () => select(project().layers.map((l) => l.id)) }, '',
   { name: 'Background and size', run: () => { select([]); openTab('props') } }, { name: 'Whole scene', on: scene, run: () => setScene(!scene) }, { name: 'Select the camera', key: 'C', run: () => select([CAMERA]) }, '', ...history(),
