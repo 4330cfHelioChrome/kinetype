@@ -32,10 +32,17 @@ export interface DesktopApi {
   openProject(): Promise<(ProjectFile & { text: string }) | null>
   openDropped(file: File): Promise<ProjectFile & { text: string }>
   fileExists(file: string): Promise<boolean>
-  saveProject(file: string, text: string, picture: string | null): Promise<ProjectFile>
+  saveProject(file: string, text: string, picture: string | null, videos: string[]): Promise<ProjectFile>
   /** Makes a new file in a folder of the library. Never overwrites one. */
-  saveNew(rel: string, name: string, text: string, picture: string | null): Promise<ProjectFile>
-  saveProjectAs(rel: string, name: string, text: string, picture: string | null): Promise<ProjectFile | null>
+  saveNew(rel: string, name: string, text: string, picture: string | null, videos: string[]): Promise<ProjectFile>
+  saveProjectAs(rel: string, name: string, text: string, picture: string | null, videos: string[]): Promise<ProjectFile | null>
+  /** Videos are files that the shell keeps (electron/videos.cjs). These give and take keys. */
+  videoAdd(file: File): Promise<string>
+  /** Makes a playable file out of another format. The old key is gone afterwards. */
+  videoConvert(key: string): Promise<string>
+  videoSize(key: string): Promise<number | null>
+  /** Deletes all files but these. */
+  videoClean(keys: string[]): Promise<void>
   askSave(name: string): Promise<'save' | 'drop' | 'cancel'>
   /** Opens a save dialog. Returns the path, or null when cancelled. */
   pickFile(name: string, ext: string): Promise<string | null>
@@ -53,8 +60,8 @@ export interface DesktopApi {
   aiNewKey(): Promise<AiState>
   /** Saves the file that Claude Desktop installs into the downloads and shows it. Returns its path. */
   aiBundle(): Promise<string>
-  /** Reads a picture, sound or font for a running tool. */
-  aiFile(path: string): Promise<{ name: string; type: string; data: Uint8Array<ArrayBuffer> }>
+  /** Reads a picture, sound or font for a running tool. A video is only copied, and `video` is its key. */
+  aiFile(path: string, clips: boolean): Promise<{ name: string; type: string; data?: Uint8Array<ArrayBuffer>; video?: string }>
   /** Finds what is sung in the music and when. Asks the user first if something has to be fetched. */
   listen(channels: Float32Array[], rate: number, language: string): Promise<Phrase[]>
   listenState(): Promise<ListenState>
