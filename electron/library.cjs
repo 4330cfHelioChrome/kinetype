@@ -3,6 +3,8 @@ const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
 const F = require('./folder.cjs')
+const P = require('./pack.cjs')
+const videos = require('./videos.cjs')
 const { safeName } = require('./ffmpeg.cjs')
 
 // Where the library is, which files outside of it the page may write, and the pictures of the projects.
@@ -52,7 +54,7 @@ async function getPicture(file) {
   } catch { return null }
 }
 const told = (file) => ({ file, name: F.stem(path.basename(file)), rel: inLibrary(file) ? F.relOf(root(), file) : null })
-const opened = async (file) => { const text = await fs.promises.readFile(file, 'utf8'); exports.trust(file); return { ...told(file), text } }
+const opened = async (file) => { const text = await P.read(file, videos.pathOf); exports.trust(file); return { ...told(file), text } }
 exports.opened = opened
 
 /** Registers what the page can ask for. */
@@ -92,20 +94,20 @@ exports.init = (handle, window) => {
   /** For a file that was dropped on the window. The preload script takes the path from the file itself, not from the page. */
   handle('openDropped', (file) => { if (!path.isAbsolute(String(file)) || !file.toLowerCase().endsWith(F.EXT)) throw new Error('This file is not a Kinetype project.'); return opened(file) })
   handle('fileExists', (file) => allowed(file) && fs.existsSync(file))
-  const store = async (file, text, picture) => { await F.write(file, text); exports.trust(file); await putPicture(file, picture); return told(file) }
-  handle('saveProject', (file, text, picture) => { if (!allowed(file)) throw new Error('Not allowed.'); return store(file, text, picture) })
-  handle('saveNew', (rel, name, text, picture) => {
+  const store = async (file, text, picture, keys) => { await P.write(file, text, (keys ?? []).map(videos.pathOf)); exports.trust(file); await putPicture(file, picture); return told(file) }
+  handle('saveProject', (file, text, picture, keys) => { if (!allowed(file)) throw new Error('Not allowed.'); return store(file, text, picture, keys) })
+  handle('saveNew', (rel, name, text, picture, keys) => {
     const r = root()
     let dir = F.inside(r, rel)
     if (!fs.existsSync(dir)) dir = r
-    return store(F.freePath(dir, safeName(name)), text, picture)
+    return store(F.freePath(dir, safeName(name)), text, picture, keys)
   })
-  handle('saveProjectAs', async (rel, name, text, picture) => {
+  handle('saveProjectAs', async (rel, name, text, picture, keys) => {
     let dir = app.getPath('documents')
     try { dir = F.inside(root(), rel) } catch { /* the library is missing */ }
     const r = await dialog.showSaveDialog(window(), { defaultPath: path.join(dir, safeName(name) + F.EXT), filters: FILTER })
     if (r.canceled || !r.filePath) return null
-    return store(r.filePath.toLowerCase().endsWith(F.EXT) ? r.filePath : r.filePath + F.EXT, text, picture)
+    return store(r.filePath.toLowerCase().endsWith(F.EXT) ? r.filePath : r.filePath + F.EXT, text, picture, keys)
   })
   handle('askSave', async (name) => {
     const r = await dialog.showMessageBox(window(), { type: 'question', title: 'Kinetype', buttons: ['Save', 'Do not save', 'Cancel'], defaultId: 0, cancelId: 2, noLink: true, message: `Save the changes to "${String(name).slice(0, 80)}"?`, detail: 'Without saving, they are lost when another project opens.' })
