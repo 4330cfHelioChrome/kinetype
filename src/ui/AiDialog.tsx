@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { fail, say } from '../actions'
 import { newAiKey, refreshAi, switchAi, useAi } from '../ai'
-import type { AiState } from '../desktop'
+import { desktop, type AiState } from '../desktop'
 import { Check, Dialog, Seg } from './fields'
 
 type App = 'desktop' | 'code' | 'other'
@@ -22,7 +22,7 @@ function Copy({ label, text, shown = text }: { label: string; text: string; show
 
 /** Desktop only: lets AI programs work in the open project over the Model Context Protocol. */
 export function AiDialog({ onClose }: { onClose: () => void }) {
-  const ai = useAi(), [app, setApp] = useState<App>('desktop'), [busy, setBusy] = useState(false)
+  const ai = useAi(), [app, setApp] = useState<App>('desktop'), [busy, setBusy] = useState(false), [saved, setSaved] = useState('')
   useEffect(() => { void refreshAi().catch(fail) }, [])
   const turn = async (on: boolean) => { setBusy(true); try { await switchAi(on) } catch (e) { fail(e) } finally { setBusy(false) } }
   return (
@@ -36,12 +36,21 @@ export function AiDialog({ onClose }: { onClose: () => void }) {
           <Seg<App> label="Program" value={app} onChange={setApp} options={[['desktop', 'Claude Desktop'], ['code', 'Claude Code'], ['other', 'Other']]} />
           {app === 'desktop' && <>
             <ol>
-              <li>In Claude Desktop, open Settings &gt; Developer and click Edit Config. A folder opens with the file <b>claude_desktop_config.json</b>.</li>
-              <li>Open that file with a text editor such as Notepad and paste the text below. If the file already lists programs under "mcpServers", add only the part from "kinetype" on, after a comma.</li>
-              <li>Save the file. Quit Claude Desktop completely and start it again.</li>
+              <li>Save the extension. It is one file, <b>kinetype.mcpb</b>, and goes into your downloads.
+                <div className="get"><button type="button" className="dbtn" onClick={() => void desktop!.aiBundle().then(setSaved, fail)}>Save extension</button>{saved && <span role="status">Saved: {saved}</span>}</div></li>
+              <li>In Claude Desktop, open Settings &gt; Desktop app &gt; Extensions &gt; Manage &gt; Advanced settings. In older versions it is Settings &gt; Extensions &gt; Advanced settings. Click <b>Install Extension…</b> and choose that file. Confirm the installation.</li>
               <li>Keep Kinetype open and ask, for example: "Make a 5 second title in Kinetype that says HELLO."</li>
             </ol>
-            <Copy label="Settings for Claude Desktop" text={forDesktop(ai)} />
+            <details>
+              <summary>Without the extension</summary>
+              <ol>
+                <li>In Claude Desktop, open Settings &gt; Developer and click Edit Config. A folder opens with the file <b>claude_desktop_config.json</b>.</li>
+                <li>Open that file with a text editor such as Notepad and paste the text below. If the file already lists programs under "mcpServers", add only the part from "kinetype" on, after a comma.</li>
+                <li>Save the file. Quit Claude Desktop completely and start it again.</li>
+              </ol>
+              <Copy label="Settings for Claude Desktop" text={forDesktop(ai)} />
+              <p className="note">If you did this before and now install the extension, remove "kinetype" from the file. Otherwise Claude has every tool twice.</p>
+            </details>
           </>}
           {app === 'code' && <>
             <ol>
@@ -55,7 +64,7 @@ export function AiDialog({ onClose }: { onClose: () => void }) {
             <p className="note">For programs that connect to an address (Streamable HTTP):</p>
             <Copy label="Address" text={ai.url} />
             <Copy label="Header" text={`Authorization: Bearer ${ai.key}`} shown={`Authorization: Bearer ${HIDDEN}`} />
-            <p className="note">Programs that start a command take the text under Claude Desktop.</p>
+            <p className="note">Programs that start a command take the text under Claude Desktop &gt; Without the extension.</p>
           </>}
           <p className="note">{ai.used ? `Last used: ${ai.used.name}, ${new Date(ai.used.time).toLocaleTimeString()}` : 'Not used yet.'} Only programs on this computer that have the key can connect.</p>
         </>}
