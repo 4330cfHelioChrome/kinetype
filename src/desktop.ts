@@ -48,6 +48,8 @@ export interface DesktopApi {
   aiSwitch(on: boolean): Promise<AiState>
   /** The old key stops working. */
   aiNewKey(): Promise<AiState>
+  /** Saves the file that Claude Desktop installs into the downloads and shows it. Returns its path. */
+  aiBundle(): Promise<string>
   /** Reads a picture, sound or font for a running tool. */
   aiFile(path: string): Promise<{ name: string; type: string; data: Uint8Array<ArrayBuffer> }>
   /** A place for an export that no file has yet. Without `ext` a folder for pictures. */
