@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { fail, say } from '../actions'
 import { newAiKey, refreshAi, switchAi, useAi } from '../ai'
 import { desktop, type AiState } from '../desktop'
+import { refreshListening, STEPS, useListening } from '../listen'
 import { Check, Dialog, Seg } from './fields'
 
 type App = 'desktop' | 'code' | 'other'
@@ -17,6 +18,27 @@ function Copy({ label, text, shown = text }: { label: string; text: string; show
       <pre aria-label={label}>{shown}</pre>
       <button type="button" className="dbtn" onClick={() => void navigator.clipboard.writeText(text).then(() => setDone(true), fail)}>{done ? 'Copied' : 'Copy'}</button>
     </div>
+  )
+}
+
+/** What reading lyrics from music needs. It is also asked for when an AI wants to listen. */
+function Listening() {
+  const s = useListening(), [error, setError] = useState('')
+  useEffect(() => { void refreshListening(); const t = setInterval(() => void refreshListening(), 700); return () => clearInterval(t) }, [])
+  if (!s) return null
+  const get = (better: boolean) => { setError(''); void desktop!.listenGet(better).catch((e: Error) => setError(e.message)).finally(() => void refreshListening()) }
+  return (
+    <>
+      <h4>Listening to music</h4>
+      <p>An AI can read the lyrics from the music of the project and place them in time. This happens on your computer. {s.base ? 'Ready.' : 'The files for it are fetched from github.com once.'}{s.better && ' Best quality is installed.'}</p>
+      {s.busy ? <div className="get"><span role="status">{STEPS[s.busy.step]}{s.busy.step !== 'ask' && ` ${Math.round(s.busy.done * 100)}%`}</span>{s.busy.step !== 'ask' && <button type="button" className="dbtn ghost" onClick={() => void desktop!.listenStop()}>Stop</button>}</div>
+        : <div className="get">
+          {!s.base && <button type="button" className="dbtn ghost" title="Korean, English, Japanese and Chinese" onClick={() => get(false)}>Standard, {s.sizes.base} MB</button>}
+          {!s.better && <button type="button" className="dbtn ghost" title="Understands words better, and other languages. Takes longer and needs about 4 GB of free memory" onClick={() => get(true)}>{s.base ? `Better words, ${s.sizes.better} MB` : `Best, ${s.sizes.base + s.sizes.better} MB`}</button>}
+          {(s.base || s.better) && <button type="button" className="dbtn ghost" onClick={() => void desktop!.listenRemove().then(refreshListening, fail)}>Remove</button>}
+        </div>}
+      {error && <p className="note bad" role="alert">{error}</p>}
+    </>
   )
 }
 
@@ -66,6 +88,7 @@ export function AiDialog({ onClose }: { onClose: () => void }) {
             <Copy label="Header" text={`Authorization: Bearer ${ai.key}`} shown={`Authorization: Bearer ${HIDDEN}`} />
             <p className="note">Programs that start a command take the text under Claude Desktop &gt; Without the extension.</p>
           </>}
+          <Listening />
           <p className="note">{ai.used ? `Last used: ${ai.used.name}, ${new Date(ai.used.time).toLocaleTimeString()}` : 'Not used yet.'} Only programs on this computer that have the key can connect.</p>
         </>}
       </div>
