@@ -72,6 +72,8 @@ jobs:
           shopt -s nullglob
           FILES=(release/*.exe release/*.AppImage)
           [ ${#FILES[@]} -gt 0 ] || { echo "No installer was built."; exit 1; }
+          # The extension for Claude Desktop is the same for every system.
+          if [ "$RUNNER_OS" = Linux ]; then node electron/mcp/bundle.cjs release/kinetype.mcpb; FILES+=(release/kinetype.mcpb); fi
           gh release upload "$TAG" "${FILES[@]}" release/*.exe.blockmap release/latest*.yml --clobber
   publish:
     needs: [draft, build]
