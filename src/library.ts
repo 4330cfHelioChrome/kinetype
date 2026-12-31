@@ -4,7 +4,7 @@ import type { Style } from './engine/layers'
 import type { Project, Unit } from './engine/types'
 
 /** The workspace: the user's own code, styles, curves and fonts. It belongs to the person, not to a project, so it lives in the browser. */
-export interface SavedStyle { id: string; name: string; type: 'text' | 'shape' | 'image'; style: Style }
+export interface SavedStyle { id: string; name: string; type: 'text' | 'shape' | 'image' | 'video'; style: Style }
 export interface SavedCode { id: string; name: string; unit: Unit; source: string; values: Record<string, number> }
 export interface SavedFont { id: string; name: string; data: string }
 export interface Library { curves: string[]; styles: SavedStyle[]; codes: SavedCode[]; fonts: SavedFont[] }
@@ -17,7 +17,7 @@ export function cleanLibrary(v: unknown): Library {
   const o = obj(v) ? v : {}
   return {
     curves: Array.isArray(o.curves) ? o.curves.filter((c) => typeof c === 'string') : [],
-    styles: list(o.styles, (x) => obj(x.style) && ['text', 'shape', 'image'].includes(x.type as string)),
+    styles: list(o.styles, (x) => obj(x.style) && ['text', 'shape', 'image', 'video'].includes(x.type as string)),
     codes: list<SavedCode>(o.codes, (x) => typeof x.source === 'string' && ['char', 'word', 'line', 'layer'].includes(x.unit as string)).map((c) => ({ ...c, values: obj(c.values) ? c.values : {} })),
     fonts: list(o.fonts, (x) => typeof x.data === 'string' && x.data.startsWith('data:')),
   }
