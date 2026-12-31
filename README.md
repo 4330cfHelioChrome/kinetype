@@ -49,6 +49,7 @@ An editor made only for typography and motion graphics. Pick a preset, change th
 | Fonts installed on the computer | | ✓ |
 | Batch export from a CSV file | | ✓ |
 | MCP: an AI such as Claude works in the open project | | ✓ |
+| Lyrics read from the music by an AI and placed in time | | ✓ |
 
 Projects stay on your computer. Nothing is uploaded. A saved `.kinetype` file contains its images, music and fonts.
 
@@ -95,9 +96,12 @@ The desktop edition can be used by AI programs over the [Model Context Protocol]
 | Tools | What they do |
 |---|---|
 | `get_reference`, `get_project`, `get_beats`, `show_frames` | Read the manual, the project and the beat; look at pictures of the video |
+| `listen_to_music`, `set_lyrics` | Find what is sung and when; add lyrics in time |
 | `new_project`, `set_project`, `set_layers`, `delete_layers`, `set_camera`, `add_files`, `undo`, `play` | Change the open project |
 | `list_projects`, `open_project`, `save_project` | Use the library |
 | `export_video`, `export_status` | Export into `Videos/Kinetype`, without overwriting anything |
+
+**Lyrics from music:** ask "Listen to the music and add the lyrics in time". Kinetype separates the voice from the instruments, reads the words, and places the lines that the AI writes where they are sung. It asks before it fetches what it needs from github.com, once: 193 MB for Korean, English, Japanese and Chinese, or 757 MB for better words and other languages. The music itself is sent nowhere; the AI gets only the text and the times. Reading takes about a third of the length of the song, longer with the large files. If words are misheard, give the AI the right lyrics: it needs no times.
 
 Safety: the server listens on this computer only (`127.0.0.1`), asks for a key and refuses web pages. Locked layers stay as they are. Before unsaved work would be replaced, Kinetype asks you. The AI can read only images, music and fonts from the disk.
 
@@ -137,12 +141,13 @@ MIT, see [LICENSE](LICENSE).
 
 ## Third-party software
 
-The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separate program. Bundled fonts use the SIL Open Font License. Mediabunny is MPL-2.0.
+The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separate program, and [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0). To read lyrics it fetches, after a question, the models SenseVoice (FunASR model license), Whisper (MIT) and MDX-Net 9482 of [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) (MIT). Bundled fonts use the SIL Open Font License. Mediabunny is MPL-2.0.
 
 ## Changes
 
-### Website
+### 0.14.0
 
+- An AI can listen to the music of the project (desktop). It finds what is sung and when, corrects the words, and adds the lyrics in time, as lines or word by word. Everything runs on your computer; the files for it are fetched once, after a question.
 - The green Install button also shows on phones and narrow windows, as an icon. The line at the bottom links to the program.
 - The install page has a new icon for the AI connection.
 
