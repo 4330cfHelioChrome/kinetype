@@ -2,6 +2,7 @@ const { app, ipcMain, shell } = require('electron')
 const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
+const videos = require('./videos.cjs')
 const { serve } = require('./mcp/server.cjs')
 const { bundle, PARTS } = require('./mcp/bundle.cjs')
 const { freePath } = require('./folder.cjs')
@@ -67,7 +68,8 @@ const state = () => {
 let busy = Promise.resolve()
 const inTurn = (fn) => { const r = busy.then(fn); busy = r.catch(() => {}); return r }
 
-const KINDS = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', avif: 'image/avif', bmp: 'image/bmp', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac', ttf: 'font/ttf', otf: 'font/otf', woff: 'font/woff', woff2: 'font/woff2' }
+const KINDS = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', avif: 'image/avif', bmp: 'image/bmp', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac', ttf: 'font/ttf', otf: 'font/otf', woff: 'font/woff', woff2: 'font/woff2',
+  mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', avi: 'video/x-msvideo', wmv: 'video/x-ms-wmv', mpg: 'video/mpeg', mpeg: 'video/mpeg', ogv: 'video/ogg', '3gp': 'video/3gpp', ts: 'video/mp2t', mts: 'video/mp2t', flv: 'video/x-flv' }
 
 /** `allow(file, folder)` lets the export write there. */
 exports.init = (handle, win, allow) => {
@@ -94,13 +96,14 @@ exports.init = (handle, win, allow) => {
     return to
   })
   /** Only for a tool that is running, and only pictures, sounds and fonts. */
-  handle('aiFile', async (file) => {
+  handle('aiFile', async (file, clips) => {
     if (!waiting.size) throw new Error('Not allowed.')
     const type = KINDS[path.extname(String(file)).slice(1).toLowerCase()]
     if (!path.isAbsolute(String(file))) throw new Error(`${file}: give the full path.`)
-    if (!type) throw new Error(`${path.basename(file)}: only images, music and fonts can be added.`)
+    if (!type) throw new Error(`${path.basename(file)}: only images, videos, music and fonts can be added.`)
     let s
     try { s = await fs.promises.stat(file) } catch { throw new Error(`${file} is not there.`) }
+    if ((type.startsWith('video/') || (clips === true && type.startsWith('audio/'))) && s.isFile()) return { name: path.basename(file), type, video: await videos.add(file) }
     if (!s.isFile() || s.size > 200e6) throw new Error(`${path.basename(file)} is not a file, or larger than 200 MB.`)
     return { name: path.basename(file), type, data: await fs.promises.readFile(file) }
   })
