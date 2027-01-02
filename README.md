@@ -102,6 +102,7 @@ The desktop edition can be used by AI programs over the [Model Context Protocol]
 | `show_frames`, `show_graph`, `check_project` | Look at pictures of the video and at curves of motions; find texts that are cut off, overlap, are hard to see or too short to read, and empty times |
 | `listen_to_music`, `set_lyrics`, `sync_lyrics` | Find what is sung and when; add lyrics in time; move lyrics that are already there into time |
 | `new_project`, `set_project`, `set_layers`, `delete_layers`, `set_camera`, `add_files`, `undo`, `play` | Change the open project |
+| `arrange_layers` | Rows, columns, grids and starts one after the other, from the measured sizes; copies of scenes |
 | `edit_clips` | Cut videos and sound: split, take parts out, change the speed, freeze, join, let clips go over into each other |
 | `add_transition` | Cover the canvas with moving shapes while the scene changes |
 | `list_projects`, `open_project`, `save_project` | Use the library |
@@ -152,6 +153,14 @@ MIT, see [LICENSE](LICENSE).
 The desktop edition includes [FFmpeg](https://ffmpeg.org) (GPL-3.0) as a separate program, and [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0). To read lyrics it fetches, after a question, the models SenseVoice (FunASR model license), Whisper (MIT) and MDX-Net 9482 of [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) (MIT). Bundled fonts use the SIL Open Font License. Mediabunny is MPL-2.0.
 
 ## Changes
+
+### 0.18.0
+
+- An AI can arrange layers by their real sizes (`arrange_layers`): rows, columns and grids, cards of several layers as one piece, one after the other or on beats, fitted into the canvas, and copies of whole scenes.
+- It gives settings that several layers share only once, and changes many layers with one entry.
+- `check_project` also says what could look better: things that are almost in line or almost the same size, arrive all at once, move stiffly, vanish abruptly or stand still for long.
+- The manual for the AI has a part on design: nine color palettes with measured contrast, font pairs, sizes, and timing for each mood.
+- The list of the tools is a third shorter, so more of the AI's memory is left for your work.
 
 ### 0.17.2
 
