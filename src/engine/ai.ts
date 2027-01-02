@@ -82,17 +82,22 @@ function withTracks<O extends object>(o: O & { tracks: Partial<Record<string, Ke
 const byRef = (p: Project, ref: string) => p.layers.find((l) => l.id === ref) ?? p.layers.find((l) => l.name === ref) ?? p.layers.find((l) => l.row === ref)
 
 /** `dims` gives the size of an embedded picture. */
-export function changeLayers(p: Project, changes: LayerChange[], dims: (asset: string) => { w: number; h: number } | null = () => null): Outcome {
+export function changeLayers(p: Project, changes: LayerChange[], dims: (asset: string) => { w: number; h: number } | null = () => null, defaults: Any = {}): Outcome {
+  // One entry for several layers.
+  changes = changes.flatMap(({ ids: many, ...c }) => { if (!many) return [c]; if (c.id) throw new Error('Give "id" or "ids", not both.'); return (many as string[]).map((id) => ({ ...c, id })) })
   const notes: string[] = [], ids: string[] = [], fit: string[] = [], masks: [string, unknown][] = [], follows: [string, Follow & { path: string }][] = [], widths: Record<string, number> = {}
   let layers = [...p.layers]
-  for (const [n, c] of changes.entries()) {
+  for (const [n, given] of changes.entries()) {
+    let c = { ...(!given.type && (given.id !== undefined || 'text' in given || 'shape' in given || 'asset' in given) ? { ...defaults, type: undefined } : defaults), ...given } as LayerChange
     const old = c.id === undefined ? undefined : layers.find((l) => l.id === c.id), short = Math.min(p.width, p.height)
     if (c.id !== undefined && !old) throw new Error(`There is no layer with the id "${c.id}". Call get_project for the ids.`)
     if (old?.locked) throw new Error(`The layer "${old.name}" is locked by the user. Leave it, or ask the user to unlock it.`)
     const type = old?.type ?? c.type ?? (typeof c.text === 'string' ? 'text' : c.shape ? 'shape' : c.asset ? (p.assets[String(c.asset)]?.kind === 'video' ? 'video' : 'image') : undefined), who = old ? `Layer "${old.name}"` : `New layer ${n + 1}`
     if (!type) throw new Error(`${who}: give a type (text, shape, image or video).`)
     if (old && c.type && c.type !== old.type) throw new Error(`${who} is of type ${old.type}. Delete it and add another one instead.`)
-    const wrong = Object.keys(c).filter((k) => (type !== 'text' && TEXT.includes(k)) || (type !== 'shape' && SHAPE.includes(k)) || (type === 'text' && ['w', 'h', 'radius'].includes(k)) || ((type === 'image' || type === 'video') && ['fill', 'stroke', 'strokeWidth'].includes(k)) || (type !== 'image' && type !== 'video' && PICTURE.includes(k)) || (type !== 'video' && VIDEO.includes(k)))
+    const misfit = (k: string) => (type !== 'text' && TEXT.includes(k)) || (type !== 'shape' && SHAPE.includes(k)) || (type === 'text' && ['w', 'h', 'radius'].includes(k)) || ((type === 'image' || type === 'video') && ['fill', 'stroke', 'strokeWidth'].includes(k)) || (type !== 'image' && type !== 'video' && PICTURE.includes(k)) || (type !== 'video' && VIDEO.includes(k))
+    c = Object.fromEntries(Object.entries(c).filter(([k, v]) => v !== undefined && (k in given || !misfit(k))))
+    const wrong = Object.keys(c).filter(misfit)
     if (wrong.length) throw new Error(`${who} is of type ${type}, which has no ${wrong.map((k) => `"${k}"`).join(', ')}.${type === 'text' && (wrong.includes('w') || wrong.includes('h')) ? ' The size of a text follows from "size".' : ''}`)
 
     let l: Layer
