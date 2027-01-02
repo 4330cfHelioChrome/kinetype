@@ -5,6 +5,19 @@ import { TEMPLATES } from './project'
 import { EXAMPLES, FUNC_HELP, INPUTS, OUTPUTS } from './script'
 import { CAM_PROPS } from './types'
 
+/** Colors that fit together. Tests measure their contrast: text at least 7, accents at least 3 against the background. */
+export const PALETTES: { name: string; mood: string; background: string; text: string; accents: string[] }[] = [
+  { name: 'Night lime', mood: 'technology, launches, sport', background: '#0e1013', text: '#f4f6f0', accents: ['#c8f135', '#6c7bff'] },
+  { name: 'Paper red', mood: 'bold titles, culture, food', background: '#fff4e4', text: '#1b1712', accents: ['#d93a1e', '#1f5c57'] },
+  { name: 'Deep teal', mood: 'calm, explaining, nature', background: '#0b2f33', text: '#f3f1e7', accents: ['#ffb54a', '#5fd3bc'] },
+  { name: 'Cobalt pop', mood: 'advertising, young, loud', background: '#1b34d6', text: '#ffffff', accents: ['#ffe14d', '#ff9ec4'] },
+  { name: 'Sun block', mood: 'happy, children, events', background: '#ffd23f', text: '#1c1a2e', accents: ['#c21f4a', '#1d4ed8'] },
+  { name: 'Ink and blush', mood: 'fashion, beauty, weddings', background: '#f7e6e1', text: '#2a1420', accents: ['#a3274a', '#35524a'] },
+  { name: 'Cinema', mood: 'trailers, drama, lyrics', background: '#0a0a0c', text: '#f2ece0', accents: ['#e6533c', '#b99b63'] },
+  { name: 'Lilac night', mood: 'music, dreams, evenings', background: '#1d1235', text: '#f6efff', accents: ['#ff7ac6', '#8ce9ff'] },
+  { name: 'Clean grey', mood: 'business, numbers, news', background: '#f2f4f7', text: '#141b2a', accents: ['#1f5eff', '#c2410c'] },
+]
+
 /** The reference that an AI can read. It is made from the same lists as the program, so it cannot fall behind. */
 const table = (rows: (string | number | null)[][]) => rows.map((r) => `- ${r.filter((x) => x !== null && x !== '').join(' | ')}`).join('\n')
 
@@ -20,8 +33,9 @@ export const AI_GUIDE: Record<string, (fonts: { own: string[]; builtin: string[]
 # Making something good
 1. new_project (only if the user wants a new one), or get_project for the open one.
 2. Decide on few fonts (one or two), few colors (background, text, one accent) and strong differences in size.
-3. set_layers with all layers at once. Give each a clear name.
-4. show_frames at moments when things rest AND when they move; for a motion or transition use from, to and count over that second. Then check_project, which measures overlaps, edges, contrast and reading time. Correct what they show.
+   Read get_reference "design" for palettes, font pairs and timing, unless the user gave you a style.
+3. set_layers with all layers of a scene at once. Give each a clear name. What they share goes into "defaults" once: {"defaults":{"font":"Inter","fill":"#ffffff","start":2,"end":5,"in":"up"},"layers":[{"text":"One"},{"text":"Two"}]}. Then arrange_layers puts them in a row, column or grid by their real sizes and lets them begin one after the other. For cards or a numbered list make every entry complete at the same place (dot, number, text beside it), then arrange with "ids": [[dot1, number1, text1], [dot2, number2, text2]], "align": "start". The same change for many layers: {"ids":[...],"fill":"#ff0000"}.
+4. show_frames at moments when things rest AND when they move; for a motion or transition use from, to and count over that second. Then check_project, which measures overlaps, edges, contrast and reading time and names what could look better. Correct it, and look again.
 5. Text of unknown width: "fitWidth": 0.9 instead of guessing "size". Vary the timing: let elements start 0.1 to 0.4 s after each other, let text rest long enough to be read (about 0.3 s per word, at least 1 s), and end entrances softly (expoOut, backOut).
 6. For scenes, shapes that move well, charts, paths and own easing graphs read get_reference "recipes". For music, use get_beats and start layers on beats.
 7. For lyrics, call listen_to_music until it is finished, correct the words, then set_lyrics with all lines. If the lyrics are already text layers in the project, use sync_lyrics instead: it keeps their look and moves them into time. For kinetic typography use split "word", or take the times from the result and place the most important words yourself with set_layers. Use the loudness to make loud parts larger, faster and brighter than quiet ones.
@@ -41,6 +55,32 @@ Example for set_layers:
  {"type":"text","name":"Title","text":"MAKE IT *MOVE*","font":"Anton","weight":400,"size":260,"accent":"#e8432e","in":{"preset":"rise","stagger":0.04},"out":"fall"},
  {"type":"text","name":"Subtitle","text":"a short film about type","size":54,"weight":400,"y":210,"start":0.6,"in":"up","out":"fade"}
 ]}`,
+  design: () => `# Decide first
+Before the first layer, settle four things and keep them for the whole video: one palette, one or two fonts, one kind of movement, and what the eye should see first in every scene. Follow the wishes and brand colors of the user; what follows is only for what they leave open. Do not take the same palette every time.
+
+# Palettes (measured: the text and both accents can be read on the background)
+${PALETTES.map((c) => `- ${c.name} (${c.mood}): background ${c.background}, text ${c.text}, accents ${c.accents.join(' and ')}`).join('\n')}
+The first accent is for the one thing that matters in a scene, the second for shapes. Text on an accent takes the background color or the text color, whichever differs more in brightness. Scenes may swap background and accent.
+
+# Fonts
+- Loud: Anton or Archivo Black for titles (weight 400), with Inter 400 or 700 for the rest.
+- Technical: Space Grotesk 700 with JetBrains Mono.
+- Elegant: Playfair Display 800 or italic with Inter 400. Friendly: Pacifico only for one or two words.
+- Korean loud: Black Han Sans with Noto Sans KR. Friendly: Jua or Do Hyeon. Elegant: Nanum Myeongjo 800 with Nanum Myeongjo 400.
+- Letter spacing: large titles -2% of the size ("tracking"), small capitals +8%.
+
+# Sizes on a canvas of 1920 x 1080 (1080 x 1920: titles about the same, the rest 1.3 times)
+Title 220 to 420, second line 64 to 96, small notes 40 or more. Neighbors differ by 1.5 times or are equal. One thing per scene is large; do not fill the rest, empty space is part of it.
+
+# Place
+Centered is safe but plain. Stronger: a large title at the left edge (align "left", x -864), something small at the opposite corner; or one word cut off by the edge on purpose. Use the same left edge in all scenes. Let arrange_layers do rows, columns and grids.
+
+# Movement by mood
+- Energetic: 0.25 to 0.45 s, expoOut or back(out,1.6), stagger 0.02 to 0.04, cuts on beats. Presets slam, pop, rise, stretch.
+- Elegant: 0.8 to 1.2 s, power(out,4), stagger 0.05 to 0.08, few things at a time. Presets rise, blur, fade, spread.
+- Playful: 0.5 to 0.8 s, elastic(out) or bounce, rotations of 5 to 12 degrees. Presets drop, squash, swing.
+- Technical: 0.2 to 0.4 s, steps or expo(inOut), type, scramble, glitch in small doses, grid pattern behind.
+A scene of a short video lasts 1.5 to 3 s. The last one rests longer, 2 s or more, so that the name or link can be read.`,
   recipes: () => `# Scenes
 Divide the project into scenes and end the layers of a scene where the next one begins. A hard cut on a beat works well. For more, call add_transition at that time, with colors of the design. Do not use the same transition more than two or three times, and keep one direction.
 
