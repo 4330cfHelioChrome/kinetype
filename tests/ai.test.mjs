@@ -5,7 +5,9 @@ import { TRANSITIONS } from '../src/engine/clip'
 import { propAt } from '../src/engine/keyframes'
 import { sample, scaleNodes, toDrawing } from '../src/engine/pen'
 import { COVERS, makeCover } from '../src/engine/scenes'
-import { AI_GUIDE } from '../src/engine/aiGuide'
+import { arrangeLayers, restBounds } from '../src/engine/arrange'
+import { taste } from '../src/engine/taste'
+import { AI_GUIDE, PALETTES } from '../src/engine/aiGuide'
 import { changeCamera, changeLayers, changeProject, describeLayer, dropLayers, editClips } from '../src/engine/ai'
 import { parseEase } from '../src/engine/easing'
 import { EFFECTS } from '../src/engine/effects'
@@ -268,5 +270,83 @@ describe('a flight as one scene', () => {
     for (const t of [0, 2.9, 8.05, 9.9]) expect(x(t)).toMatchObject({ x: 0, zoom: 1 })
     expect([3.1, 5.5, 7.8].map((t) => Math.round(x(t).x))).toEqual([2000, 0, 1000])
     for (const k of Object.values(p.camera.tracks)) k.forEach((q, i) => i && expect(q.t).toBeGreaterThan(k[i - 1].t))
+  })
+})
+
+describe('the list of the tools in the memory of the AI', () => {
+  it('stays short, but everything is checked', () => {
+    expect(JSON.stringify(T.TOOLS).length).toBeLessThan(44000)
+    const say = (name, args) => T.check(schema(name), args)
+    expect(say('set_lyrics', { lines: ['a'], style: { font: 'Anton', loop: 'karaoke', out: { preset: 'fade' } } })).toBe(null)
+    expect(say('set_lyrics', { lines: ['a'], style: { fnt: 'Anton' } })).toMatch(/style: "fnt" is not known/)
+    expect(say('set_layers', { layers: [{ text: 'a', out: 'nope' }] })).toMatch(/"nope" is not known/)
+    expect(say('set_layers', { layers: [{ text: 'a', fill: 'red' }] })).toMatch(/"red" does not fit/)
+    expect(say('set_layers', { layers: [{ text: 'a', x: 1e9 }] })).toMatch(/must be from/)
+    expect(say('set_layers', { layers: [{ text: 'a' }], defaults: { in: 'pop', size: 'big' } })).toMatch(/defaults.size must be/)
+  })
+})
+describe('shared settings', () => {
+  const go = (p, layers, defaults = {}) => { const e = T.check(schema('set_layers'), { layers, defaults }); if (e) throw new Error(e); return changeLayers(p, layers, undefined, defaults) }
+  it('reach every entry that can have them', () => {
+    const o = go(emptyProject(), [{ text: 'A' }, { text: 'B', size: 50 }, { shape: 'rect', w: 10 }], { type: 'shape', size: 90, fill: '#ff0000', start: 1, h: 30 }), [a, b, c] = o.project.layers
+    expect([a.size, b.size, c.h, c.type, a.type]).toEqual([90, 50, 30, 'shape', 'text'])
+    expect(o.project.layers.every((l) => l.start === 1 && l.fill.color === '#ff0000')).toBe(true)
+    const q = go(o.project, [{ ids: o.ids, fill: '#00ff00' }], { type: 'text', opacity: 0.5 }).project.layers
+    expect(q.map((l) => [l.fill.color, l.props.opacity])).toEqual(Array(3).fill(['#00ff00', 0.5]))
+    expect(() => go(emptyProject(), [{ text: 'A', w: 5 }])).toThrow('has no "w"')
+  })
+})
+describe('arranging', () => {
+  const sizes = [[100, 50], [300, 80], [200, 20], [60, 60], [90, 10]]
+  const base = (o = {}) => set(emptyProject({ duration: 10 }), ...sizes.map(([w, h], i) => ({ type: 'shape', shape: 'rect', name: `R${i}`, w, h, x: i * 7, start: 1, end: 6, ...o })))
+  const go = (o, a) => { const e = T.check(schema('arrange_layers'), { ids: o.ids, ...a }); if (e) throw new Error(e); let n = 0; return arrangeLayers(o.project, { ids: o.ids, ...a }, () => `c${n++}`) }, boxes = (r) => r.ids.map((id) => restBounds(r.project.layers.find((l) => l.id === id)))
+  it('makes rows, columns and grids from real sizes', () => {
+    const row = boxes(go(base(), { layout: 'row', gap: 30, align: 'end', x: 0, y: 100 }))
+    for (let i = 1; i < 5; i++) { expect(row[i].x0 - row[i - 1].x1).toBeCloseTo(30, 0); expect(row[i].y1).toBeCloseTo(row[0].y1, 0) }
+    expect(row[0].x0 + row[4].x1).toBeCloseTo(0, 0)
+    const col = boxes(go(base(), { layout: 'column', gap: 10, align: 'start' }))
+    for (let i = 1; i < 5; i++) { expect(col[i].y0 - col[i - 1].y1).toBeCloseTo(10, 0); expect(col[i].x0).toBeCloseTo(col[0].x0, 0) }
+    const grid = boxes(go(base(), { layout: 'grid', columns: 2 }))
+    for (let i = 0; i < 5; i++) for (let j = 0; j < i; j++) expect(Math.min(grid[i].x1, grid[j].x1) - Math.max(grid[i].x0, grid[j].x0) > 0 && Math.min(grid[i].y1, grid[j].y1) - Math.max(grid[i].y0, grid[j].y0) > 0).toBe(false)
+  })
+  it('fits a group and takes keyframes along', () => {
+    const o = base({ keyframes: { y: [{ t: 0, v: 300 }, { t: 1, v: 0 }] } }), r = go(o, { layout: 'row', gap: 500, x: 50, y: 0, fitWidth: 0.9, fitHeight: 0.9 }), b = boxes(r)
+    expect(b[4].x1 - b[0].x0).toBeCloseTo(1920 * 0.9, -1); expect((b[4].x1 + b[0].x0) / 2).toBeCloseTo(50, 0)
+    const k = r.project.layers[0].tracks.y; expect(k[0].v - k[1].v).toBeCloseTo(300 * r.project.layers[0].props.scale, 0)
+  })
+  it('times them, on beats too, and copies scenes', () => {
+    const times = (r) => r.ids.map((id) => r.project.layers.find((l) => l.id === id)).map((l) => [l.start, l.end])
+    expect(times(go(base(), { start: 2, stagger: 0.1 })).slice(0, 2)).toEqual([[2, 6], [2.1, 6]])
+    expect(times(go(base(), { stagger: 1, ends: 'move' }))[4]).toEqual([5, 10])
+    expect(() => go(base(), { stagger: 3 })).toThrow('ends at')
+    expect(() => go(base(), { beats: 1 })).toThrow('no beat')
+    const o = base(); o.project = changeProject(o.project, { beat: { parts: [{ bpm: 60 }] } }).project
+    expect(times(go(o, { start: 1, beats: 1 })).map((t) => t[0])).toEqual([1, 2, 3, 4, 5])
+    const c = go(base(), { copy: true, shift: 6 })
+    expect(c.project.layers).toHaveLength(10); expect(c.project.duration).toBe(12); expect(new Set(c.project.layers.map((l) => l.id)).size).toBe(10)
+    expect(times(c)[0]).toEqual([7, 12]); expect(c.project.layers[0].start).toBe(1)
+  })
+  it('moves pieces of several layers as one', () => {
+    const card = (i) => [{ type: 'shape', shape: 'rect', w: 400, h: 200 + i * 40, start: 1, end: 8 }, { type: 'shape', shape: 'ellipse', w: 60, h: 60, x: -120, y: 10, start: 1.2, end: 8 }]
+    const o = set(emptyProject({ duration: 8 }), ...[0, 1, 2].flatMap(card)), [a, b, c, d, e, f] = o.ids, r = go(o, { ids: [[a, b], [c, d], [e, f]], layout: 'column', gap: 20, align: 'start', stagger: 0.5 }), l = r.project.layers
+    for (let i = 0; i < 6; i += 2) { expect([l[i + 1].props.x - l[i].props.x, l[i + 1].props.y - l[i].props.y]).toEqual([-120, 10]); expect([l[i].start, l[i + 1].start]).toEqual([1 + i / 4, 1.2 + i / 4]) }
+    expect(restBounds(l[2]).y0 - restBounds(l[0]).y1).toBeCloseTo(20, 0)
+    expect(() => go(o, { ids: [[a, b], a] })).toThrow('twice')
+  })
+  it('keeps the window of a copied mask', () => {
+    const o = set(emptyProject({ duration: 9 }), { type: 'shape', shape: 'rect', name: 'W', w: 9, h: 9 }, { type: 'shape', shape: 'rect', name: 'In', w: 9, h: 9, mask: { layer: 'W' } }), r = go(o, { copy: true })
+    const [, , w, i] = r.project.layers; expect(i.mask.row).toBe(w.row); expect(w.row).not.toBe(o.project.layers[0].row)
+  })
+})
+describe('advice on design', () => {
+  const light = (c) => { const f = (i) => { const v = parseInt(c.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(1) + 0.7152 * f(3) + 0.0722 * f(5) }, contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
+  it('has palettes that can be read', () => { for (const c of PALETTES) { expect(contrast(c.text, c.background), c.name).toBeGreaterThan(7); for (const a of c.accents) expect(contrast(a, c.background), `${c.name} ${a}`).toBeGreaterThan(3) } })
+  it('sees what looks unfinished, and is quiet otherwise', () => {
+    const rect = (o) => ({ type: 'shape', shape: 'rect', w: 50, h: 50, ...o }), say = (...l) => taste(set(emptyProject({ duration: 8 }), ...l).project).join('\n')
+    expect(say(...[0, 1, 2, 3].map(() => rect({ in: 'pop' })))).toMatch(/enter together at 0 s/)
+    expect(say(rect({ keyframes: { x: [{ t: 0, v: 0, ease: 'linear' }, { t: 1, v: 100 }] } }))).toMatch(/constant speed/)
+    expect(say(rect({ end: 4, loop: 'float' }), rect({ loop: 'float' }))).toMatch(/vanishes abruptly at 4 s/)
+    expect(say(rect({ in: 'pop' }))).toMatch(/Nothing moves from 0.5 to 8 s/)
+    expect(say(rect({ in: 'pop', out: 'fade', loop: 'float' }), rect({ start: 0.1, in: 'pop', loop: 'float' }))).toBe('')
   })
 })
