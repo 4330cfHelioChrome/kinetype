@@ -8,7 +8,9 @@ import { easing } from './engine/easing'
 import { evalTrack, propAt, type Animated } from './engine/keyframes'
 import { scalePath } from './engine/curve'
 import { isColorPath } from './engine/paths'
-import { restTime, review } from './engine/review'
+import { around, arrangeLayers, restBounds, type Arrange } from './engine/arrange'
+import { flies, restTime, review } from './engine/review'
+import { taste } from './engine/taste'
 import { addCover, type CoverKind } from './engine/scenes'
 import { drawGraphs, faint, type Graph } from './look'
 import { closeCircle } from './engine/layers'
@@ -59,11 +61,11 @@ async function remarks(p: Project, ids: string[]): Promise<string[]> {
 const change = (p: Project) => { update(() => p); if (get().key) select(get().selected) }
 
 async function setLayers(a: Args) {
-  const list = a.layers as LayerChange[]
+  const list = a.layers as LayerChange[], shared = (a.defaults ?? {}) as LayerChange
   const dims = (id: string) => { const i = images.get(id) as HTMLImageElement | undefined; return i ? { w: i.naturalWidth || 400, h: i.naturalHeight || 400 } : null }
   // Fonts have to be there before a text can be measured. The change itself is made without a pause, on the project as it is then.
-  if (list.some((c) => (c.path as { fit?: boolean } | undefined)?.fit || c.fitWidth)) await loadFonts(changeLayers(project(), list, dims).project)
-  const o: Outcome = changeLayers(project(), list, dims)
+  if ([shared, ...list].some((c) => (c.path as { fit?: boolean } | undefined)?.fit || c.fitWidth)) await loadFonts(changeLayers(project(), list, dims, shared).project)
+  const o: Outcome = changeLayers(project(), list, dims, shared)
   change({ ...o.project, layers: o.project.layers.map((l) => {
     if (o.widths[l.id] && l.type === 'text') {
       if (l.tracks.size?.length) { o.notes.push(`"${l.name}": "fitWidth" does nothing, because "size" has keyframes.`); return l }
@@ -74,9 +76,9 @@ async function setLayers(a: Args) {
     const round = closeCircle(l)
     o.notes.push(`"${l.name}": a full turn is ${r2(Math.PI * 2 * round.path!.radius)} px of "along".`)
     // Keyframes that came with this call are meant as they are.
-    return list[o.ids.indexOf(l.id)]?.keyframes ? { ...round, tracks: l.tracks } : round
+    return list.some((c) => c.id ? c.id === l.id && c.keyframes : c.keyframes && o.ids.indexOf(l.id) >= 0 && !c.ids) ? { ...round, tracks: l.tracks } : round
   }) })
-  const added = list.filter((c) => !c.id).length, changed = list.length - added
+  const added = list.filter((c) => !c.id && !c.ids).length, changed = o.ids.length - added
   say(`AI: ${[added && `${added} ${added === 1 ? 'layer' : 'layers'} added`, changed && `${changed} changed`].filter(Boolean).join(', ')}`)
   const p = project()
   await loadFonts(p)
@@ -275,7 +277,9 @@ async function checkProject() {
   if (!p.layers.length) throw new Error('The project is empty.')
   await prepare(p)
   const found = [...review(p), ...(await faint(p)), ...(await remarks(p, p.layers.map((l) => l.id))).filter((x) => x.startsWith('Font'))]
-  return text(found.length ? lines(`${found.length} ${found.length === 1 ? 'thing' : 'things'} to look at. Some may be on purpose:`, ...found.slice(0, 40).map((f) => `- ${f}`), found.length > 40 && `and ${found.length - 40} more`) : 'Nothing found. Look at the motion with show_frames too: taste cannot be measured.')
+  const ideas = taste(p)
+  return text(lines(found.length ? `${found.length} ${found.length === 1 ? 'mistake' : 'mistakes'}, unless they are on purpose:` : 'No mistakes found.', ...found.slice(0, 40).map((f) => `- ${f}`), found.length > 40 && `and ${found.length - 40} more`,
+    !!ideas.length && 'What could look better:', ...ideas.map((f) => `- ${f}`), 'Look at the motion with show_frames too.'))
 }
 function editTheClips(a: Args) {
   const { project: p, lines: done, rows } = editClips(project(), a.steps as ClipStep[], uid)
@@ -283,6 +287,16 @@ function editTheClips(a: Args) {
   select(get().selected.filter((i) => p.layers.some((l) => l.id === i)))
   say(`AI: ${done.length} ${done.length === 1 ? 'cut' : 'cuts'} made`)
   return text(lines(...done, 'The rows now:', ...p.layers.filter((l) => rows.includes(l.row)).sort((x, y) => x.start - y.start).map((l) => `${l.id} "${l.name}" ${r2(l.start)}-${r2(l.end)} s${l.type === 'video' ? `, file from ${r2(l.trim)} s at speed ${r2(l.speed)}` : ''}`), `The project is ${r2(p.duration)} s long.`))
+}
+async function arrange(a: Args) {
+  // Sizes of texts are right only when their fonts are there.
+  await loadFonts(project())
+  const before = project(), { project: p, ids, notes } = arrangeLayers(before, a as unknown as Arrange, uid)
+  change(p)
+  say(`AI: ${ids.length} ${ids.length === 1 ? 'layer' : 'layers'} ${a.copy ? 'copied' : 'arranged'}`)
+  const mine = ids.map((id) => p.layers.find((l) => l.id === id)!), b = around(mine.map(restBounds)), W = p.width / 2, H = p.height / 2
+  const over = Math.max(-W - b.x0, b.x1 - W, -H - b.y0, b.y1 - H)
+  return text(lines(`The group is ${Math.round(b.x1 - b.x0)} x ${Math.round(b.y1 - b.y0)} px, from ${Math.round(b.x0)}, ${Math.round(b.y0)} to ${Math.round(b.x1)}, ${Math.round(b.y1)}.`, ...mine.map((l) => `${l.id} "${l.name}" ${r2(l.start)}-${r2(l.end)} s at ${r2(l.props.x)}, ${r2(l.props.y)}`), over > 1 && !flies(p) && `Note: it reaches ${Math.round(over)} px beyond the canvas. "fitWidth": 0.9 makes it fit.`, ...notes.map((n) => `Note: ${n}`)))
 }
 function addTransition(a: Args) {
   const p = project(), kind = a.kind as CoverKind, time = a.time as number
@@ -309,6 +323,7 @@ const TOOLS: Record<string, (a: Args) => unknown> = {
   check_project: checkProject,
   show_graph: showGraph,
   edit_clips: editTheClips,
+  arrange_layers: arrange,
   add_transition: addTransition,
   get_reference: async (a) => text(AI_GUIDE[a.topic as string]({ own: [...new Set([...library().fonts.map((f) => f.name), ...Object.values(project().assets).filter((x) => x.kind === 'font').map((x) => x.name)])], builtin: [...LATIN_FONTS, ...KOREAN_FONTS], system: a.topic === 'fonts' ? await systemFonts() : [] })),
   get_project: async (a) => {
